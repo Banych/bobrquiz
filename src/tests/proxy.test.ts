@@ -200,7 +200,12 @@ describe('proxy', () => {
   });
 
   describe('host pages', () => {
-    const hostPages = ['/host', '/quiz/quiz-1', '/quiz/quiz-1/live'];
+    const hostPages = [
+      '/host',
+      '/host/svoyak/g1/tv',
+      '/quiz/quiz-1',
+      '/quiz/quiz-1/live',
+    ];
 
     it.each(hostPages)(
       'redirects %s to login when there is no user',
@@ -240,6 +245,8 @@ describe('proxy', () => {
       '/join',
       '/play/quiz-1/player-1',
       '/api/quiz/quiz-1/state',
+      '/svoyak',
+      '/api/svoyak/join',
       '/hosting',
       '/quizzes',
     ])('leaves %s to the route without a Supabase client', async (pathname) => {
@@ -265,6 +272,7 @@ describe('proxy', () => {
       '/api/admin/quizzes',
       '/host',
       '/host/',
+      '/host/svoyak/g1/tv',
       '/quiz',
       '/quiz/quiz-1',
       '/quiz/quiz-1/live',
@@ -283,6 +291,8 @@ describe('proxy', () => {
       '/play/quiz-1/player-1',
       '/api/quiz/quiz-1/state',
       '/api/player/answer',
+      '/svoyak',
+      '/api/svoyak/join',
       '/hosting',
       '/quizzes',
     ])('keeps %s away from the proxy', (pathname) => {

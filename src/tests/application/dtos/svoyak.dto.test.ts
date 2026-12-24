@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import type { HostAction } from '@application/dtos/svoyak.dto';
+import {
+  ActRequestSchema,
+  HostActionSchema,
+  JoinRequestSchema,
+  PressRequestSchema,
+  PublicViewSchema,
+  RemoteViewSchema,
+  TvViewSchema,
+} from '@application/dtos/svoyak.dto';
+
+const publicView = {
+  gameId: 'g1',
+  version: 3,
+  joinCode: 'ABCD',
+  tvLanguage: 'ru',
+  phase: 'question',
+  roundName: 'Round 1',
+  roundNumber: 1,
+  roundCount: 1,
+  board: [{ theme: 'Бобры', cells: [{ price: 100, used: true }] }],
+  seats: [{ id: 'lena', name: 'Лена', score: -100, tested: true }],
+  chooser: null,
+  question: {
+    theme: 'Бобры',
+    price: 100,
+    openingId: 'o1',
+    mayPress: [],
+    winner: { seatId: 'lena', reactionMs: 310 },
+    revealed: false,
+  },
+};
+
+describe('svoyak view schemas', () => {
+  it('accepts a public view with a negative score and no chooser', () => {
+    expect(PublicViewSchema.parse(publicView)).toEqual(publicView);
+  });
+
+  it.each([
+    ['an unknown phase', { phase: 'paused' }],
+    ['an unknown language', { tvLanguage: 'de' }],
+    ['a missing version', { version: undefined }],
+    ['a question without its opening', { question: { theme: 'Бобры' } }],
+  ])('refuses %s', (_, over) => {
+    expect(PublicViewSchema.safeParse({ ...publicView, ...over }).success).toBe(
+      false
+    );
+  });
+
+  it('drops a cell type that slipped into a public view', () => {
+    const board = [
+      { theme: 'Бобры', cells: [{ price: 100, used: true, type: 'cat' }] },
+    ];
+    expect(PublicViewSchema.parse({ ...publicView, board })).toEqual(
+      publicView
+    );
+  });
+
+  it('needs the public part in the TV and remote views', () => {
+    const texts = { questionText: null, answer: null };
+    const remote = { ...texts, note: null, presses: [], canUndo: false };
+    expect(TvViewSchema.safeParse(texts).success).toBe(false);
+    expect(RemoteViewSchema.safeParse(remote).success).toBe(false);
+    expect(
+      TvViewSchema.safeParse({ ...texts, public: publicView }).success
+    ).toBe(true);
+    expect(
+      RemoteViewSchema.safeParse({ ...remote, public: publicView }).success
+    ).toBe(true);
+  });
+});
+
+/** One of each: a new action fails the type check until it is added here. */
+const ACTIONS: { [T in HostAction['type']]: Extract<HostAction, { type: T }> } =
+  {
+    start: { type: 'start', chooser: 's1' },
+    openCell: { type: 'openCell', theme: 0, cell: 2 },
+    openBuzzer: { type: 'openBuzzer' },
+    judge: { type: 'judge', correct: false },
+    nobodyKnows: { type: 'nobodyKnows' },
+    backToBoard: { type: 'backToBoard' },
+    setChooser: { type: 'setChooser', seatId: 's1' },
+    setScore: { type: 'setScore', seatId: 's1', score: -1_000_000 },
+    removeSeat: { type: 'removeSeat', seatId: 's1' },
+    setTvLanguage: { type: 'setTvLanguage', language: 'ru' },
+    endRound: { type: 'endRound' },
+    nextRound: { type: 'nextRound' },
+    finish: { type: 'finish' },
+  };
+
+describe('HostActionSchema', () => {
+  it.each(Object.values(ACTIONS))('accepts $type', (action) => {
+    expect(HostActionSchema.parse(action)).toEqual(action);
+  });
+
+  it.each([
+    ['the winner, which only the server names', { type: 'pressWon' }],
+    ['a score above a million', { ...ACTIONS.setScore, score: 1_000_001 }],
+    [
+      'a score below minus a million',
+      { ...ACTIONS.setScore, score: -1_000_001 },
+    ],
+    ['half a point', { ...ACTIONS.setScore, score: 0.5 }],
+    ['a negative cell', { ...ACTIONS.openCell, cell: -1 }],
+    ['an unknown language', { ...ACTIONS.setTvLanguage, language: 'de' }],
+    ['a start without a chooser', { type: 'start' }],
+    ['a very long seat id', { ...ACTIONS.removeSeat, seatId: 'x'.repeat(65) }],
+  ])('refuses %s', (_, action) => {
+    expect(HostActionSchema.safeParse(action).success).toBe(false);
+  });
+});
+
+describe('request schemas', () => {
+  it('an action needs the version it is based on', () => {
+    const action = ACTIONS.finish;
+    expect(ActRequestSchema.safeParse({ from: 3, action }).success).toBe(true);
+    expect(ActRequestSchema.safeParse({ action }).success).toBe(false);
+    expect(ActRequestSchema.safeParse({ from: 1.5, action }).success).toBe(
+      false
+    );
+  });
+
+  it('a join code is trimmed and upper-cased, a name trimmed', () => {
+    expect(
+      JoinRequestSchema.parse({ joinCode: ' ab2d ', name: ' Аня ' })
+    ).toEqual({ joinCode: 'AB2D', name: 'Аня' });
+  });
+
+  it.each(['Аня', 'Ann Lee', "O'Neil №2", 'Миша 🦫', '👩\u{200d}🚀', 'Лена\n'])(
+    'accepts the name %j',
+    (name) => {
+      const joined = JoinRequestSchema.parse({ joinCode: 'ABCD', name });
+      expect(joined.name).toBe(name.trim());
+    }
+  );
+
+  it.each(['\x00', '\n', '\x1b', '\x7f', '\x85'])(
+    'refuses the control character %j in a code, a name and an id',
+    (character) => {
+      const text = `A${character}B`;
+      const refused = [
+        JoinRequestSchema.safeParse({ joinCode: text, name: 'Аня' }),
+        JoinRequestSchema.safeParse({ joinCode: 'ABCD', name: text }),
+        PressRequestSchema.safeParse({
+          seatId: text,
+          openingId: null,
+          reactionMs: 0,
+        }),
+        PressRequestSchema.safeParse({
+          seatId: 's1',
+          openingId: text,
+          reactionMs: 0,
+        }),
+        HostActionSchema.safeParse({ ...ACTIONS.setChooser, seatId: text }),
+      ];
+      expect(refused.map(({ success }) => success)).toEqual(
+        Array(5).fill(false)
+      );
+    }
+  );
+
+  it.each(['\u{202e}ашиМ', 'Ми\u{2066}ша', '\u{200b}', '\u{200d} \u{2060}'])(
+    'refuses the name %j, which would not show as typed',
+    (name) => {
+      const input = { joinCode: 'ABCD', name };
+      expect(JoinRequestSchema.safeParse(input).success).toBe(false);
+    }
+  );
+
+  it.each([
+    [0, true],
+    [600_000, true],
+    [600_001, false],
+    [-1, false],
+    [1.5, false],
+    ['300', false],
+  ])('a reaction of %j: accepted is %s', (reactionMs, accepted) => {
+    const press = { seatId: 's1', openingId: null, reactionMs };
+    expect(PressRequestSchema.safeParse(press).success).toBe(accepted);
+  });
+});

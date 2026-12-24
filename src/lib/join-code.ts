@@ -1,13 +1,19 @@
 /**
- * Generate a unique join code for quiz sessions.
- * Format: JOIN-XXXX (4 uppercase alphanumeric chars)
- * Excludes ambiguous characters: I, 1, O, 0
+ * Four random uppercase alphanumeric characters, without the ambiguous
+ * I, 1, O and 0.
  */
-export function generateJoinCode(): string {
+export function generateShortCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const suffix = Array.from(
+  return Array.from(
     { length: 4 },
     () => chars[Math.floor(Math.random() * chars.length)]
   ).join('');
-  return `JOIN-${suffix}`;
+}
+
+/**
+ * Generate a unique join code for quiz sessions.
+ * Format: JOIN-XXXX (4 uppercase alphanumeric chars)
+ */
+export function generateJoinCode(): string {
+  return `JOIN-${generateShortCode()}`;
 }

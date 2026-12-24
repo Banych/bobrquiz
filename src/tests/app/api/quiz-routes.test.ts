@@ -49,6 +49,7 @@ describe('Quiz API routes', () => {
       questionService: {} as ServiceContainer['questionService'],
       auditService: {} as ServiceContainer['auditService'],
       mediaService: {} as ServiceContainer['mediaService'],
+      svoyakService: {} as ServiceContainer['svoyakService'],
       lockQuestionUseCase: {} as ServiceContainer['lockQuestionUseCase'],
       getPlayerConnectionStatusUseCase:
         {} as ServiceContainer['getPlayerConnectionStatusUseCase'],

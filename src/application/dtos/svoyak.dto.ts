@@ -1,0 +1,185 @@
+import { z } from 'zod';
+import type { HostAction } from '@domain/svoyak/state';
+import { PlayerNameSchema } from './player.dto';
+
+// Screens, routes and texts import DTOs only, so they find these here
+export {
+  SVOYAK_ERROR_CODES,
+  SvoyakError,
+  type SvoyakErrorCode,
+} from '@domain/svoyak/error';
+export {
+  MAX_SEATS,
+  type HostAction,
+  type Language,
+} from '@domain/svoyak/state';
+
+export const LanguageSchema = z.enum(['en', 'ru']);
+
+/** A player in the game. Its id is visible to everybody and grants nothing. */
+export const PublicSeatSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  score: z.number(),
+  /** Pressed its button in the lobby. */
+  tested: z.boolean(),
+});
+
+/**
+ * What everybody may know: broadcast, and shown on the phones. It never holds
+ * a question, an answer or the type of a cell.
+ */
+export const PublicViewSchema = z.object({
+  gameId: z.string(),
+  /** Rises with every change; a view with a lower one is older. */
+  version: z.number(),
+  joinCode: z.string(),
+  /** Phones and the remote choose their own. */
+  tvLanguage: LanguageSchema,
+  phase: z.enum(['lobby', 'board', 'question', 'roundEnd', 'finished']),
+  roundName: z.string().nullable(),
+  /** Counts from 1. */
+  roundNumber: z.number(),
+  roundCount: z.number(),
+  /** The current round's; empty in the lobby. */
+  board: z.array(
+    z.object({
+      theme: z.string(),
+      cells: z.array(z.object({ price: z.number(), used: z.boolean() })),
+    })
+  ),
+  /** In join order, without removed ones. */
+  seats: z.array(PublicSeatSchema),
+  chooser: z.string().nullable(),
+  question: z
+    .object({
+      theme: z.string(),
+      price: z.number(),
+      /** Stays set while the winner of this opening is judged. */
+      openingId: z.string().nullable(),
+      /** Seats whose button works now. */
+      mayPress: z.array(z.string()),
+      winner: z
+        .object({ seatId: z.string(), reactionMs: z.number() })
+        .nullable(),
+      revealed: z.boolean(),
+    })
+    .nullable(),
+});
+
+/** For the owner's TV: the open question, and its answer once revealed. */
+export const TvViewSchema = z.object({
+  public: PublicViewSchema,
+  questionText: z.string().nullable(),
+  answer: z.string().nullable(),
+});
+
+/** For the host only: the answer is there from the start. */
+export const RemoteViewSchema = z.object({
+  public: PublicViewSchema,
+  questionText: z.string().nullable(),
+  answer: z.string().nullable(),
+  note: z.string().nullable(),
+  /** Of the current opening: the best reaction first, late ones last. */
+  presses: z.array(
+    z.object({
+      seatId: z.string(),
+      reactionMs: z.number(),
+      late: z.boolean(),
+    })
+  ),
+  canUndo: z.boolean(),
+});
+
+/**
+ * Postgres cannot store a NUL, and no other control character belongs in a
+ * line of text. Joined emoji pass: their joiner is not a control character.
+ */
+const isPlainLine = (text: string): boolean => !/\p{Cc}/u.test(text);
+const PLAIN_LINE = 'Control characters are not allowed';
+
+/** Turned text could make one player look like another. */
+const hasNoTurnedText = (text: string): boolean =>
+  !/[\u{202a}-\u{202e}\u{2066}-\u{2069}]/u.test(text);
+/** Invisible characters alone would be a player without a name. */
+const isVisible = (text: string): boolean => /[^\p{Cf}\s]/u.test(text);
+
+/** Ids are made by the server; the cap keeps a long one out of the queries. */
+export const IdSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .refine(isPlainLine, PLAIN_LINE);
+/** The version of the game that the host was looking at. */
+const VersionSchema = z.int().min(0);
+const IndexSchema = z.int().min(0);
+const MAX_SCORE = 1_000_000;
+
+/** What the remote may send; the server alone names a winner. */
+export const HostActionSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('start'), chooser: IdSchema }),
+  z.object({
+    type: z.literal('openCell'),
+    theme: IndexSchema,
+    cell: IndexSchema,
+  }),
+  z.object({ type: z.literal('openBuzzer') }),
+  z.object({ type: z.literal('judge'), correct: z.boolean() }),
+  z.object({ type: z.literal('nobodyKnows') }),
+  z.object({ type: z.literal('backToBoard') }),
+  z.object({ type: z.literal('setChooser'), seatId: IdSchema }),
+  z.object({
+    type: z.literal('setScore'),
+    seatId: IdSchema,
+    score: z.int().min(-MAX_SCORE).max(MAX_SCORE),
+  }),
+  z.object({ type: z.literal('removeSeat'), seatId: IdSchema }),
+  z.object({ type: z.literal('setTvLanguage'), language: LanguageSchema }),
+  z.object({ type: z.literal('endRound') }),
+  z.object({ type: z.literal('nextRound') }),
+  z.object({ type: z.literal('finish') }),
+]) satisfies z.ZodType<HostAction>;
+
+export const CreateTestGameRequestSchema = z.object({
+  test: z.literal(true),
+  tvLanguage: LanguageSchema,
+});
+
+export const JoinRequestSchema = z.object({
+  joinCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .min(1)
+    .max(20)
+    .refine(isPlainLine, PLAIN_LINE),
+  name: PlayerNameSchema.refine(isPlainLine, PLAIN_LINE)
+    .refine(hasNoTurnedText, 'Text direction marks are not allowed')
+    .refine(isVisible, 'A name must be visible'),
+});
+
+export const PressRequestSchema = z.object({
+  seatId: IdSchema,
+  /** Null when no buzzer is open: the button test in the lobby. */
+  openingId: IdSchema.nullable(),
+  reactionMs: z.int().min(0).max(600_000),
+});
+
+export const ActRequestSchema = z.object({
+  from: VersionSchema,
+  action: HostActionSchema,
+});
+
+export const UndoRequestSchema = z.object({ from: VersionSchema });
+
+export type PressResult = {
+  result: 'won' | 'lost' | 'late' | 'closed' | 'tested';
+  /** With `lost`: who was first, and by how much. */
+  winnerName?: string;
+  behindMs?: number;
+};
+
+export type PublicSeat = z.infer<typeof PublicSeatSchema>;
+export type PublicView = z.infer<typeof PublicViewSchema>;
+export type TvView = z.infer<typeof TvViewSchema>;
+export type RemoteView = z.infer<typeof RemoteViewSchema>;

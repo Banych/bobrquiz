@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateJoinCode } from '@lib/join-code';
+import { generateJoinCode, generateShortCode } from '@lib/join-code';
 
 describe('generateJoinCode', () => {
   it('should generate a code in format JOIN-XXXX', () => {
@@ -28,5 +28,13 @@ describe('generateJoinCode', () => {
     }
     // With 30^4 = 810,000 possibilities, 100 codes should be unique
     expect(codes.size).toBe(100);
+  });
+});
+
+describe('generateShortCode', () => {
+  it('is four characters without I, 1, O and 0', () => {
+    for (let i = 0; i < 100; i++) {
+      expect(generateShortCode()).toMatch(/^[A-HJ-NP-Z2-9]{4}$/);
+    }
   });
 });

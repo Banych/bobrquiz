@@ -38,10 +38,12 @@ Infrastructure → imports from @domain/*, @application/* only
 Presentation   → imports from @application/dtos/* only (never entities, never Prisma)
 ```
 
-Four exceptions: `@application/services/factories` is the composition root. It imports
+Five exceptions: `@application/services/factories` is the composition root. It imports
 infrastructure to wire the services, and API routes and server-component pages call its
 `getServices()`. API routes also import the realtime broadcasters
-(`@infrastructure/realtime/broadcast-*`) directly (ADR-024). API routes, server-component
+(`@infrastructure/realtime/broadcast-*`) directly (ADR-024). The svoyak API routes import their
+view mappers (`@application/mappers/svoyak-views`), because one loaded game becomes a different
+view for the phones, the TV and the remote. API routes, server-component
 pages and server actions may import the server-side auth session helpers: the current-user
 helper (`@infrastructure/auth/get-current-user`) to read the signed-in user id, and
 `@infrastructure/auth/verify-email-link` for the email link's sign-in.
@@ -135,6 +137,32 @@ the end of a session). Paths below are under `src/`.
   client-side previews `lib/scoring-preview.ts`, `lib/scoring-client.ts`; player badge
   `components/player/scoring-info-badge.tsx`.
 
+**Svoyak («Своя игра» with a phone buzzer)**: a mode of its own, with its own tables. A change to
+what it shares with the quiz affects both: sign-in and `proxy.ts`, `lib/join-code.ts`,
+`lib/rate-limit.ts`, the player name rules (`player.dto.ts`, `player-input-limits.ts`) and the
+browser and server Realtime clients. Spec and plan:
+`docs/progress/plans/2026-12-24-svoyak-mode-design.md` and `…-svoyak-buzzer-plan.md`.
+- Host pages: `app/(host)/host/svoyak/page.tsx` → `components/svoyak/games-screen.tsx`; under
+  `[gameId]/`, `tv` → `tv-screen.tsx` and `remote` → `remote-screen.tsx`, both on
+  `hooks/use-svoyak-host.ts`. Only users in `SVOYAK_HOST_IDS` may host (unset: nobody); everyone
+  else gets "not found".
+- Phone: `app/(player)/svoyak/page.tsx` (join) and `svoyak/[gameId]/page.tsx` →
+  `phone-screen.tsx` → `hooks/use-svoyak-public.ts` (broadcast plus polling) and
+  `use-svoyak-buzzer.ts` (reaction time and early presses: `lib/svoyak-buzzer-clock.ts`). The seat's
+  secret token is kept by `lib/svoyak-seat-store.ts`.
+- Server: `api/svoyak/**` (shared checks in `request.ts`, errors in `error-response.ts`) →
+  `application/services/svoyak-service.ts` → `prisma-svoyak.repository.ts`, broadcasts through
+  `broadcast-svoyak.ts`. The rules are the pure `reduce` in `domain/svoyak/state.ts`; who wins a
+  press is `domain/svoyak/buzzer.ts`. Every save raises `version`, and an action based on an older
+  one is refused, except `setScore`, `setChooser`, `removeSeat` and `setTvLanguage`, which apply to
+  the newest state.
+- Views: `application/mappers/svoyak-views.ts` decides what each screen may know. The public view is
+  broadcast to everybody, so it never holds a question, an answer or a cell's type.
+- Every visible text is in `lib/svoyak-text.ts`, English and Russian; errors carry a code that
+  chooses the text.
+- Timing with 12 scripted phones: `yarn svoyak:buzz-test` (`tests/load/README.md`), numbers in
+  `docs/progress/findings/2026-12-24-svoyak-buzzer-timing.md`.
+
 **Admin**
 - Quizzes: `app/(admin)/admin/quizzes/page.tsx` → `components/admin/quiz-list.tsx` and the
   `create-`, `edit-`, `delete-quiz-dialog.tsx` → `api/admin/quizzes/**` → quiz CRUD use cases.
@@ -167,7 +195,7 @@ the end of a session). Paths below are under `src/`.
 - Audit: `app/(admin)/admin/audit` → `audit-log-table.tsx` → `api/admin/audit` →
   `application/use-cases/audit/` → `findForOwner` in `prisma-audit-log.repository.ts`, which
   filters through the quiz relation, so logs with no quiz never show.
-- Auth: `proxy.ts` guards `/admin`, `/api/admin`, `/host` and `/quiz/**`: any user with a
+- Auth: `proxy.ts` guards `/admin`, `/api/admin`, `/host/**` and `/quiz/**`: any user with a
   confirmed email may host, in a session signed in by the emailed code or link (`getHostUser` in
   `infrastructure/auth/confirmed-user.ts`, also used by `getCurrentUserId`, so an unconfirmed
   user or a password session is signed out everywhere); no allowlist since issue 129.
@@ -192,6 +220,7 @@ the end of a session). Paths below are under `src/`.
   whose matcher cases ask Next's `unstable_doesMiddlewareMatch`.
 
 **Cross-cutting**
+- The functions run in Dublin (`regions` in `vercel.json`), next to the database in `eu-west-1`.
 - Production URL `https://bobrquiz.com` in `lib/site-url.ts` (metadata, robots, sitemap; the
   `vercel.app` names redirect to it).
 - Composition root `application/services/factories.ts` (`getServices()`); `questionService` and
