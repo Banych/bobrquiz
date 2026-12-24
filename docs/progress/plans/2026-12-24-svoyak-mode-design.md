@@ -5,7 +5,8 @@ Status: In progress
 "Vlad" marks what Vlad decided. "My call" marks what the author filled in; Vlad accepted these
 when approving the design on 2026-12-24. "Proposed" marks what the author filled in for the
 additions made later that day (more cells, round rules, player cards, two languages). Vlad accepted
-them the same evening from a page that showed the main ones, with the defaults written here.
+them the same evening from a page that showed the main ones, and chose there: each phone picks its
+own language, and a player gets one card, not both.
 
 ## Why
 
@@ -167,19 +168,18 @@ Set per round in the pack, and shown on the TV when the round starts.
 
 ### Player cards (Vlad)
 
-Each seat holds two cards, each used once per game (proposed: both, not one of the two). A switch
-in the lobby turns cards off for a game; they are on by default (proposed).
+Each player may play **one** of two cards, once per game; playing one gives up the other (Vlad). A
+switch in the lobby turns cards off for a game; they are on by default (proposed).
 
 - **Lodge / Хатка** (`shield`): my next wrong answer costs nothing.
 - **Double Me / Удвой меня** (`allin`): my next answer counts double, both ways.
 
 Details, all proposed:
 
-- A card is played on the phone while no question is open, with a confirmation, and cannot be
-  taken back. It takes effect from the next cell opened. The TV shows it beside the name.
+- A card is played on the phone while no question is open. The confirmation says that the other card
+  is then gone. It cannot be taken back. It takes effect from the next cell opened. The TV shows it beside the name.
 - Lodge waits until an answer would really cost points; Double Me is spent by the next judged answer.
-  Both together on a wrong answer: nothing is lost, and both are spent. In a No Minus round a wrong
-  answer costs nothing anyway, so Lodge stays and only Double Me is spent.
+  In a No Minus round a wrong answer costs nothing anyway, so Lodge stays and Double Me is spent.
 - Double Me doubles the cell's final price, after Double or Leaky Dam. With Beaver Thief the
   leader loses the doubled amount too.
 - Cards do not act on Beaver's Gift, Everyone Writes or the supergame. Unused cards are worth
@@ -399,9 +399,10 @@ screen but not drop its content without asking.
 - The TV begins with "Start the show" and a test sound, because browsers block sound until a click.
 - **English and Russian (Vlad, 2026-12-24; replaces "every screen is in English").** Every text of this
   mode comes from one dictionary, and a missing translation fails the type check. Pack content stays
-  as written. Proposed: a game has one language for the TV, the remote and all phones, chosen when it
-  is created and changeable from the remote. Pages outside a game (joining without a link, the
-  host's lists, the editor) follow the browser's language.
+  as written. **Each phone chooses its own language (Vlad)**, and the TV has one of its own. A phone,
+  the remote included, starts in its browser's language, has an EN / RU switch on every screen, and remembers the
+  choice. The TV's language is chosen when the game is created and can be changed from the remote. The
+  host's lists and the editor work like a phone.
 - The host's game list has large "TV" and "Remote" buttons, so both devices can be signed in the day
   before (Vlad). The remote opens on any device where the host is signed in, which covers a dead
   phone; the rehearsal tries it.

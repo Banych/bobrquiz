@@ -5,7 +5,7 @@ Paste the prompt below into a new Claude Code session started in `/home/banykinv
 ---
 
 ## The job
-A separate game mode for a New Year's Eve party (2026-12-31, 12 people in one room) is being built on the local branch `feat/svoyak-buzzer`. Tasks 1–4 are built and reviewed. The user approved the updated spec and plan on 2026-12-24 with every default, so **build Task 5 now** (5a: new cell types, error codes, language, migration on dev; 5b: routes), then stop and report. Task 6 starts only when the user says so.
+A separate game mode for a New Year's Eve party (2026-12-31, 12 people in one room) is being built on the local branch `feat/svoyak-buzzer`. Tasks 1–4 are built and reviewed. The user approved the updated spec and plan on 2026-12-24, so **build Task 5 now** (5a: new cell types, error codes, language, migration on dev; 5b: routes), then stop and report. Task 6 starts only when the user says so.
 
 ## Read first
 1. `CLAUDE.md`: layer rules, Prisma v7 setup, testing, pitfalls.
@@ -17,12 +17,12 @@ A separate game mode for a New Year's Eve party (2026-12-31, 12 people in one ro
 ## What is established
 - At `b8b96e0` the last code commit; only documents changed after it. The implementer and the reviewer of Task 4 each got 109 files passed, 1 skipped, and 1135 tests passed, 1 skipped. The main session has not run the tests itself, and `yarn build` has not been run on this branch.
 - Nothing is pushed. The svoyak migration is on `Quiz-game-dev` only; production is untouched.
-- The plan-checker read Tasks 5–10 against the code. Its 13 findings are in the plan. It ran no tests and did not query the database: check that `svoyak_entries` is empty before the migration. Test games made before 5a have no `language`; make new ones instead of supporting them.
+- The plan-checker read Tasks 5–10 against the code. Its 13 findings are in the plan. It ran no tests and did not query the database: check that `svoyak_entries` is empty before the migration. Test games made before 5a have no `tvLanguage`; make new ones instead of supporting them.
 - Buzzer timing on dev, first press sent to winner saved: 946 ms median with a pool of 2, 648 ms with 24. The target is 1 s on the TV, 95 times in 100. Production is unmeasured.
 
 ## Decisions by the user
 - All picks are built before the party. Аукцион and Без риска are dropped. English and Russian.
-- Approved with "it seems ok": one language per game; both cards for each player; the 0.2 s delay for the last winner off by default; the EN/RU names in the spec; clips and the editor before special cells.
+- Chosen on the plan page: **each phone picks its own language and the TV has its own**; **one of the two cards per player**, the other is then gone; the 0.2 s delay for the last winner off by default; the EN/RU names in the spec are fine; start building.
 - Pictures are optional and late. Where they go and how they are made is not decided.
 
 ## How to execute

@@ -520,7 +520,7 @@ Two commits, one review.
 
 **Files:** Create `src/domain/svoyak/error.ts` and a migration; modify `schema.prisma`, `pack.ts`, `state.ts`,
 `svoyak-service.ts`, `svoyak.dto.ts`, `svoyak-views.ts`, and their tests (the wiring test's `createTestGame` call needs a
-language, and the view and DTO tests' expected objects gain `language`).
+language, and the view and DTO tests' expected objects gain `tvLanguage`).
 
 **Interfaces, produces:**
 
@@ -535,11 +535,11 @@ export type CellType = 'normal' | 'cat' | 'bonus' | 'double' | 'thief' | 'all' |
 export const MAX_ROUNDS = 20;
 // state.ts
 export type Language = 'en' | 'ru';
-// GameState gains `language: Language` ('en' in initialState)
-// HostAction gains { type: 'setLanguage'; language: Language }, allowed in every phase
+// GameState gains `tvLanguage: Language` ('en' in initialState); phones and the remote choose their own (Task 6)
+// HostAction gains { type: 'setTvLanguage'; language: Language }, allowed in every phase
 // svoyak-service.ts
-createTestGame(ownerId: string, language: Language): Promise<{ gameId: string }>;
-// PublicView gains `language: 'en' | 'ru'`
+createTestGame(ownerId: string, tvLanguage: Language): Promise<{ gameId: string }>;
+// PublicView gains `tvLanguage: 'en' | 'ru'`
 // svoyak.dto.ts also exports, for screens, hooks and svoyak-text.ts, which may import DTOs only:
 //   Language, PressResult, HostAction and SvoyakErrorCode (types), and SVOYAK_ERROR_CODES.
 //   PressResult moves there from the service, which imports it.
@@ -559,16 +559,16 @@ model SvoyakCard {        // a played card; like a press, it never rewrites the 
   card   String       // 'shield' or 'allin'
   game   SvoyakGame @relation(fields: [gameId], references: [id], onDelete: Cascade)
   seat   SvoyakSeat @relation(fields: [seatId], references: [id], onDelete: Cascade)
-  @@unique([seatId, card])
+  @@unique([seatId])        // one card per player and game: playing one gives up the other
   @@index([gameId])
   @@map("svoyak_cards")
 }
 // SvoyakGame and SvoyakSeat each gain: cards SvoyakCard[]
 ```
 
-- [ ] Write the failing tests: 20 rounds are accepted and 21 refused; `setLanguage` changes only `language`, returns the
+- [ ] Write the failing tests: 20 rounds are accepted and 21 refused; `setTvLanguage` changes only `tvLanguage`, returns the
   same state when it is already set, and is applied to the newest state when `from` is stale; a game created
-  with `'ru'` has a public view with `language: 'ru'`; every refusal of the service and of `reduce` is a
+  with `'ru'` has a public view with `tvLanguage: 'ru'`; every refusal of the service and of `reduce` is a
   `SvoyakError` with the expected code (`it.each`; `StaleActionError` stays, as a subclass with `stale`; a refusal
   by phase is `notNow`, `start` with pack problems is `packIncomplete`; an unknown player is
   `notFound`; a cell off the board or already played is `notNow`; no free join code is `busy`); `undo` resolves when the settle after it
@@ -589,7 +589,7 @@ model SvoyakCard {        // a played card; like a press, it never rewrites the 
 
 | Route | Who | Body or header | Answer |
 |---|---|---|---|
-| `POST games` | host | `{ test: true, language }` | `{ gameId }` |
+| `POST games` | host | `{ test: true, tvLanguage }` | `{ gameId }` |
 | `POST join` | anyone, 60 a minute per IP | `{ joinCode, name }` | `{ gameId, seatId, token }` |
 | `GET games/[gameId]` | anyone | | `PublicView` |
 | `POST games/[gameId]/press` | seat, 60 a minute per seat | `{ seatId, openingId: string \| null, reactionMs }`, `x-seat-token` | `PressResult` |
@@ -628,7 +628,7 @@ the Dec 27 design pass; keep markup simple.
 
 **Files:** Create
 - `src/lib/svoyak-buzzer-clock.ts`, `src/lib/svoyak-seat-store.ts`, `src/lib/svoyak-text.ts`
-- `src/hooks/use-svoyak-public.ts`, `use-svoyak-host.ts` (TV and remote queries, `act`, `undo`), `use-svoyak-buzzer.ts`
+- `src/hooks/use-svoyak-public.ts`, `use-svoyak-host.ts` (TV and remote queries, `act`, `undo`), `use-svoyak-buzzer.ts`, `use-svoyak-language.ts`
 - `src/components/svoyak/` `join-form.tsx`, `phone-screen.tsx`, `tv-screen.tsx`, `remote-screen.tsx`, `new-test-game-button.tsx`
 - pages `src/app/(player)/svoyak/page.tsx` (join, prefilled from `?code=`), `src/app/(player)/svoyak/[gameId]/page.tsx`,
   `src/app/(host)/host/svoyak/page.tsx` (games list and "New test game"), `src/app/(host)/host/svoyak/[gameId]/tv/page.tsx`, `…/remote/page.tsx`
@@ -640,6 +640,9 @@ the Dec 27 design pass; keep markup simple.
 export type SvoyakText;                                       // one key per text; functions where a value goes in
 export const svoyakText: Record<Language, SvoyakText>;         // a missing Russian key fails the type check
 export function languageOf(acceptLanguage: string | null): Language; // 'ru' when Russian is the first choice, else 'en'
+// use-svoyak-language.ts (src/hooks); localStorage key `svoyak:language`, works without storage
+export function useSvoyakLanguage(initial: Language): { language: Language; setLanguage: (language: Language) => void };
+// svoyak-text.ts
 export const errorText = (language: Language, code: string): string; // an unknown code gives the general text
 // svoyak-buzzer-clock.ts, pure; the hook feeds it performance.now()
 export type BuzzerClock = { openingId: string | null; seenAt: number; blockedUntil: number; pressedOpening: string | null };
@@ -663,13 +666,14 @@ export function useSvoyakPublic(gameId: string): UseQueryResult<PublicView>;
   winner's name does not wait for another request, and then refetch their own view.
 - The repository has no DOM test setup, and none is added. Logic lives in plain functions tested in Node:
   `applyState(client: QueryClient, view: PublicView): Promise<void>` and `phoneMessage(input: { view: PublicView; seatId: string; clock: BuzzerClock;
-  now: number; result: PressResult | null }, in the view's language): { title: string; detail: string; canTouch: boolean }` (`src/lib/svoyak-phone-message.ts`).
+  now: number; result: PressResult | null; language: Language }): { title: string; detail: string; canTouch: boolean }` (`src/lib/svoyak-phone-message.ts`).
 - Phone: the button reacts to `pointerdown`, with `touch-action: none` and no text selection.
   A press that fails to send is retried twice, with the reaction time of the original touch. Ask for a screen wake lock and ask again on
   `visibilitychange`; ignore a refusal.
-- Language: inside a game, the view's. On `/svoyak`, `?lang=` when present (the QR carries `?code=…&lang=…`), else the
-  browser's, through `languageOf` in the server page. The host list uses the browser's. The remote has an EN / RU switch, and
-  "New test game" asks for the language.
+- Language: the TV page uses the view's `tvLanguage`. Every other page uses the device's: the server page passes
+  `languageOf` of the request, and after mount a choice stored on the device replaces it. All of them have an EN / RU switch, which
+  changes only that device. The remote has a second, labelled "TV language", which sends `setTvLanguage`; "New test
+  game" asks for the TV's language.
 - The host list shows each game with two large buttons, "TV" and "Remote".
 - Phone texts, English side (Russian is written with them): "Press", "Wait", "Too early / Blocked for 2 seconds", "Answer aloud / for {price}", "{name} was first / {0.12} s faster than you",
   "{name} was first / Your press arrived too late", "You already answered", lobby "Test your button" then "It works".
@@ -722,7 +726,8 @@ it('sends once per opening, and seeing it again does not restart the clock', () 
   afterwards. In Playwright, with one signed-in host context (TV and remote pages) and three phone
   contexts: join, test buttons, start, open a cell, three presses, wrong, second press, correct, undo twice,
   reload a phone mid-question (same name and score, can press), tap "Correct" on a remote made stale by a second
-  remote tab (message shown, one score change), switch to Russian mid-game (all six pages follow, no English left),
+  remote tab (message shown, one score change), switch one phone to Russian mid-game (only that phone changes, no English
+  left on it, and it stays Russian after a reload), then the TV from the remote (only the TV changes),
   "Correct" followed by the automatic return, and again with an undo before it. Expected: scores match by hand, no console errors.
 - [ ] Commit: `feat(svoyak): add the phone, TV and remote screens`
 
@@ -773,7 +778,7 @@ Branch `feat/svoyak-packs`, from `origin/master` after PR A.
 `src/app/api/svoyak/packs/route.ts` (GET list, POST create), `packs/[packId]/route.ts` (GET, PUT, DELETE),
 `src/components/svoyak/pack-import.tsx`, page `src/app/(host)/host/svoyak/packs/[packId]/page.tsx`; modify the
 repository (pack methods), `svoyak.dto.ts`, `svoyak-service.ts`, `pack.ts`, `state.ts` and their tests (problems have codes now;
-`start` builds its message from `path` and `code`), `POST games` (accepts `{ packId, language }`), the host list page. Tests for each.
+`start` builds its message from `path` and `code`), `POST games` (accepts `{ packId, tvLanguage }`), the host list page. Tests for each.
 
 **Interfaces, produces:**
 
@@ -786,7 +791,7 @@ export const PackImportSchema: z.ZodType<PackContent>; // the spec's format; str
 export function readPack(json: string): { content: PackContent | null; problems: PackProblem[] };
 export const SVOYAK_PROMPT: string;
 // svoyak-service.ts; `GameRecord`, and the columns the repository reads, gain `packId: string | null`
-createGame(ownerId: string, packId: string, language: Language): Promise<{ gameId: string }>;
+createGame(ownerId: string, packId: string, tvLanguage: Language): Promise<{ gameId: string }>;
 // svoyak.dto.ts re-exports PackProblem and PackProblemCode for the import screen
 export const PACK_JSON_MAX_LENGTH = 500_000;
 ```
@@ -804,7 +809,7 @@ wrong type fails the import with its place named.
   problems beyond the unsupported types; editing a pack after a game's Start does not change that game.
 - [ ] Run. Expected: FAIL. Implement: paste, a board preview with bad cells in red, "Copy prompt", a confirmation
   before replacing, the line "Check the facts yourself", and a warning (not a problem) on questions above 200 characters. "New game"
-  asks for the language. "New game" is disabled while there are problems.
+  asks for the TV's language. "New game" is disabled while there are problems.
   `act` with `start` copies the pack's current content into the game in the same save (`saveState`'s `content`), and gives `reduce` that
   same new content. A game without a pack keeps its own.
 - [ ] Run. Expected: PASS. Commit: `feat(svoyak): import a pack from pasted JSON`
