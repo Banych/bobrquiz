@@ -89,24 +89,31 @@ function Phase({ view, text }: { view: TvView; text: SvoyakText }) {
 type GameProps = { game: PublicView; text: SvoyakText };
 
 /** Shown only after a click, so `window` is there. */
+const joinPageUrl = (): string => `${window.location.origin}/svoyak`;
+
+function JoinQr({ game, text, className }: GameProps & { className: string }) {
+  return (
+    <QRCodeSVG
+      value={`${joinPageUrl()}?code=${encodeURIComponent(game.joinCode)}`}
+      title={text.tv.qr}
+      marginSize={2}
+      className={className}
+    />
+  );
+}
+
 function Lobby({ game, text }: GameProps) {
-  const joinPage = `${window.location.origin}/svoyak`;
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[auto_1fr] items-center gap-[6vmin]">
       <div className="flex flex-col items-center gap-[2.5vmin] text-center">
         <div className="rounded-2xl bg-white p-[2vmin]">
-          <QRCodeSVG
-            value={`${joinPage}?code=${encodeURIComponent(game.joinCode)}`}
-            title={text.tv.qr}
-            marginSize={2}
-            className="size-[42vmin]"
-          />
+          <JoinQr game={game} text={text} className="size-[42vmin]" />
         </div>
         <p className="text-[3vmin]">
           {text.tv.scan}
           <br />
           <span className="font-semibold">
-            {joinPage.replace(/^https?:\/\//, '')}
+            {joinPageUrl().replace(/^https?:\/\//, '')}
           </span>
         </p>
       </div>
@@ -198,16 +205,38 @@ function Board({ game, text }: GameProps) {
             ))}
           </tbody>
         </table>
-        <section aria-label={text.scores} className="min-h-0 overflow-hidden">
-          <RankedList game={game} />
-        </section>
+        <div className="flex min-h-0 flex-col justify-between gap-[2vmin]">
+          <section aria-label={text.scores} className="min-h-0 overflow-hidden">
+            <RankedList game={game} />
+          </section>
+          {/* For a late guest, or a phone that lost its page */}
+          {game.seats.length > MAX_SEATS_BESIDE_QR ? null : (
+            <div className="flex shrink-0 items-center gap-[2vmin]">
+              <JoinQr
+                game={game}
+                text={text}
+                className="size-[15vmin] rounded-md"
+              />
+              <p className="min-w-0 text-[2.2vmin] text-muted-foreground">
+                {text.tv.code}
+                <br />
+                <span className="font-mono text-[5vmin] leading-tight font-bold tracking-widest text-foreground">
+                  {game.joinCode}
+                </span>
+              </p>
+            </div>
+          )}
+        </div>
       </div>
     </>
   );
 }
 
+/** A longer list needs the whole height. */
+const MAX_SEATS_BESIDE_QR = 14;
+
 function RankedList({ game }: { game: PublicView }) {
-  const isLong = game.seats.length > 14;
+  const isLong = game.seats.length > MAX_SEATS_BESIDE_QR;
   return (
     <ol className={isLong ? 'space-y-[0.3vmin]' : 'space-y-[0.6vmin]'}>
       {rankSeats(game.seats).map(({ id, name, score, place }) => (
@@ -217,7 +246,9 @@ function RankedList({ game }: { game: PublicView }) {
             'flex items-baseline gap-[1.5vmin] rounded-md px-[1.5vmin]',
             isLong
               ? 'text-[2vmin] leading-tight'
-              : 'py-[0.4vmin] text-[3.2vmin]',
+              : game.seats.length > 10
+                ? 'py-[0.4vmin] text-[2.8vmin] leading-tight'
+                : 'py-[0.4vmin] text-[3.2vmin]',
             id === game.chooser && 'bg-accent'
           )}
         >
