@@ -1,0 +1,49 @@
+import type { z } from 'zod';
+import { getServices } from '@application/services/factories';
+import { getCurrentUserId } from '@infrastructure/auth/get-current-user';
+import { checkRateLimit, enforceRateLimit } from '@lib/rate-limit';
+import { RouteRefusal } from './error-response';
+
+const MINUTE_MS = 60_000;
+
+const requireAllowed = ({ allowed }: { allowed: boolean }): void => {
+  if (!allowed) {
+    throw new RouteRefusal('rateLimited', 'Too many requests, slow down');
+  }
+};
+
+/** At most `limit` requests a minute from one address. */
+export const limitPerIp = (
+  request: Request,
+  routeName: string,
+  limit: number
+): void =>
+  requireAllowed(
+    enforceRateLimit(request, routeName, { limit, windowMs: MINUTE_MS })
+  );
+
+/** At most `limit` requests a minute with the same key. */
+export const limitPerKey = (key: string, limit: number): void =>
+  requireAllowed(checkRateLimit(key, { limit, windowMs: MINUTE_MS }));
+
+export const requireUser = async (): Promise<string> => {
+  const userId = await getCurrentUserId();
+  if (!userId) throw new RouteRefusal('signedOut', 'Sign in first');
+  return userId;
+};
+
+/** Call it before reading the body: another host learns nothing from a 400. */
+export const requireOwner = async (gameId: string): Promise<void> => {
+  const userId = await requireUser();
+  await getServices().svoyakService.assertOwner(gameId, userId);
+};
+
+/** A body that is not JSON fails the schema, like any other bad input. */
+export const readBody = async <T>(
+  request: Request,
+  schema: z.ZodType<T>
+): Promise<T> => schema.parse(await request.json().catch(() => undefined));
+
+/** Empty when missing, which no seat accepts. */
+export const seatToken = (request: Request): string =>
+  request.headers.get('x-seat-token') ?? '';

@@ -4,7 +4,7 @@ import { getHostUser } from '@/infrastructure/auth/confirmed-user';
 
 /**
  * Proxy (Next 16's name for middleware) to protect the admin area and the host pages
- * (`/host`, `/quiz/**`) with Supabase Auth. Any user with a confirmed email may host, in a
+ * (`/host/**`, `/quiz/**`) with Supabase Auth. Any user with a confirmed email may host, in a
  * session signed in by the emailed code or link (`getHostUser`); an unconfirmed user or a
  * password session is treated as signed out. Each route and page still checks the quiz owner.
  * The host API routes under `/api/quiz/**` check the user and the quiz owner themselves, so
@@ -16,7 +16,7 @@ export async function proxy(request: NextRequest) {
   console.log('[MIDDLEWARE] Processing request for:', pathname);
 
   const isAdminPage = pathname.startsWith('/admin') && pathname !== '/login';
-  // Same paths as the matcher's '/host' and '/quiz/:path*' (trailing slash and bare /quiz
+  // Same paths as the matcher's '/host/:path*' and '/quiz/:path*' (trailing slash and bare /quiz
   // included), but not /hosting or /quizzes
   const isHostPage = /^\/(host|quiz)(\/|$)/.test(pathname);
   const isAdminApi = pathname.startsWith('/api/admin');
@@ -79,12 +79,13 @@ export const config = {
   matcher: [
     /*
      * Match all admin routes including /admin itself, /api/admin routes, and the host
-     * pages: the quiz picker and every /quiz/<id> page
+     * pages: the quiz picker, everything under /host and every /quiz/<id> page
      */
     '/admin',
     '/admin/:path*',
     '/api/admin/:path*',
     '/host',
+    '/host/:path*',
     '/quiz/:path*',
   ],
 };

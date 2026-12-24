@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { HostAction } from '@application/dtos/svoyak.dto';
 import {
+  ActRequestSchema,
+  HostActionSchema,
+  JoinRequestSchema,
+  PressRequestSchema,
   PublicViewSchema,
   RemoteViewSchema,
   TvViewSchema,
@@ -63,5 +68,74 @@ describe('svoyak view schemas', () => {
     expect(
       RemoteViewSchema.safeParse({ ...remote, public: publicView }).success
     ).toBe(true);
+  });
+});
+
+/** One of each: a new action fails the type check until it is added here. */
+const ACTIONS: { [T in HostAction['type']]: Extract<HostAction, { type: T }> } =
+  {
+    start: { type: 'start', chooser: 's1' },
+    openCell: { type: 'openCell', theme: 0, cell: 2 },
+    openBuzzer: { type: 'openBuzzer' },
+    judge: { type: 'judge', correct: false },
+    nobodyKnows: { type: 'nobodyKnows' },
+    backToBoard: { type: 'backToBoard' },
+    setChooser: { type: 'setChooser', seatId: 's1' },
+    setScore: { type: 'setScore', seatId: 's1', score: -1_000_000 },
+    removeSeat: { type: 'removeSeat', seatId: 's1' },
+    setTvLanguage: { type: 'setTvLanguage', language: 'ru' },
+    endRound: { type: 'endRound' },
+    nextRound: { type: 'nextRound' },
+    finish: { type: 'finish' },
+  };
+
+describe('HostActionSchema', () => {
+  it.each(Object.values(ACTIONS))('accepts $type', (action) => {
+    expect(HostActionSchema.parse(action)).toEqual(action);
+  });
+
+  it.each([
+    ['the winner, which only the server names', { type: 'pressWon' }],
+    ['a score above a million', { ...ACTIONS.setScore, score: 1_000_001 }],
+    [
+      'a score below minus a million',
+      { ...ACTIONS.setScore, score: -1_000_001 },
+    ],
+    ['half a point', { ...ACTIONS.setScore, score: 0.5 }],
+    ['a negative cell', { ...ACTIONS.openCell, cell: -1 }],
+    ['an unknown language', { ...ACTIONS.setTvLanguage, language: 'de' }],
+    ['a start without a chooser', { type: 'start' }],
+    ['a very long seat id', { ...ACTIONS.removeSeat, seatId: 'x'.repeat(65) }],
+  ])('refuses %s', (_, action) => {
+    expect(HostActionSchema.safeParse(action).success).toBe(false);
+  });
+});
+
+describe('request schemas', () => {
+  it('an action needs the version it is based on', () => {
+    const action = ACTIONS.finish;
+    expect(ActRequestSchema.safeParse({ from: 3, action }).success).toBe(true);
+    expect(ActRequestSchema.safeParse({ action }).success).toBe(false);
+    expect(ActRequestSchema.safeParse({ from: 1.5, action }).success).toBe(
+      false
+    );
+  });
+
+  it('a join code is trimmed and upper-cased, a name trimmed', () => {
+    expect(
+      JoinRequestSchema.parse({ joinCode: ' ab2d ', name: ' Аня ' })
+    ).toEqual({ joinCode: 'AB2D', name: 'Аня' });
+  });
+
+  it.each([
+    [0, true],
+    [600_000, true],
+    [600_001, false],
+    [-1, false],
+    [1.5, false],
+    ['300', false],
+  ])('a reaction of %j: accepted is %s', (reactionMs, accepted) => {
+    const press = { seatId: 's1', openingId: null, reactionMs };
+    expect(PressRequestSchema.safeParse(press).success).toBe(accepted);
   });
 });

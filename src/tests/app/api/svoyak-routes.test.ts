@@ -1,0 +1,589 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  service: {
+    createTestGame: vi.fn(),
+    join: vi.fn(),
+    assertSeat: vi.fn(),
+    assertOwner: vi.fn(),
+    act: vi.fn(),
+    undo: vi.fn(),
+    press: vi.fn(),
+    load: vi.fn(),
+  },
+  broadcastState: vi.fn(),
+  broadcastRefresh: vi.fn(),
+}));
+
+vi.mock('@application/services/factories', () => ({
+  getServices: () => ({ svoyakService: mocks.service }),
+}));
+vi.mock('@infrastructure/auth/get-current-user', () => ({
+  getCurrentUserId: vi.fn(),
+}));
+vi.mock('@infrastructure/realtime/broadcast-svoyak', () => ({
+  broadcastSvoyakState: mocks.broadcastState,
+  broadcastSvoyakRefresh: mocks.broadcastRefresh,
+}));
+
+import { POST as createGame } from '@/app/api/svoyak/games/route';
+import { POST as join } from '@/app/api/svoyak/join/route';
+import { GET as publicView } from '@/app/api/svoyak/games/[gameId]/route';
+import { POST as act } from '@/app/api/svoyak/games/[gameId]/actions/route';
+import {
+  POST as press,
+  maxDuration,
+} from '@/app/api/svoyak/games/[gameId]/press/route';
+import { GET as remoteView } from '@/app/api/svoyak/games/[gameId]/remote/route';
+import { GET as seat } from '@/app/api/svoyak/games/[gameId]/seat/[seatId]/route';
+import { GET as tvView } from '@/app/api/svoyak/games/[gameId]/tv/route';
+import { POST as undo } from '@/app/api/svoyak/games/[gameId]/undo/route';
+import {
+  toPublicView,
+  toRemoteView,
+  toTvView,
+} from '@application/mappers/svoyak-views';
+import { StaleActionError } from '@application/services/svoyak-service';
+import type {
+  GameRecord,
+  SeatRecord,
+} from '@domain/repositories/svoyak-repository';
+import { SvoyakError } from '@domain/svoyak/error';
+import { initialState } from '@domain/svoyak/state';
+import { getCurrentUserId } from '@infrastructure/auth/get-current-user';
+import { resetRateLimitStore } from '@lib/rate-limit';
+import { makePack } from '../../domain/svoyak/fixtures';
+
+const HOST_A = 'host-a';
+const HOST_B = 'host-b';
+const TOKEN = 'the-right-token';
+const TOO_MANY = { code: 'rateLimited', error: expect.any(String) };
+const BAD_INPUT = { code: 'badInput', error: expect.any(String) };
+
+const GAME: GameRecord = {
+  id: 'g1',
+  ownerId: HOST_A,
+  joinCode: 'ABCD',
+  content: makePack(),
+  state: {
+    ...initialState,
+    phase: 'question',
+    used: ['0.0'],
+    chooser: 's1',
+    question: {
+      cell: { theme: 0, cell: 0 },
+      price: 100,
+      answered: [],
+      opening: { id: 'o1', openedAt: 1000 },
+      winner: null,
+      revealed: false,
+    },
+  },
+  version: 4,
+  canUndo: true,
+  now: 2000,
+};
+const makeSeat = (id: string, name: string): SeatRecord => ({
+  id,
+  gameId: 'g1',
+  name,
+  tokenHash: 'secret-hash',
+  moveOpen: false,
+  tested: true,
+});
+const SEATS = [makeSeat('s1', 'Миша'), makeSeat('s2', 'Лена')];
+const PRESSES = [{ id: 'p1', seatId: 's2', reactionMs: 300, arrivedAt: 1300 }];
+const loaded = (settled = false) => ({
+  game: GAME,
+  seats: SEATS,
+  presses: PRESSES,
+  settled,
+});
+
+const ctx = { params: Promise.resolve({ gameId: 'g1' }) };
+const get = (headers: Record<string, string> = {}) =>
+  new Request('http://localhost/api', { headers });
+const postRaw = (body: string, headers: Record<string, string> = {}) =>
+  new Request('http://localhost/api', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body,
+  });
+const post = (body: unknown, headers?: Record<string, string>) =>
+  postRaw(JSON.stringify(body), headers);
+
+const pressAs = (
+  seatId: string,
+  { token = TOKEN, ip = '1.1.1.1' }: { token?: string | null; ip?: string } = {}
+) =>
+  press(
+    post(
+      { seatId, openingId: 'o1', reactionMs: 300 },
+      {
+        'x-forwarded-for': ip,
+        ...(token !== null && { 'x-seat-token': token }),
+      }
+    ),
+    ctx
+  );
+
+const seatAs = (token: string | null, seatId = 's1') =>
+  seat(get(token === null ? {} : { 'x-seat-token': token }), {
+    params: Promise.resolve({ gameId: 'g1', seatId }),
+  });
+
+const joinFrom = (ip: string) =>
+  join(post({ joinCode: ' abcd ', name: ' Аня ' }, { 'x-forwarded-for': ip }));
+
+let log: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  resetRateLimitStore();
+  log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.mocked(getCurrentUserId).mockResolvedValue(HOST_A);
+  mocks.service.assertOwner.mockImplementation(
+    async (gameId: string, userId: string) => {
+      if (gameId !== 'g1' || userId !== HOST_A) {
+        throw new SvoyakError('notFound', 'Game not found');
+      }
+      return GAME;
+    }
+  );
+  const checkToken = (seatId: string, token: string) => {
+    if (!SEATS.some(({ id }) => id === seatId) || token !== TOKEN) {
+      throw new SvoyakError('notFound', 'Seat not found');
+    }
+  };
+  mocks.service.assertSeat.mockImplementation(
+    async (_: string, seatId: string, token: string) => {
+      checkToken(seatId, token);
+      return SEATS.find(({ id }) => id === seatId);
+    }
+  );
+  mocks.service.press.mockImplementation(
+    async ({ seatId, token }: { seatId: string; token: string }) => {
+      checkToken(seatId, token);
+      return { result: 'late' };
+    }
+  );
+  mocks.service.join.mockResolvedValue({
+    gameId: 'g1',
+    seatId: 's3',
+    token: 'new-token',
+  });
+  mocks.service.load.mockResolvedValue(loaded());
+});
+
+const finish = { from: 4, action: { type: 'finish' } };
+
+const ownerRoutes = [
+  {
+    name: 'GET tv',
+    call: () => tvView(get(), ctx),
+    action: mocks.service.load,
+    args: ['g1'],
+    answer: toTvView(GAME, SEATS),
+  },
+  {
+    name: 'GET remote',
+    call: () => remoteView(get(), ctx),
+    action: mocks.service.load,
+    args: ['g1'],
+    answer: toRemoteView(GAME, SEATS, PRESSES),
+  },
+  {
+    name: 'POST actions',
+    call: () => act(post(finish), ctx),
+    action: mocks.service.act,
+    args: ['g1', 4, { type: 'finish' }],
+    answer: { ok: true },
+  },
+  {
+    name: 'POST undo',
+    call: () => undo(post({ from: 4 }), ctx),
+    action: mocks.service.undo,
+    args: ['g1', 4],
+    answer: { ok: true },
+  },
+];
+
+describe('owner routes', () => {
+  it.each(ownerRoutes)(
+    '$name: answers the owner, after the owner check',
+    async ({ call, action, args, answer }) => {
+      const response = await call();
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(answer);
+      expect(mocks.service.assertOwner).toHaveBeenCalledWith('g1', HOST_A);
+      expect(action).toHaveBeenCalledWith(...args);
+      expect(
+        mocks.service.assertOwner.mock.invocationCallOrder[0]
+      ).toBeLessThan(action.mock.invocationCallOrder[0]);
+    }
+  );
+
+  it.each(ownerRoutes)(
+    '$name: another host gets 404 and nothing runs',
+    async ({ call, action }) => {
+      vi.mocked(getCurrentUserId).mockResolvedValue(HOST_B);
+
+      const response = await call();
+
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({
+        code: 'notFound',
+        error: 'Game not found',
+      });
+      expect(action).not.toHaveBeenCalled();
+      expect(mocks.broadcastState).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(ownerRoutes)(
+    '$name: signed out gets 401 and nothing runs',
+    async ({ call, action }) => {
+      vi.mocked(getCurrentUserId).mockResolvedValue(null);
+
+      const response = await call();
+
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({
+        code: 'signedOut',
+        error: expect.any(String),
+      });
+      expect(mocks.service.assertOwner).not.toHaveBeenCalled();
+      expect(action).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['actions', act],
+    ['undo', undo],
+  ])('POST %s: a bad body is 400 for the owner only', async (_, route) => {
+    const asOwner = await route(postRaw('{nope'), ctx);
+    expect(asOwner.status).toBe(400);
+    expect(await asOwner.json()).toEqual(BAD_INPUT);
+
+    vi.mocked(getCurrentUserId).mockResolvedValue(HOST_B);
+    expect((await route(postRaw('{nope'), ctx)).status).toBe(404);
+    vi.mocked(getCurrentUserId).mockResolvedValue(null);
+    expect((await route(postRaw('{nope'), ctx)).status).toBe(401);
+  });
+});
+
+describe('POST games', () => {
+  const body = { test: true, tvLanguage: 'ru' };
+
+  it('creates a test game in the language of the TV', async () => {
+    mocks.service.createTestGame.mockResolvedValue({ gameId: 'g9' });
+
+    const response = await createGame(post(body));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ gameId: 'g9' });
+    expect(mocks.service.createTestGame).toHaveBeenCalledWith(HOST_A, 'ru');
+  });
+
+  it('is 401 when signed out, whatever the body', async () => {
+    vi.mocked(getCurrentUserId).mockResolvedValue(null);
+    expect((await createGame(postRaw('{nope'))).status).toBe(401);
+    expect(mocks.service.createTestGame).not.toHaveBeenCalled();
+  });
+
+  it('is 404 for a user who may not host this mode', async () => {
+    mocks.service.createTestGame.mockRejectedValue(
+      new SvoyakError('notFound', 'Not found')
+    );
+    expect((await createGame(post(body))).status).toBe(404);
+  });
+
+  it.each([{}, { tvLanguage: 'ru' }, { test: true, tvLanguage: 'de' }])(
+    'is 400 for %j',
+    async (bad) => {
+      const response = await createGame(post(bad));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual(BAD_INPUT);
+      expect(mocks.service.createTestGame).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe('POST join', () => {
+  it('gives the seat and its token, and refreshes the screens', async () => {
+    const response = await joinFrom('1.1.1.1');
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      gameId: 'g1',
+      seatId: 's3',
+      token: 'new-token',
+    });
+    expect(mocks.service.join).toHaveBeenCalledWith('ABCD', 'Аня');
+    expect(mocks.broadcastRefresh).toHaveBeenCalledWith('g1');
+  });
+
+  it('lets 12 phones behind one address in, and stops the 61st try', async () => {
+    const statuses: number[] = [];
+    for (let n = 1; n <= 61; n += 1) {
+      statuses.push((await joinFrom('1.1.1.1')).status);
+    }
+    expect(statuses.slice(0, 12)).toEqual(Array(12).fill(200));
+    expect(statuses.slice(12, 60)).toEqual(Array(48).fill(200));
+    expect(statuses[60]).toBe(429);
+    expect(await (await joinFrom('1.1.1.1')).json()).toEqual(TOO_MANY);
+    expect((await joinFrom('2.2.2.2')).status).toBe(200);
+  });
+
+  it.each([
+    ['nameTaken', 400],
+    ['gameFull', 400],
+    ['gameOver', 400],
+    ['notFound', 404],
+  ] as const)('answers %s with %d and its code', async (code, status) => {
+    mocks.service.join.mockRejectedValue(new SvoyakError(code, 'For the log'));
+    const response = await joinFrom('1.1.1.1');
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ code, error: 'For the log' });
+    expect(mocks.broadcastRefresh).not.toHaveBeenCalled();
+  });
+
+  it.each(['{nope', '"text"', '{"joinCode":"ABCD","name":"  "}'])(
+    'is 400 for the body %s',
+    async (body) => {
+      const response = await join(postRaw(body));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual(BAD_INPUT);
+    }
+  );
+});
+
+describe('GET games/[gameId]', () => {
+  it('gives anyone the public view, without asking who they are', async () => {
+    const response = await publicView(get(), ctx);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(toPublicView(GAME, SEATS));
+    expect(getCurrentUserId).not.toHaveBeenCalled();
+  });
+
+  it('is 404 for a missing game', async () => {
+    mocks.service.load.mockRejectedValue(
+      new SvoyakError('notFound', 'Game not found')
+    );
+    expect((await publicView(get(), ctx)).status).toBe(404);
+  });
+});
+
+describe.each([
+  ['public', publicView],
+  ['tv', tvView],
+  ['remote', remoteView],
+])('a read that names the winner: %s', (_, route) => {
+  it('broadcasts the public view', async () => {
+    mocks.service.load.mockResolvedValue(loaded(true));
+    expect((await route(get(), ctx)).status).toBe(200);
+    expect(mocks.broadcastState).toHaveBeenCalledExactlyOnceWith(
+      toPublicView(GAME, SEATS)
+    );
+  });
+
+  it('stays quiet when it changed nothing', async () => {
+    await route(get(), ctx);
+    expect(mocks.broadcastState).not.toHaveBeenCalled();
+  });
+
+  it('answers although the broadcast fails', async () => {
+    mocks.service.load.mockResolvedValue(loaded(true));
+    mocks.broadcastState.mockRejectedValue(new Error('no broadcast'));
+    expect((await route(get(), ctx)).status).toBe(200);
+  });
+});
+
+describe('POST press', () => {
+  it('passes the press on and answers its result', async () => {
+    const response = await pressAs('s1');
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ result: 'late' });
+    expect(mocks.service.press).toHaveBeenCalledWith({
+      gameId: 'g1',
+      seatId: 's1',
+      token: TOKEN,
+      openingId: 'o1',
+      reactionMs: 300,
+      onSaved: expect.any(Function),
+    });
+    expect(mocks.broadcastState).not.toHaveBeenCalled();
+    expect(mocks.broadcastRefresh).not.toHaveBeenCalled();
+    expect(maxDuration).toBe(10);
+  });
+
+  it('broadcasts the public view once the winner is saved', async () => {
+    mocks.service.press.mockImplementation(
+      async ({ onSaved }: { onSaved: () => Promise<void> }) => {
+        await onSaved();
+        expect(mocks.broadcastState).toHaveBeenCalledExactlyOnceWith(
+          toPublicView(GAME, SEATS)
+        );
+        return { result: 'won' };
+      }
+    );
+    expect(await (await pressAs('s1')).json()).toEqual({ result: 'won' });
+    expect(mocks.broadcastState).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes the screens after a test press in the lobby', async () => {
+    mocks.service.press.mockResolvedValue({ result: 'tested' });
+    const response = await press(
+      post(
+        { seatId: 's1', openingId: null, reactionMs: 0 },
+        { 'x-seat-token': TOKEN }
+      ),
+      ctx
+    );
+    expect(await response.json()).toEqual({ result: 'tested' });
+    expect(mocks.broadcastRefresh).toHaveBeenCalledExactlyOnceWith('g1');
+  });
+
+  it('answers a missing, a wrong token and an unknown seat alike', async () => {
+    const answers = await Promise.all(
+      [
+        pressAs('s1', { token: null }),
+        pressAs('s1', { token: 'wrong' }),
+        pressAs('nope'),
+      ].map(async (sent) => {
+        const response = await sent;
+        return [response.status, await response.json()];
+      })
+    );
+    const refusal = [404, { code: 'notFound', error: 'Seat not found' }];
+    expect(answers).toEqual([refusal, refusal, refusal]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('wrong');
+  });
+
+  it.each([
+    { seatId: 's1', openingId: 'o1', reactionMs: -1 },
+    { seatId: 's1', reactionMs: 300 },
+  ])('is 400 for %j', async (body) => {
+    const response = await press(post(body, { 'x-seat-token': TOKEN }), ctx);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual(BAD_INPUT);
+    expect(mocks.service.press).not.toHaveBeenCalled();
+  });
+
+  it('stops the 61st press of a seat in a minute, not another seat', async () => {
+    for (let n = 1; n <= 60; n += 1) {
+      expect((await pressAs('s1')).status).toBe(200);
+    }
+    const response = await pressAs('s1');
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual(TOO_MANY);
+    expect((await pressAs('s2')).status).toBe(200);
+  });
+
+  it('60 presses with a wrong token do not block the right one', async () => {
+    for (let n = 1; n <= 60; n += 1) {
+      expect((await pressAs('s1', { token: 'wrong' })).status).toBe(404);
+    }
+    expect((await pressAs('s1', { token: 'wrong' })).status).toBe(429);
+    expect((await pressAs('s1')).status).toBe(200);
+  });
+
+  it('stops random tokens from one address after 600 in a minute', async () => {
+    for (let n = 1; n <= 600; n += 1) {
+      expect((await pressAs('s1', { token: `random-${n}` })).status).toBe(404);
+    }
+    expect((await pressAs('s1', { token: 'random-601' })).status).toBe(429);
+    expect(mocks.service.press).toHaveBeenCalledTimes(600);
+    expect((await pressAs('s1', { ip: '2.2.2.2' })).status).toBe(200);
+  });
+});
+
+describe('GET seat', () => {
+  it('names the seat for its token, and nothing else', async () => {
+    const response = await seatAs(TOKEN);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ seatId: 's1', name: 'Миша' });
+  });
+
+  it('answers a missing, a wrong token and an unknown seat alike', async () => {
+    for (const sent of [seatAs(null), seatAs('wrong'), seatAs(TOKEN, 'nope')]) {
+      const response = await sent;
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({
+        code: 'notFound',
+        error: 'Seat not found',
+      });
+    }
+  });
+});
+
+describe('a saved action or undo', () => {
+  const routes: [string, () => Promise<Response>, typeof mocks.service.act][] =
+    [
+      ['action', () => act(post(finish), ctx), mocks.service.act],
+      ['undo', () => undo(post({ from: 4 }), ctx), mocks.service.undo],
+    ];
+
+  it.each(routes)('%s: broadcasts before it answers', async (_, call) => {
+    let sent = false;
+    mocks.broadcastState.mockImplementation(async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      sent = true;
+    });
+    await call();
+    expect(sent).toBe(true);
+    expect(mocks.broadcastState).toHaveBeenCalledExactlyOnceWith(
+      toPublicView(GAME, SEATS)
+    );
+  });
+
+  it.each(routes)('%s: stands when the broadcast fails', async (_, call) => {
+    const failure = new Error('no broadcast');
+    mocks.broadcastState.mockRejectedValue(failure);
+    const response = await call();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(log).toHaveBeenCalledWith(expect.any(String), failure);
+  });
+
+  it.each(routes)(
+    '%s: stands when the view for the broadcast cannot be read',
+    async (_, call) => {
+      const failure = new Error('connection lost');
+      mocks.service.load.mockRejectedValue(failure);
+      const response = await call();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true });
+      expect(log).toHaveBeenCalledWith(expect.any(String), failure);
+      expect(mocks.broadcastState).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(routes)(
+    '%s: out of date is 409 and broadcasts nothing',
+    async (_, call, method) => {
+      method.mockRejectedValue(new StaleActionError());
+      const response = await call();
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: 'stale' });
+      expect(mocks.broadcastState).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(routes)(
+    '%s: a database error is 500 without its message',
+    async (_, call, method) => {
+      const failure = new Error('password authentication failed for db-7');
+      method.mockRejectedValue(failure);
+      const response = await call();
+      expect(response.status).toBe(500);
+      const text = await response.text();
+      expect(JSON.parse(text)).toMatchObject({ code: 'unknown' });
+      expect(text).not.toContain('password');
+      expect(log).toHaveBeenCalledWith(expect.any(String), failure);
+    }
+  );
+});

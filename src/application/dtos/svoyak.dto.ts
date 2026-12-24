@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { HostAction } from '@domain/svoyak/state';
+import { PlayerNameSchema } from './player.dto';
 
 // Screens, hooks and texts import DTOs only, so they find these here
 export { SVOYAK_ERROR_CODES, type SvoyakErrorCode } from '@domain/svoyak/error';
@@ -80,6 +82,62 @@ export const RemoteViewSchema = z.object({
   ),
   canUndo: z.boolean(),
 });
+
+/** Ids are made by the server; the cap keeps a long one out of the queries. */
+const IdSchema = z.string().min(1).max(64);
+/** The version of the game that the host was looking at. */
+const VersionSchema = z.int().min(0);
+const IndexSchema = z.int().min(0);
+const MAX_SCORE = 1_000_000;
+
+/** What the remote may send; the server alone names a winner. */
+export const HostActionSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('start'), chooser: IdSchema }),
+  z.object({
+    type: z.literal('openCell'),
+    theme: IndexSchema,
+    cell: IndexSchema,
+  }),
+  z.object({ type: z.literal('openBuzzer') }),
+  z.object({ type: z.literal('judge'), correct: z.boolean() }),
+  z.object({ type: z.literal('nobodyKnows') }),
+  z.object({ type: z.literal('backToBoard') }),
+  z.object({ type: z.literal('setChooser'), seatId: IdSchema }),
+  z.object({
+    type: z.literal('setScore'),
+    seatId: IdSchema,
+    score: z.int().min(-MAX_SCORE).max(MAX_SCORE),
+  }),
+  z.object({ type: z.literal('removeSeat'), seatId: IdSchema }),
+  z.object({ type: z.literal('setTvLanguage'), language: LanguageSchema }),
+  z.object({ type: z.literal('endRound') }),
+  z.object({ type: z.literal('nextRound') }),
+  z.object({ type: z.literal('finish') }),
+]) satisfies z.ZodType<HostAction>;
+
+export const CreateTestGameRequestSchema = z.object({
+  test: z.literal(true),
+  tvLanguage: LanguageSchema,
+});
+
+export const JoinRequestSchema = z.object({
+  joinCode: z.string().trim().toUpperCase().min(1).max(20),
+  name: PlayerNameSchema,
+});
+
+export const PressRequestSchema = z.object({
+  seatId: IdSchema,
+  /** Null when no buzzer is open: the button test in the lobby. */
+  openingId: IdSchema.nullable(),
+  reactionMs: z.int().min(0).max(600_000),
+});
+
+export const ActRequestSchema = z.object({
+  from: VersionSchema,
+  action: HostActionSchema,
+});
+
+export const UndoRequestSchema = z.object({ from: VersionSchema });
 
 export type PressResult = {
   result: 'won' | 'lost' | 'late' | 'closed' | 'tested';
