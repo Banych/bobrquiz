@@ -1,0 +1,124 @@
+import { QueryClient } from '@tanstack/react-query';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { RemoteView, TvView } from '@application/dtos/svoyak.dto';
+import {
+  applyHostState,
+  remoteWithPublic,
+  svoyakHostKey,
+  tvWithPublic,
+} from '@hooks/use-svoyak-host';
+import { makeQuestionView, makeView } from '../lib/svoyak-fixtures';
+
+const open = { openingId: 'o1', mayPress: ['misha', 'lena'] };
+const winner = { seatId: 'lena', reactionMs: 300 };
+
+const tv = (view = makeQuestionView(open)): TvView => ({
+  public: view,
+  questionText: 'Что строят бобры?',
+  answer: null,
+});
+const remote = (view = makeQuestionView(open)): RemoteView => ({
+  public: view,
+  questionText: 'Что строят бобры?',
+  answer: 'Плотины',
+  note: 'Хатка тоже',
+  presses: [{ seatId: 'lena', reactionMs: 300, late: false }],
+  canUndo: true,
+});
+
+describe('tvWithPublic', () => {
+  it('names the winner and keeps the question', () => {
+    const next = makeQuestionView({ openingId: 'o1', winner }, { version: 2 });
+    expect(tvWithPublic(tv(), next)).toEqual({ ...tv(), public: next });
+  });
+
+  it('hides the answer again after an undo', () => {
+    const revealed = makeQuestionView({ revealed: true });
+    const shown = { ...tv(revealed), answer: 'Плотины' };
+    expect(tvWithPublic(shown, makeQuestionView(open)).answer).toBeNull();
+    expect(tvWithPublic(shown, revealed).answer).toBe('Плотины');
+  });
+
+  it.each([
+    ['the board', makeView()],
+    ['another price', makeQuestionView({ price: 300 })],
+    ['another theme', makeQuestionView({ theme: 'Космос' })],
+  ])('drops the question at %s', (_name, next) =>
+    expect(tvWithPublic(tv(), next)).toEqual({
+      public: next,
+      questionText: null,
+      answer: null,
+    })
+  );
+});
+
+describe('remoteWithPublic', () => {
+  it('keeps the presses of the same opening only', () => {
+    const judged = makeQuestionView({ openingId: 'o1', winner });
+    expect(remoteWithPublic(remote(), judged)).toEqual({
+      ...remote(),
+      public: judged,
+    });
+    const reopened = makeQuestionView({ openingId: 'o2' });
+    expect(remoteWithPublic(remote(), reopened)).toEqual({
+      ...remote(),
+      public: reopened,
+      presses: [],
+    });
+  });
+
+  it('drops the question at the board', () => {
+    const next = makeView();
+    expect(remoteWithPublic(remote(), next)).toEqual({
+      public: next,
+      questionText: null,
+      answer: null,
+      note: null,
+      presses: [],
+      canUndo: true,
+    });
+  });
+});
+
+describe('applyHostState', () => {
+  const key = svoyakHostKey('g1', 'tv');
+  let client: QueryClient;
+  beforeEach(() => {
+    client = new QueryClient();
+  });
+
+  it('shows the public part at once, and an older poll changes nothing', async () => {
+    client.setQueryData(key, tv());
+    let arrive: (view: TvView) => void = () => undefined;
+    const response = new Promise<TvView>((resolve) => {
+      arrive = resolve;
+    });
+    const poll = client
+      .fetchQuery({ queryKey: key, queryFn: () => response })
+      .catch(() => undefined);
+    const next = makeQuestionView({ openingId: 'o1', winner }, { version: 2 });
+
+    await expect(applyHostState(client, key, next, tvWithPublic)).resolves.toBe(
+      true
+    );
+    arrive(tv());
+    await poll;
+
+    expect(client.getQueryData<TvView>(key)?.public).toEqual(next);
+  });
+
+  it('ignores a state that is not newer', async () => {
+    client.setQueryData(key, tv());
+    await expect(
+      applyHostState(client, key, makeView(), tvWithPublic)
+    ).resolves.toBe(false);
+    expect(client.getQueryData(key)).toEqual(tv());
+  });
+
+  it('waits for its own view when it has none yet', async () => {
+    await expect(
+      applyHostState(client, key, makeView(), tvWithPublic)
+    ).resolves.toBe(true);
+    expect(client.getQueryData(key)).toBeUndefined();
+  });
+});

@@ -130,12 +130,15 @@ export class SvoyakService {
     private readonly deps: Dependencies
   ) {}
 
+  mayHost(userId: string): boolean {
+    return this.deps.hostIds.includes(userId);
+  }
+
   async createTestGame(
     ownerId: string,
     tvLanguage: Language
   ): Promise<{ gameId: string }> {
-    if (!this.deps.hostIds.includes(ownerId))
-      throw new SvoyakError('notFound', 'Not found');
+    if (!this.mayHost(ownerId)) throw new SvoyakError('notFound', 'Not found');
     for (let attempt = 0; attempt < MAX_CODES; attempt += 1) {
       const game = await this.repo.createGame({
         ownerId,
@@ -149,7 +152,7 @@ export class SvoyakService {
   }
 
   async listGames(ownerId: string): Promise<GameRecord[]> {
-    if (!this.deps.hostIds.includes(ownerId)) return [];
+    if (!this.mayHost(ownerId)) return [];
     return this.repo.listGames(ownerId);
   }
 
@@ -188,7 +191,7 @@ export class SvoyakService {
 
   async assertOwner(gameId: string, userId: string): Promise<GameRecord> {
     const game = await this.requireGame(gameId);
-    if (game.ownerId !== userId || !this.deps.hostIds.includes(userId)) {
+    if (game.ownerId !== userId || !this.mayHost(userId)) {
       throw new SvoyakError('notFound', 'Game not found');
     }
     return game;

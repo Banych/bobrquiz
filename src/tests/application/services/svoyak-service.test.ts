@@ -870,6 +870,11 @@ describe('games', () => {
     expect(await service.listGames(OTHER_HOST)).toEqual([]);
   });
 
+  it('says who may host', () => {
+    expect(service.mayHost(HOST)).toBe(true);
+    expect(service.mayHost(OTHER_HOST)).toBe(false);
+  });
+
   it('lists nothing for an owner who may no longer host', async () => {
     const closed = new SvoyakService(repo, {
       wait: async () => undefined,
