@@ -12,7 +12,11 @@ export type SentPress = {
 /** One opening of the buzzer, as the script saw it. */
 export type Opening = {
   id: string;
+  /** The script's seats whose button worked when the buzzer opened. */
+  mayPress: string[];
   presses: SentPress[];
+  /** Seats that saw the opening, and its end before their thumb was down. */
+  tooSlow: string[];
   /** As the TV got it. */
   winner: { seatId: string; reactionMs: number; receivedAt: number } | null;
 };
@@ -32,8 +36,13 @@ export type BuzzReport = {
   late: number;
   /** Late although sent within the press window: the network or the server was slow. */
   lateInTime: number;
-  /** Late with a better reaction than the winner. */
-  lateButFaster: number;
+  /**
+   * Of those, with a better reaction than the winner. The server answers
+   * `late` to every press that beats a winner, so a wrong choice shows here.
+   */
+  beatenByLate: number;
+  /** Times a phone never saw the buzzer open. */
+  silent: number;
   wrongWinners: number;
 };
 
@@ -59,6 +68,12 @@ const isWrongWinner = ({ winner, presses }: Opening): boolean =>
       result === 'won' || (result === 'lost' && reactionMs < winner.reactionMs)
     );
   });
+
+const silentIn = ({ mayPress, presses, tooSlow }: Opening): number =>
+  mayPress.filter(
+    (id) =>
+      !tooSlow.includes(id) && !presses.some(({ seatId }) => seatId === id)
+  ).length;
 
 /** `windowMs` is how long after the first press another one still competes. */
 export const reportOn = (openings: Opening[], windowMs: number): BuzzReport => {
@@ -89,7 +104,9 @@ export const reportOn = (openings: Opening[], windowMs: number): BuzzReport => {
     closed: presses.filter(({ result }) => result === 'closed').length,
     late: late.length,
     lateInTime: late.filter(({ inTime }) => inTime).length,
-    lateButFaster: late.filter(({ isFaster }) => isFaster).length,
+    beatenByLate: late.filter(({ inTime, isFaster }) => inTime && isFaster)
+      .length,
+    silent: openings.reduce((sum, opening) => sum + silentIn(opening), 0),
     wrongWinners: openings.filter(isWrongWinner).length,
   };
 };
@@ -106,6 +123,12 @@ export const failuresOf = (
   if (report.lost > 0) failures.push(`${report.lost} presses got no answer`);
   if (report.wrongWinners > 0)
     failures.push(`${report.wrongWinners} wrong winners`);
+  if (report.beatenByLate > 0)
+    failures.push(
+      `${report.beatenByLate} presses sent in time were faster than the winner, but answered "late"`
+    );
+  if (report.silent > 0)
+    failures.push(`${report.silent} times a phone never saw the buzzer open`);
   if (report.winners < expected)
     failures.push(`${report.winners} winners instead of ${expected}`);
   if (hostIsScript && report.closed > 0)

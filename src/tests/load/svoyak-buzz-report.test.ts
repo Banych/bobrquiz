@@ -17,6 +17,8 @@ const makePress = (overrides: Partial<SentPress> = {}): SentPress => ({
 /** Anna wins with 300 ms; Boris loses with 350 ms. */
 const makeOpening = (overrides: Partial<Opening> = {}): Opening => ({
   id: 'o1',
+  mayPress: ['anna', 'boris'],
+  tooSlow: [],
   presses: [
     makePress(),
     makePress({
@@ -65,7 +67,6 @@ describe('reportOn', () => {
   it.each([
     ['a losing press was faster', 'boris', 299, 'lost', 1],
     ['a losing press was as fast', 'boris', 300, 'lost', 0],
-    ['a late press was faster', 'boris', 299, 'late', 0],
     ['a second phone was told it won', 'boris', 350, 'won', 1],
     ['the phone on the TV was told it lost', 'anna', 300, 'lost', 1],
   ] as const)('%s', (_, seatId, reactionMs, result, wrongWinners) => {
@@ -95,8 +96,17 @@ describe('reportOn', () => {
     expect(report(opening)).toMatchObject({
       late: 2,
       lateInTime: 1,
-      lateButFaster: 1,
+      beatenByLate: 1,
     });
+  });
+
+  it('notices a phone that never saw the buzzer open', () => {
+    const opening = makeOpening({
+      mayPress: ['anna', 'boris', 'slow', 'deaf'],
+      tooSlow: ['slow'],
+    });
+
+    expect(report(opening).silent).toBe(1);
   });
 });
 
@@ -121,12 +131,40 @@ describe('failuresOf', () => {
 
   it('fails when a winner is wrong or missing', () => {
     const wrong = makeOpening({
+      mayPress: ['boris'],
       presses: [makePress({ seatId: 'boris', result: 'won' })],
     });
 
     expect(failuresOf(report(wrong), { ...script, expected: 2 })).toEqual([
       '1 wrong winners',
       '1 winners instead of 2',
+    ]);
+  });
+
+  it('fails when the server takes the first press instead of the best', () => {
+    // Boris was sent 100 ms later with a better time: the server says "late"
+    const opening = makeOpening({
+      presses: [
+        makePress(),
+        makePress({
+          seatId: 'boris',
+          reactionMs: 250,
+          sentAt: 1100,
+          result: 'late',
+        }),
+      ],
+    });
+
+    expect(failuresOf(report(opening), script)).toEqual([
+      '1 presses sent in time were faster than the winner, but answered "late"',
+    ]);
+  });
+
+  it('fails when a phone never saw the buzzer open', () => {
+    const opening = makeOpening({ mayPress: ['anna', 'boris', 'deaf'] });
+
+    expect(failuresOf(report(opening), script)).toEqual([
+      '1 times a phone never saw the buzzer open',
     ]);
   });
 

@@ -63,7 +63,9 @@ const until = async (
 
 /** The session of a production host must not leave their browser. */
 const isLocal = (url: string): boolean =>
-  /^(localhost|127\.|10\.|192\.168\.|\[::1\])/.test(new URL(url).hostname);
+  /^(localhost|\[::1\]|(127|10)(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2})$/.test(
+    new URL(url).hostname
+  );
 
 /** The phone's own request code asks for paths; here they need a server. */
 const sendPathsTo = (baseUrl: string): void => {
@@ -153,8 +155,8 @@ type Room = {
   gameId: string;
   seats: Joined[];
   tv: Screen;
-  /** Nobody is about to press, and every phone shows the winner. */
-  isSettled: (openingId: string) => boolean;
+  /** Nobody is about to press, and every phone is as far as the TV. */
+  isSettled: () => boolean;
   fromPolls: () => number;
   leave: () => Promise<void>;
 };
@@ -184,24 +186,44 @@ const fillRoom = async (
     joinPatiently(joinCode, `Test ${index + 1} ${run}`);
   let busy = 0;
 
+  const seats: Joined[] = [];
+
   const openingOf = (id: string): Opening => {
     const known = openings.get(id);
     if (known) return known;
-    const opening: Opening = { id, presses: [], winner: null };
+    const opening: Opening = {
+      id,
+      mayPress: [],
+      presses: [],
+      tooSlow: [],
+      winner: null,
+    };
     openings.set(id, opening);
+    return opening;
+  };
+  /** Whichever screen is first to show an opening knows who may press. */
+  const noteOpening = ({ question }: PublicView): Opening | null => {
+    if (!question?.openingId) return null;
+    const opening = openingOf(question.openingId);
+    if (opening.mayPress.length === 0) {
+      opening.mayPress = question.mayPress.filter((id) =>
+        seats.some(({ seatId }) => seatId === id)
+      );
+    }
     return opening;
   };
 
   const first = await join(0);
   const { gameId } = first;
-  const tv = await openScreen(gameId, ({ question }) => {
-    if (!question?.openingId) return;
-    const opening = openingOf(question.openingId);
-    if (question.winner && !opening.winner) {
-      opening.winner = { ...question.winner, receivedAt: performance.now() };
+  seats.push(first);
+  const tv = await openScreen(gameId, (view) => {
+    const receivedAt = performance.now();
+    const opening = noteOpening(view);
+    const winner = view.question?.winner;
+    if (opening && winner && !opening.winner) {
+      opening.winner = { ...winner, receivedAt };
     }
   });
-  const seats = [first];
   for (let index = 1; index < SEATS; index += 1) seats.push(await join(index));
   // With another project's keys every phone would wait for polls in silence
   await until(
@@ -242,14 +264,16 @@ const fillRoom = async (
         seen = openingId;
         if (openingId === null || !mayPress(openingId)) return;
         const seenAt = performance.now();
+        const opening = noteOpening(view);
         busy += 1;
         const delay =
           MIN_DELAY_MS + Math.random() * (MAX_DELAY_MS - MIN_DELAY_MS);
         void sleep(delay)
           // A winner on the phone's screen takes its button away
-          .then(() =>
-            mayPress(openingId) ? press(seat, openingId, seenAt) : undefined
-          )
+          .then(() => {
+            if (mayPress(openingId)) return press(seat, openingId, seenAt);
+            opening?.tooSlow.push(seat.seatId);
+          })
           .finally(() => {
             busy -= 1;
           });
@@ -269,12 +293,12 @@ const fillRoom = async (
     gameId,
     seats,
     tv,
-    isSettled: (openingId) =>
+    isSettled: () =>
       busy === 0 &&
-      phones.every((phone) => {
-        const question = phone.view()?.question;
-        return question?.openingId !== openingId || question.winner !== null;
-      }),
+      phones.every(
+        (phone) =>
+          (phone.view()?.version ?? -1) >= (tv.view()?.version ?? Infinity)
+      ),
     fromPolls: () =>
       phones.reduce((sum, phone) => sum + phone.fromPolls(), tv.fromPolls()),
     leave: async () => {
@@ -314,7 +338,7 @@ const playByItself = async (
       const id = tv.view()?.question?.openingId;
       if (!id) throw new Error('The buzzer did not open');
       await until('a winner on the TV', () => !!openings.get(id)?.winner);
-      await until('all presses answered', () => room.isSettled(id));
+      await until('all presses answered', () => room.isSettled());
     };
 
     try {
@@ -365,7 +389,7 @@ const playAlong = async (
     room.tv.view()?.phase !== 'finished'
   ) {
     for (const { id, winner } of openings.values()) {
-      if (done.has(id) || !winner || !room.isSettled(id)) continue;
+      if (done.has(id) || !winner || !room.isSettled()) continue;
       done.add(id);
       console.log(`opening ${done.size} of ${target}`);
     }
@@ -415,9 +439,11 @@ const main = async (): Promise<number> => {
     `presses sent ${report.sent}, answered ${report.sent - report.lost}, lost ${report.lost}, closed ${report.closed}`
   );
   console.log(
-    `late ${report.late}: ${report.lateInTime} of them sent within ${PRESS_WINDOW_MS} ms of the first, ${report.lateButFaster} faster than the winner`
+    `late ${report.late}: ${report.lateInTime} of them sent within ${PRESS_WINDOW_MS} ms of the first, ${report.beatenByLate} of those faster than the winner`
   );
-  console.log(`wrong winner ${report.wrongWinners}`);
+  console.log(
+    `wrong winner ${report.wrongWinners}, phones that never saw the buzzer open ${report.silent}`
+  );
   console.log(`views that came by polling, not by broadcast: ${fromPolls}`);
 
   const failures = failuresOf(report, {

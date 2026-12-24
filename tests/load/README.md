@@ -89,8 +89,10 @@ BASE_URL=https://bobrquiz.com JOIN_CODE=ABCD NEXT_PUBLIC_SUPABASE_URL=… \
   NEXT_PUBLIC_SUPABASE_ANON_KEY=… yarn svoyak:buzz-test
 ```
 
-**Result:** exit 1 when a press got no answer or a winner is wrong, 2 when it could not run; time
-alone never fails it. The target is a P95 of 1 s from the first press to the winner. Presses are
+**Result:** exit 1 when a press got no answer, a winner is wrong or a phone never saw the buzzer
+open, 2 when it could not run; time alone never fails it. A press "sent in time, faster than the
+winner, but answered late" also fails it: either the server chose wrongly, or that press was slow on
+its way. The target is a P95 of 1 s from the first press to the winner. Presses are
 spread over 500 ms and compete for 400 ms, so about 1 in 8 is late by design: judge delivery by the
 late presses "sent within 400 ms of the first".
 
