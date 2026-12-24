@@ -137,8 +137,10 @@ the end of a session). Paths below are under `src/`.
   client-side previews `lib/scoring-preview.ts`, `lib/scoring-client.ts`; player badge
   `components/player/scoring-info-badge.tsx`.
 
-**Svoyak («Своя игра» with a phone buzzer)**: a mode of its own, with its own tables; it shares
-only the sign-in, `lib/join-code.ts` and `PlayerNameSchema` with the quiz. Spec and plan:
+**Svoyak («Своя игра» with a phone buzzer)**: a mode of its own, with its own tables. A change to
+what it shares with the quiz affects both: sign-in and `proxy.ts`, `lib/join-code.ts`,
+`lib/rate-limit.ts`, the player name rules (`player.dto.ts`, `player-input-limits.ts`) and the
+browser and server Realtime clients. Spec and plan:
 `docs/progress/plans/2026-12-24-svoyak-mode-design.md` and `…-svoyak-buzzer-plan.md`.
 - Host pages: `app/(host)/host/svoyak/page.tsx` → `components/svoyak/games-screen.tsx`; under
   `[gameId]/`, `tv` → `tv-screen.tsx` and `remote` → `remote-screen.tsx`, both on
@@ -152,7 +154,8 @@ only the sign-in, `lib/join-code.ts` and `PlayerNameSchema` with the quiz. Spec 
   `application/services/svoyak-service.ts` → `prisma-svoyak.repository.ts`, broadcasts through
   `broadcast-svoyak.ts`. The rules are the pure `reduce` in `domain/svoyak/state.ts`; who wins a
   press is `domain/svoyak/buzzer.ts`. Every save raises `version`, and an action based on an older
-  one is refused.
+  one is refused, except `setScore`, `setChooser`, `removeSeat` and `setTvLanguage`, which apply to
+  the newest state.
 - Views: `application/mappers/svoyak-views.ts` decides what each screen may know. The public view is
   broadcast to everybody, so it never holds a question, an answer or a cell's type.
 - Every visible text is in `lib/svoyak-text.ts`, English and Russian; errors carry a code that
@@ -192,7 +195,7 @@ only the sign-in, `lib/join-code.ts` and `PlayerNameSchema` with the quiz. Spec 
 - Audit: `app/(admin)/admin/audit` → `audit-log-table.tsx` → `api/admin/audit` →
   `application/use-cases/audit/` → `findForOwner` in `prisma-audit-log.repository.ts`, which
   filters through the quiz relation, so logs with no quiz never show.
-- Auth: `proxy.ts` guards `/admin`, `/api/admin`, `/host` and `/quiz/**`: any user with a
+- Auth: `proxy.ts` guards `/admin`, `/api/admin`, `/host/**` and `/quiz/**`: any user with a
   confirmed email may host, in a session signed in by the emailed code or link (`getHostUser` in
   `infrastructure/auth/confirmed-user.ts`, also used by `getCurrentUserId`, so an unconfirmed
   user or a password session is signed out everywhere); no allowlist since issue 129.

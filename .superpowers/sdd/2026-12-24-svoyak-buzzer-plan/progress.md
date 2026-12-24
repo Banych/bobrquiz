@@ -120,3 +120,11 @@ Context was 341k tokens at 22:28 and I had not suggested a handoff in time; the 
 Task 7: script written and run locally on yarn start: 30 openings, 30 winners, 345 presses, 0 lost, 0 wrong, median 799 ms, P95 826 ms, max 830 ms, exit 0. Late: 42, of them 2 sent within 400 ms of the first
 Task 7, my reading: the "at most 1 in 20 late" check counts presses sent within 400 ms of the first. Presses spread over 500 ms make about 1 in 8 late by the rule itself
 Dev database: no games left from the stopped browser run; D8FM (the user's) kept
+Task 7: whole-branch review (0 Critical, 1 Important, 5 Minor) and security review (0 Critical, 2 Important, 3 Minor), both on 3d85f28. All fixed in the main session except the two below; not re-reviewed (standard lane)
+- Important, fixed: a forged broadcast with a very long code crashed the TV page; one guest could fill all 30 seats for good (now 30 playing, 100 ever, counted under a lock); the timing script passed when the server chose a wrong winner
+- Minor (deferred): one device on the party Wi-Fi can use up the shared press limit with made-up tokens. Premise: party guests only, and the same guest can already disturb the channel. Look again before the mode opens to everyone
+- Minor (accepted): the wiring of the fixes in 0b7dc50 has no DOM test; three lines were added to the phone test on production instead
+Final code: 1479 passed, 1 skipped, exit 0; lint 0 errors, 5 warnings, exit 0; build exit 0; 12 phones: 30 openings, 0 of 345 lost, 0 wrong, median 806 ms, P95 828 ms, max 864 ms, exit 0; browser round 29 of 29, no console errors
+One browser round failed first ("Anna" expected, "Boris" won). The check was wrong: it tapped 33 ms apart, and phones see the opening up to 125 ms apart. In 18 measured openings the winner always had the best reaction. The check now leaves 150 ms
+Tried live: 45 joins at once give 30 seats; the forged long code no longer breaks the TV
+STOPPED at the PR text, waiting for the user's approval. PR text: pr-a.md in this folder

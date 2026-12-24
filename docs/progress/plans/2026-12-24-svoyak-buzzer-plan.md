@@ -761,6 +761,9 @@ answered `lost`.
 | 3–5 real phones, iPhone and Android, 20 openings | The room agrees with the winner; nobody has to press twice |
 | Lock a phone for a minute, then return | Same seat, can press within 2 s |
 | Reload the TV and the remote mid-question | Same question, nothing lost |
+| Press just as the host taps "Nobody knows", then Undo | That phone can press again, or its press counts |
+| Tap where "Nobody knows" was just as a winner appears | Nothing is judged by accident |
+| Scan the QR code again with a phone that plays | "Back to my button" is offered |
 | Late presses | At most 1 in 20; if more, raise `DATABASE_POOL_MAX` in production first (Vlad) |
 
 - [ ] Record the numbers in `docs/progress/findings/<date of the run>-svoyak-buzzer-timing.md`. P95 above 1.5 s or any lost

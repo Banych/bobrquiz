@@ -14,17 +14,21 @@ or with a lost press, direct messaging replaces the broadcast.
 | | 12 scripted phones | 3 phones in real browsers |
 |---|---|---|
 | Openings, each with a winner | 30 | 27 |
-| Median | 799 ms | 799 ms |
-| P95 | 826 ms | 864 ms |
-| Maximum | 830 ms | 1028 ms |
+| Median | 806 ms | 810 ms |
+| P95 | 828 ms | 824 ms |
+| Maximum | 864 ms | 992 ms |
 | Presses sent, without an answer | 345, 0 | 54, 0 |
 | Wrong winners | 0 | not checked |
-| Late presses | 42 | 1 |
+| Late presses | 28 | 1 |
 
 - Of every result, 450 ms is the wait for other presses (400 ms window, 50 ms grace).
 - Four times as many phones did not make it slower.
-- Late presses: 40 of the 42 were pressed more than 400 ms after the first, which cannot win by the
-  rule. 2 of 345 were sent in time and arrived late; none of the 42 was faster than the winner.
+- All 28 late presses were sent more than 400 ms after the first, which cannot win by the rule. An
+  earlier run the same day gave 799 / 826 / 830 ms, with 2 of 345 presses sent in time but late, and
+  neither was faster than the winner.
+- **The first touch in the room need not win.** Each phone counts from the moment its own button lit
+  up. In 18 openings three browsers on one computer saw it 3–125 ms apart, and the winner was the
+  best reaction every time.
 - The script is `yarn svoyak:buzz-test` (`tests/load/README.md`). It ends at the winner's arrival, the
   browser round at the painted name.
 
