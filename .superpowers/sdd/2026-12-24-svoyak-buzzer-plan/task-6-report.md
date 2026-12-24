@@ -21,3 +21,15 @@ mayHost(userId) added to the service, so a non-host gets not found on the games 
 
 ## Unverified
 Real phones, iOS Safari, wake lock, audible test sound, timing with 12 phones or on production. Hooks have no unit tests of their own (no DOM setup).
+
+## Review of 14df6c3..11bc2b1 (task-reviewer-capable, condensed): changes requested, 0 Critical, 2 Important, 7 Minor
+Leaks, access, channel lifecycle, stale taps and double taps: no problem found.
+- Important 1: a press answered `closed` kept the phone locked when Undo reopened the same opening. Fixed.
+- Important 2: scanning the QR again did not find the phone's own seat. Fixed: "Back to my button" on the join page, with the form still there for someone else (also the way out for a removed guest).
+- Minor 3-6 fixed: wake lock on TV and remote, language switch while loading, sign-in link on a signed-out remote, judge buttons ignore taps for 400 ms.
+- Minor 1, 2, 7 open, see the ledger.
+
+## Fixes: 0b7dc50 (main session)
+- `yarn test:run` 1447 passed, 1 skipped, exit 0; `yarn lint` 0 errors, exit 0; `yarn build` exit 0.
+- Fix check in a browser: 5 of 5. Full round before the fixes on the dev server: 29 of 29. After them on `yarn start` over http://192.168.1.231:3000: 29 of 29, no console errors.
+- Timing after the fixes, 27 openings, 3 phones: median 806 ms, 95th percentile 855 ms, max 921 ms.
