@@ -1,5 +1,5 @@
 # SDD ledger — plan: docs/progress/plans/2026-12-24-svoyak-buzzer-plan.md
-RESUME HERE: STANDARD lane (user, 2026-12-24, see the last lines), do not load `lane-full`. Task 6 closed at 0b7dc50 on feat/svoyak-buzzer. STOPPED for the user's phone test; next: his findings, then Task 7
+RESUME HERE: STANDARD lane (user, 2026-12-24, see the last lines), do not load `lane-full`. Task 6 closed, phone test passed, its findings built. Next: Task 7 (task-7-brief.md) on feat/svoyak-buzzer, no stop before it; stop with the PR text
 Pre-flight: T2 state/pack -> T3 service/repo: types match. T3 GameRecord/SeatRecord/Press -> T4 views: match. T4 views -> T5 routes, T6 hooks: match. T3 saveState.content -> T8 start: match.
 Ruling: work in the main checkout on feat/svoyak-buzzer, no worktree — no other session is using it, and Turbopack needs its own node_modules in a worktree — cost: none if the checkout stays ours
 Task 2: complete (commits 7495838..2ccb8a8, tests: yarn -s test:run src/tests/domain/svoyak →    Duration  153ms (transform 58ms, setup 0ms, import 82ms, tests 15ms, environment 0ms))
@@ -106,3 +106,14 @@ Task 6: minor (deferred): a phone that wakes or reloads late in an open question
 Task 6: minor (deferred): rising forged broadcasts can hold off polls. Premise: party guests only; look again before the mode opens to everyone
 Task 6: minor (deferred): the shared 404 and error pages are English only. Premise: only a non-host at a host address sees them
 Phone test, my choice: production build (`DATABASE_POOL_MAX=10 SESSION_JOIN_RATE_LIMIT=100 yarn start`) on this computer, opened by its network address on every device. No dev-origin problem, no push. Over http the wake lock does not work, so screens may go dark; that part needs https
+Phone test finding 1 (user, 2026-12-24): the TV shows the QR code only in the lobby, so after the start nobody can scan it (a guest who closed the tab, a late guest). Fix after the round: keep a small QR and the code on the board screen
+Phone test: done, "all seemed ok" (user, 2026-12-24). Finding 2: some delay between a tap on the remote and the TV and phones. Cause to measure: several database round trips one after another (47 ms each from here to eu-west-1)
+DECIDED (user, 2026-12-24, "move server"): Vercel functions move from iad1 (Washington, seen in x-vercel-id) to dub1 (Dublin), next to the database in eu-west-1; `regions` in vercel.json, in PR A, live with its merge. Covers the whole site
+WANTED (user, 2026-12-24): game sounds, at a later stage. Goes into the visual design pass (Dec 27), which the spec already gives "motion and sound". My proposal, revisitable: TV only; candidates: buzzer opens, first press, correct, wrong, special cell, round end. "Start the show" already unlocks sound in the browser. He picks them then
+Phone test findings built: QR and code on the TV board (up to 14 seats), `regions: ["dub1"]` in vercel.json. 1447 passed, 1 skipped, exit 0; lint exit 0; build exit 0; browser round on `yarn start` over the network address: FAILED, see the chat; QR read by zbarimg
+Measured (dev database, from the user's home, 8 questions): a tap on the remote is answered in 538 ms (median) and reaches the TV in 691 ms (median), max 1187 ms. One database round trip from here: 47 ms
+Ruling: no cutting of queries per tap now, although I had proposed it. Premise: next to the database a round trip should take a few ms, so the move removes most of the delay. Reopen if the production run in Task 7 shows a tap over 500 ms; first candidates: saveState as one statement instead of a transaction of four trips, listSeats beside findGame
+Carry to Task 7: after the merge check that `x-vercel-id` on bobrquiz.com says dub1; the PR text must say the move covers the whole site; the region measurement goes into the timing findings record. Before the PR also: whole-branch review and security review, both with 0b7dc50 and later, which nobody has reviewed
+Check scripts, gone after a reboot: /tmp/claude-1000/s/101316644466/scratchpad/ svoyak-check-lan.mts (full round, needs `yarn start` and the address 192.168.1.231), svoyak-fix-check.mts, tap-time.mts
+The user's own test game D8FM is left in Quiz-game-dev. The server on port 3000 is stopped
+Context was 341k tokens at 22:28 and I had not suggested a handoff in time; the user asked. Check it at each task's end
