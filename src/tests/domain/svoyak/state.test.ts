@@ -268,3 +268,14 @@ describe('refusals', () => {
     expect(before).toEqual(copy);
   });
 });
+
+describe('an action that changes nothing', () => {
+  it('returns the same state', () => {
+    const ctx = makeContext();
+    const state = play([start('a'), score('b', 200)]);
+
+    expect(reduce(state, score('b', 200), ctx)).toBe(state);
+    expect(reduce(state, score('c', 0), ctx)).toBe(state);
+    expect(reduce(state, { type: 'setChooser', seatId: 'a' }, ctx)).toBe(state);
+  });
+});

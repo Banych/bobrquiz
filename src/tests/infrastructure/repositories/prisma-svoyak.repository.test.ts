@@ -111,6 +111,22 @@ describe('saveState', () => {
     expect(db.svoyakHistory.create).not.toHaveBeenCalled();
   });
 
+  it('is a single update, with no transaction, without `keep`', async () => {
+    db.svoyakGame.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    const save = { gameId: 'game-1', from: 4, state: board };
+
+    expect(await repository.saveState(save)).toBe(true);
+    expect(await repository.saveState(save)).toBe(false);
+
+    expect(db.svoyakGame.updateMany).toHaveBeenCalledWith({
+      where: { id: 'game-1', version: 4 },
+      data: { state: board, version: 5 },
+    });
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
   it('writes no history without `keep`, and the content when given', async () => {
     db.svoyakGame.updateMany.mockResolvedValueOnce({ count: 1 });
 
@@ -253,6 +269,22 @@ describe('presses', () => {
       data: [press],
       skipDuplicates: true,
     });
+  });
+
+  it('readForSettle runs one query for the game and its presses', async () => {
+    const presses = [
+      { id: 'p-1', seatId: 'seat-1', reactionMs: 300, arrivedAt: 1_000_000 },
+    ];
+    db.$queryRaw.mockResolvedValueOnce([{ ...gameRow, presses }]);
+
+    expect(await repository.readForSettle('game-1')).toEqual({
+      game: gameRow,
+      presses,
+    });
+    expect(db.$queryRaw).toHaveBeenCalledTimes(1);
+
+    db.$queryRaw.mockResolvedValueOnce([]);
+    expect(await repository.readForSettle('nope')).toBeNull();
   });
 
   it('listPresses returns epoch ms', async () => {

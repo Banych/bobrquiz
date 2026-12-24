@@ -24,6 +24,8 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
   saves: boolean[] = [];
   /** Runs inside saveState before `from` is checked: another request's save. */
   beforeSave: (() => Promise<void>) | null = null;
+  /** Runs in readForSettle once the rows are read, before they are returned. */
+  afterSettleRead: (() => Promise<void>) | null = null;
   /** How many of the next createGame calls find their code taken. */
   takenCodes = 0;
 
@@ -162,9 +164,23 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
     });
   }
 
+  async readForSettle(gameId: string) {
+    this.calls.push('readForSettle');
+    const game = this.read(gameId);
+    if (!game) return null;
+    const opening = game.state.question?.opening;
+    const presses = opening ? this.pressesOf(opening.id) : [];
+    await this.afterSettleRead?.();
+    return { game, presses };
+  }
+
   async listPresses(openingId: string) {
     this.calls.push('listPresses');
-    const presses = this.presses
+    return { presses: this.pressesOf(openingId), now: this.clock };
+  }
+
+  private pressesOf(openingId: string): Press[] {
+    return this.presses
       .filter((press) => press.openingId === openingId)
       .map(({ id, seatId, reactionMs, arrivedAt }) => ({
         id,
@@ -172,7 +188,6 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
         reactionMs,
         arrivedAt,
       }));
-    return { presses, now: this.clock };
   }
 
   private read(gameId: string): GameRecord | null {

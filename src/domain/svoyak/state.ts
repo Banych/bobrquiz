@@ -293,7 +293,8 @@ const pressWon = (state: GameState, action: SystemAction): GameState => {
 /**
  * The rules of the game. Never changes `state`; throws a message the host can
  * read when the action is not possible now. A winner for an opening that is
- * already over returns the same state.
+ * already over, or a score or chooser that is already set, returns the same
+ * state.
  */
 export const reduce = (
   state: GameState,
@@ -320,9 +321,11 @@ export const reduce = (
       return backToBoard(state, ctx);
     case 'setChooser':
       requireActive(state, ctx, action.seatId);
+      if (state.chooser === action.seatId) return state;
       return { ...state, chooser: action.seatId };
     case 'setScore':
       requireActive(state, ctx, action.seatId);
+      if (scoreOf(state, action.seatId) === action.score) return state;
       return {
         ...state,
         scores: { ...state.scores, [action.seatId]: action.score },

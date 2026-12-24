@@ -16,18 +16,33 @@ type Player = { seatId: string; token: string };
 
 let repo: InMemorySvoyakRepository;
 let service: SvoyakService;
-/** Every `wait` the service asked for; a test ends them by hand. */
-let waits: { ms: number; end: () => void }[];
+/** Every `wait` the service asked for; `passTime` ends the ones that are due. */
+let waits: { ms: number; until: number; end: () => void }[];
 let onSaved: ReturnType<typeof vi.fn<() => Promise<void>>>;
 let gameId: string;
 
 /** Lets everything that isn't waiting for `wait` run to its end. */
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-const endWaits = async () => {
-  waits.splice(0).forEach(({ end }) => end());
-  await flush();
+/** Moves the clock on, ending each wait at its own moment. */
+const passTime = async (ms: number) => {
+  const target = repo.clock + ms;
+  for (;;) {
+    const next = waits
+      .filter(({ until }) => until <= target)
+      .sort((a, b) => a.until - b.until)[0];
+    if (!next) break;
+    repo.clock = Math.max(repo.clock, next.until);
+    const due = waits.filter(({ until }) => until <= repo.clock);
+    waits = waits.filter((wait) => !due.includes(wait));
+    due.forEach(({ end }) => end());
+    await flush();
+  }
+  repo.clock = target;
 };
+
+const settleReads = () =>
+  repo.calls.filter((call) => call === 'readForSettle').length;
 
 const game = async () => {
   const record = await repo.findGame(gameId);
@@ -51,12 +66,17 @@ const openingId = async () => {
 };
 
 /** Starts a press that arrives `ms` after the buzzer opened. */
-const pressAt = async (player: Player, ms: number, reactionMs: number) => {
+const pressAt = async (
+  player: Player,
+  ms: number,
+  reactionMs: number,
+  through = service
+) => {
   const { state } = await game();
   const opening = state.question?.opening;
   if (!opening) throw new Error('the buzzer is not open');
   repo.clock = opening.openedAt + ms;
-  const result = service.press({
+  const result = through.press({
     gameId,
     ...player,
     openingId: opening.id,
@@ -83,17 +103,24 @@ const openGame = async () => {
   return { misha, lena, anya, oleg };
 };
 
-beforeEach(async () => {
-  repo = new InMemorySvoyakRepository();
-  waits = [];
-  onSaved = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
-  let ids = 0;
-  service = new SvoyakService(repo, {
-    wait: (ms) => new Promise((end) => waits.push({ ms, end })),
+let ids: number;
+
+/** Another one stands for another server process: it shares only the tables. */
+const newService = () =>
+  new SvoyakService(repo, {
+    wait: (ms) =>
+      new Promise((end) => waits.push({ ms, until: repo.clock + ms, end })),
     newId: () => `opening-${++ids}`,
     newToken: () => `token-${++ids}`,
     hostIds: [HOST],
   });
+
+beforeEach(async () => {
+  repo = new InMemorySvoyakRepository();
+  waits = [];
+  onSaved = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+  ids = 0;
+  service = newService();
   ({ gameId } = await service.createTestGame(HOST));
 });
 
@@ -104,9 +131,11 @@ describe('press', () => {
     const first = await pressAt(misha, 500, 430);
     const second = await pressAt(lena, 670, 580);
     const third = await pressAt(anya, 750, 310);
-    expect(waits.map(({ ms }) => ms)).toEqual([450, 280, 200]);
-    repo.clock += 200;
-    await endWaits();
+    // The first presser settles; the others give it 250 ms more
+    expect(waits.map(({ ms }) => ms)).toEqual([450, 530, 450]);
+    await passTime(200);
+    expect(settleReads()).toBe(1);
+    await passTime(250);
 
     expect(await first.result).toEqual({
       result: 'lost',
@@ -121,7 +150,8 @@ describe('press', () => {
     expect(await third.result).toEqual({ result: 'won' });
     const { presses } = await repo.listPresses(await openingId());
     expect(presses).toHaveLength(3);
-    expect(repo.saves).toEqual([true, false, false]);
+    expect(repo.saves).toEqual([true]);
+    expect(settleReads()).toBe(2);
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
@@ -197,8 +227,7 @@ describe('press', () => {
   it('is closed for a seat that already answered this question', async () => {
     const { misha } = await openGame();
     await pressAt(misha, 500, 300);
-    repo.clock += 450;
-    await endWaits();
+    await passTime(450);
     await act({ type: 'judge', correct: false });
 
     const { result } = await pressAt(misha, 500, 300);
@@ -209,8 +238,7 @@ describe('press', () => {
   it('answers a repeated press of the winner with the same result', async () => {
     const { misha } = await openGame();
     const first = await pressAt(misha, 500, 300);
-    repo.clock += 450;
-    await endWaits();
+    await passTime(450);
 
     const again = await pressAt(misha, 1000, 200);
 
@@ -223,8 +251,7 @@ describe('press', () => {
   it('keeps a press that comes after the winner, as late, without waiting', async () => {
     const { misha, oleg } = await openGame();
     await pressAt(misha, 500, 430);
-    repo.clock += 450;
-    await endWaits();
+    await passTime(450);
 
     const { result } = await pressAt(oleg, 960, 350);
 
@@ -241,8 +268,7 @@ describe('press', () => {
     const { result } = await pressAt(misha, 500, 430);
     await act({ type: 'nobodyKnows' });
     repo.saves = [];
-    repo.clock += 450;
-    await endWaits();
+    await passTime(450);
 
     expect(await result).toEqual({ result: 'closed' });
     expect(repo.saves).toEqual([]);
@@ -254,8 +280,7 @@ describe('press', () => {
     const first = await pressAt(misha, 500, 430);
     const best = await pressAt(anya, 600, 310);
     await act({ type: 'removeSeat', seatId: anya.seatId });
-    repo.clock += 350;
-    await endWaits();
+    await passTime(600);
 
     expect(await first.result).toEqual({ result: 'won' });
     expect(await best.result).toEqual({ result: 'closed' });
@@ -267,13 +292,11 @@ describe('press', () => {
     const second = await pressAt(lena, 700, 400);
     await act({ type: 'removeSeat', seatId: misha.seatId });
     repo.saves = [];
-    repo.clock += 250;
-    await endWaits();
+    await passTime(250);
     // Misha's 450 ms are over, Lena's are not
     expect(repo.saves).toEqual([]);
     const third = await pressAt(anya, 1050, 310);
-    repo.clock += 100;
-    await endWaits();
+    await passTime(350);
 
     expect(await removed.result).toEqual({ result: 'closed' });
     expect(await third.result).toEqual({ result: 'won' });
@@ -287,12 +310,166 @@ describe('press', () => {
       repo.beforeSave = null;
       await act({ type: 'setScore', seatId: lena.seatId, score: 700 });
     };
-    repo.clock += 450;
-    await endWaits();
+    await passTime(450);
 
     expect(await result).toEqual({ result: 'won' });
     expect((await game()).state.scores[lena.seatId]).toBe(700);
     expect(repo.saves).toEqual([true, false, true]);
+  });
+
+  it('leaves the reading to the first press for 250 ms', async () => {
+    const { misha, lena, anya } = await openGame();
+    await pressAt(misha, 500, 430);
+    await pressAt(lena, 510, 400);
+    await pressAt(anya, 520, 390);
+    repo.calls = [];
+
+    await passTime(429);
+    expect(repo.calls).toEqual([]);
+    await passTime(1);
+    // One read and one save; the rest is only for Misha's reply
+    expect(repo.calls).toEqual(['readForSettle', 'saveState']);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    repo.calls = [];
+    await passTime(249);
+    expect(repo.calls).toEqual([]);
+    await passTime(1);
+    // Lena and Anya share one read
+    expect(repo.calls).toEqual(['readForSettle']);
+  });
+
+  it('still names the winner when the first function died', async () => {
+    const { misha, lena, anya } = await openGame();
+    await pressAt(misha, 500, 430);
+    waits = [];
+    const second = await pressAt(lena, 510, 400);
+    const third = await pressAt(anya, 520, 390);
+
+    await passTime(680);
+
+    expect(await second.result).toMatchObject({ result: 'lost' });
+    expect(await third.result).toEqual({ result: 'won' });
+    expect(repo.saves).toEqual([true]);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves one winner from two processes at the same moment', async () => {
+    const { misha, lena, anya } = await openGame();
+    await pressAt(misha, 500, 430);
+    waits = [];
+    const second = await pressAt(lena, 510, 400);
+    const third = await pressAt(anya, 520, 390, newService());
+
+    await passTime(680);
+
+    expect(await second.result).toMatchObject({ result: 'lost' });
+    expect(await third.result).toEqual({ result: 'won' });
+    expect(repo.saves).toEqual([true, false]);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls onSaved before reading anything for the reply', async () => {
+    const { misha, lena } = await openGame();
+    onSaved.mockImplementation(async () => {
+      repo.calls.push('onSaved');
+    });
+    const first = await pressAt(misha, 500, 430);
+    await pressAt(lena, 510, 300);
+    repo.calls = [];
+
+    await passTime(440);
+
+    expect(repo.calls.slice(0, 3)).toEqual([
+      'readForSettle',
+      'saveState',
+      'onSaved',
+    ]);
+    expect(await first.result).toMatchObject({ winnerName: 'Лена' });
+  });
+
+  it('returns its result when onSaved fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { misha } = await openGame();
+    const failure = new Error('no broadcast');
+    onSaved.mockRejectedValue(failure);
+    const { result } = await pressAt(misha, 500, 430);
+    await passTime(450);
+
+    expect(await result).toEqual({ result: 'won' });
+    expect(log).toHaveBeenCalledWith(expect.any(String), failure);
+    log.mockRestore();
+  });
+
+  it('starts afresh after a settle that failed', async () => {
+    const { misha } = await openGame();
+    const { result } = await pressAt(misha, 500, 430);
+    repo.afterSettleRead = async () => {
+      repo.afterSettleRead = null;
+      throw new Error('connection lost');
+    };
+    await passTime(450);
+    await expect(result).rejects.toThrow('connection lost');
+
+    const again = await pressAt(misha, 1000, 430);
+    expect(await again.result).toEqual({ result: 'won' });
+  });
+
+  it('a settle that hangs blocks neither load nor the next opening', async () => {
+    const { misha, lena } = await openGame();
+    await pressAt(misha, 500, 430);
+    repo.afterSettleRead = () => {
+      repo.afterSettleRead = null;
+      return new Promise(() => undefined);
+    };
+    await passTime(450);
+
+    expect((await service.load(gameId)).settled).toBe(true);
+    await act({ type: 'judge', correct: false });
+    const { result } = await pressAt(lena, 500, 300);
+    await passTime(450);
+
+    expect(await result).toEqual({ result: 'won' });
+  });
+
+  describe('that joined a settle which had not read it yet', () => {
+    /** Holds the next settle between its read and its result. */
+    const holdSettle = () => {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      repo.afterSettleRead = () => {
+        repo.afterSettleRead = null;
+        return held;
+      };
+      return () => {
+        release();
+        return flush();
+      };
+    };
+
+    it('is still compared with the winner', async () => {
+      const { misha, anya } = await openGame();
+      await pressAt(misha, 500, 430);
+      const release = holdSettle();
+      await passTime(450);
+      const { result } = await pressAt(anya, 960, 310);
+      await passTime(250);
+      await release();
+
+      expect(await result).toEqual({ result: 'late' });
+    });
+
+    it('settles again when that one found nobody', async () => {
+      const { misha, anya } = await openGame();
+      await pressAt(misha, 500, 430);
+      await act({ type: 'removeSeat', seatId: misha.seatId });
+      const release = holdSettle();
+      await passTime(450);
+      const { result } = await pressAt(anya, 960, 310);
+      await passTime(450);
+      await release();
+
+      expect(await result).toEqual({ result: 'won' });
+    });
   });
 
   it('gives up after five refused saves; the next load names the winner', async () => {
@@ -305,8 +482,7 @@ describe('press', () => {
       repo.beforeSave = bump;
     };
     repo.beforeSave = bump;
-    repo.clock += 450;
-    await endWaits();
+    await passTime(450);
 
     await expect(result).rejects.toThrow('busy');
     expect(repo.saves.filter((saved) => !saved)).toHaveLength(5);
@@ -353,8 +529,7 @@ describe('act', () => {
   const misha300 = async () => {
     const players = await openGame();
     await pressAt(players.misha, 500, 300);
-    repo.clock += 450;
-    await endWaits();
+    await passTime(450);
     return players;
   };
 
@@ -401,13 +576,32 @@ describe('act', () => {
     expect(state.question?.winner?.seatId).toBe(misha.seatId);
   });
 
+  it('keeps nothing for undo when nothing changes', async () => {
+    const { misha, lena } = await openGame();
+    const setScore = {
+      type: 'setScore',
+      seatId: lena.seatId,
+      score: 250,
+    } as const;
+    await act(setScore);
+    const { version } = await game();
+
+    await act(setScore);
+    await act({ type: 'setChooser', seatId: misha.seatId });
+    await act({ type: 'setScore', seatId: misha.seatId, score: 0 });
+
+    expect((await game()).version).toBe(version);
+    await service.undo(gameId, version);
+    expect((await game()).state.scores).toEqual({});
+  });
+
   it('saves setScore although a winner is saved in the same moment', async () => {
     const { misha, lena } = await openGame();
     await pressAt(misha, 500, 300);
     repo.clock += 450;
     repo.beforeSave = async () => {
       repo.beforeSave = null;
-      await endWaits();
+      await passTime(0);
     };
 
     await act({ type: 'setScore', seatId: lena.seatId, score: 250 });
@@ -438,8 +632,7 @@ describe('undo', () => {
   it('takes back a wrong judgement, then the opening', async () => {
     const { misha } = await openGame();
     await pressAt(misha, 500, 300);
-    repo.clock += 450;
-    await endWaits();
+    await passTime(450);
     const judged = await game();
     await act({ type: 'judge', correct: false });
     expect((await game()).state.scores[misha.seatId]).toBe(-100);
@@ -454,6 +647,42 @@ describe('undo', () => {
     const { state } = await game();
     expect(state.phase).toBe('question');
     expect(state.question).toMatchObject({ opening: null, winner: null });
+  });
+
+  it.each(['setScore', 'setChooser'] as const)(
+    'taking back %s keeps the winner that was found after it',
+    async (type) => {
+      const { misha, lena } = await openGame();
+      await act(
+        type === 'setScore'
+          ? { type, seatId: lena.seatId, score: 250 }
+          : { type, seatId: lena.seatId }
+      );
+      await pressAt(misha, 500, 300);
+      await passTime(450);
+      const found = (await game()).state.question?.winner;
+      expect(found?.seatId).toBe(misha.seatId);
+
+      await service.undo(gameId, (await game()).version);
+
+      const { state } = await game();
+      expect(state.question?.winner).toEqual(found);
+      expect(state.scores).toEqual({});
+      expect(state.chooser).toBe(misha.seatId);
+      await act({ type: 'judge', correct: true });
+    }
+  );
+
+  it('names nobody while the window of the restored opening is running', async () => {
+    const { misha, lena } = await openGame();
+    const { result } = await pressAt(misha, 500, 300);
+    await act({ type: 'setScore', seatId: lena.seatId, score: 250 });
+
+    await service.undo(gameId, (await game()).version);
+    expect((await game()).state.question?.winner).toBeNull();
+
+    await passTime(450);
+    expect(await result).toEqual({ result: 'won' });
   });
 
   it('refuses when nothing is kept, and when out of date', async () => {
@@ -576,5 +805,15 @@ describe('games', () => {
       gameId,
     ]);
     expect(await service.listGames(OTHER_HOST)).toEqual([]);
+  });
+
+  it('lists nothing for an owner who may no longer host', async () => {
+    const closed = new SvoyakService(repo, {
+      wait: async () => undefined,
+      newId: () => 'id',
+      newToken: () => 'token',
+      hostIds: [],
+    });
+    expect(await closed.listGames(HOST)).toEqual([]);
   });
 });

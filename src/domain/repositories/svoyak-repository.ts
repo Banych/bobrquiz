@@ -77,6 +77,13 @@ export interface ISvoyakRepository {
     openingId: string;
     reactionMs: number;
   }): Promise<void>;
+  /**
+   * One statement: the game and the presses of its current opening, none when
+   * the buzzer is not open. Null when the game is missing.
+   */
+  readForSettle(
+    gameId: string
+  ): Promise<{ game: GameRecord; presses: Press[] } | null>;
   /** Presses of one opening and the database's clock, both in epoch ms. */
   listPresses(openingId: string): Promise<{ presses: Press[]; now: number }>;
 }

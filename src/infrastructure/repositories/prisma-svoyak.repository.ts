@@ -21,6 +21,8 @@ type PressReadRow = GameRecord & {
   tested: boolean;
 };
 
+type SettleReadRow = GameRecord & { presses: Press[] };
+
 /** A LEFT JOIN from the clock: one row with nulls when there are no presses. */
 type PressRow = { now: number } & (Press | { [K in keyof Press]: null });
 
@@ -36,8 +38,8 @@ const gameColumns = Prisma.sql`
   round(extract(epoch FROM clock_timestamp()) * 1000)::float8 AS "now"`;
 
 /**
- * When every phone presses at once, their saves queue for a pool of 2. Prisma
- * gives up after 2 s by default, which would fail a press that is stored.
+ * When every phone presses at once, a host's action queues behind them for a
+ * pool of 2. Prisma gives up after 2 s by default.
  */
 const TRANSACTION = { maxWait: 5_000 };
 
@@ -107,17 +109,21 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
     keep?: GameState;
     content?: PackContent;
   }): Promise<boolean> {
+    const change = {
+      where: { id: gameId, version: from },
+      data: { state, version: from + 1, ...(content && { content }) },
+    };
+    // One statement is enough here, and a winner is waited for
+    if (!keep) {
+      const { count } = await prisma.svoyakGame.updateMany(change);
+      return count > 0;
+    }
     return prisma.$transaction(async (tx) => {
-      const { count } = await tx.svoyakGame.updateMany({
-        where: { id: gameId, version: from },
-        data: { state, version: from + 1, ...(content && { content }) },
-      });
+      const { count } = await tx.svoyakGame.updateMany(change);
       if (count === 0) return false;
-      if (keep) {
-        await tx.svoyakHistory.create({
-          data: { gameId, version: from, state: keep },
-        });
-      }
+      await tx.svoyakHistory.create({
+        data: { gameId, version: from, state: keep },
+      });
       return true;
     }, TRANSACTION);
   }
@@ -210,6 +216,30 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
       data: [input],
       skipDuplicates: true,
     });
+  }
+
+  async readForSettle(
+    gameId: string
+  ): Promise<{ game: GameRecord; presses: Press[] } | null> {
+    const [row] = await prisma.$queryRaw<SettleReadRow[]>`
+      SELECT ${gameColumns},
+        COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'id', p."id",
+              'seatId', p."seatId",
+              'reactionMs', p."reactionMs",
+              'arrivedAt',
+              round(extract(epoch FROM p."arrivedAt") * 1000)::float8
+            ) ORDER BY p."arrivedAt", p."id"
+          )
+          FROM "svoyak_presses" p
+          WHERE p."openingId" = g."state" #>> '{question,opening,id}'
+        ), '[]'::json) AS "presses"
+      FROM "svoyak_games" g WHERE g."id" = ${gameId}`;
+    if (!row) return null;
+    const { presses, ...game } = row;
+    return { game, presses };
   }
 
   async listPresses(

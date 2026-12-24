@@ -26,6 +26,11 @@ export const MAX_SEATS = 30;
 /** How often a save is tried again when another one came first. */
 const MAX_SAVES = 5;
 const MAX_CODES = 5;
+/**
+ * The first presser names the winner. The others look this much later: they
+ * matter only when its function died, and must not queue in front of it.
+ */
+const HELPER_DELAY_MS = 250;
 
 /**
  * These say what the result should be, so they apply to the newest state: a
@@ -87,7 +92,30 @@ const mayCompete = (state: GameState, seatId: string): boolean =>
 const competing = (state: GameState, presses: Press[]): Press[] =>
   presses.filter(({ seatId }) => mayCompete(state, seatId));
 
+/** No winner was found, by a settle that did not know about this press. */
+const isUnseen = (
+  { game, presses }: Settled,
+  own: Press,
+  openingId: string
+): boolean => {
+  const question = game.state.question;
+  return (
+    question?.opening?.id === openingId &&
+    question.winner === null &&
+    !presses.some(({ id }) => id === own.id)
+  );
+};
+
 export class SvoyakService {
+  /**
+   * The settle that runs now for a game, shared by the presses in this process.
+   * Only a speed-up: the save itself decides between processes.
+   */
+  private readonly settling = new Map<
+    string,
+    { openingId: string; result: Promise<Settled> }
+  >();
+
   constructor(
     private readonly repo: ISvoyakRepository,
     private readonly deps: Dependencies
@@ -108,6 +136,7 @@ export class SvoyakService {
   }
 
   async listGames(ownerId: string): Promise<GameRecord[]> {
+    if (!this.deps.hostIds.includes(ownerId)) return [];
     return this.repo.listGames(ownerId);
   }
 
@@ -161,6 +190,8 @@ export class SvoyakService {
         now: game.now,
         newId: this.deps.newId,
       });
+      // Nothing changed: an undo step for it would look broken
+      if (state === game.state) return;
       const saved = await this.repo.saveState({
         gameId,
         from: game.version,
@@ -177,6 +208,8 @@ export class SvoyakService {
     if (game.version !== from) throw new StaleActionError();
     if (!game.canUndo) throw new Error('Nothing to undo');
     if (!(await this.repo.undo(gameId, from))) throw new StaleActionError();
+    // The state that came back may be older than its opening's winner
+    await this.settle(gameId);
   }
 
   /**
@@ -223,19 +256,37 @@ export class SvoyakService {
       reactionMs: clampReaction(reactionMs, game.now - opening.openedAt),
     });
 
-    if (!question.winner) {
-      const { presses, now } = await this.repo.listPresses(openingId);
-      const left = windowLeft(competing(game.state, presses), now);
-      if (left > 0) await this.deps.wait(left);
+    const { presses, now } = await this.repo.listPresses(openingId);
+    const own = presses.find((press) => press.seatId === seatId);
+    if (!own) throw new Error('Game not found');
+    if (question.winner) {
+      return this.pressResult(game, presses, own, openingId);
     }
-    let settled = await this.settle(gameId, openingId);
-    // Longer than expected only when the first presser was removed meanwhile
-    while (settled.dueIn > 0) {
-      await this.deps.wait(settled.dueIn);
-      settled = await this.settle(gameId, openingId);
+
+    const rivals = competing(game.state, presses);
+    const isFirst = rivals.every(({ arrivedAt }) => arrivedAt >= own.arrivedAt);
+    const delay = isFirst ? 0 : HELPER_DELAY_MS;
+    const untilDue = windowLeft(rivals, now) + delay;
+    if (untilDue > 0) await this.deps.wait(untilDue);
+    let settled = await this.settleTogether(gameId, openingId);
+    // Not decided yet: the first presser was removed meanwhile, which moves the
+    // window, or the shared settle had read the presses before this one
+    while (settled.dueIn > 0 || isUnseen(settled, own, openingId)) {
+      if (settled.dueIn > 0) await this.deps.wait(settled.dueIn + delay);
+      settled = await this.settleTogether(gameId, openingId);
     }
-    if (settled.saved) await onSaved();
-    return this.pressResult(settled, seatId, openingId);
+    if (settled.saved) {
+      try {
+        await onSaved();
+      } catch (error) {
+        // The winner is stored, and polling shows it
+        console.error(
+          '[svoyak] onSaved failed after a winner was saved',
+          error
+        );
+      }
+    }
+    return this.pressResult(settled.game, settled.presses, own, openingId);
   }
 
   /**
@@ -254,29 +305,45 @@ export class SvoyakService {
     return { game, seats, presses, settled: saved };
   }
 
+  /** `settle` for a press; at most one runs per opening in this process. */
+  private async settleTogether(
+    gameId: string,
+    openingId: string
+  ): Promise<Settled> {
+    const running = this.settling.get(gameId);
+    if (running?.openingId === openingId) {
+      return { ...(await running.result), saved: false };
+    }
+    // Replaces an entry of an older opening whose query never came back
+    const entry = { openingId, result: this.settle(gameId, openingId) };
+    this.settling.set(gameId, entry);
+    try {
+      return await entry.result;
+    } finally {
+      if (this.settling.get(gameId) === entry) this.settling.delete(gameId);
+    }
+  }
+
   /**
    * Saves the winner of the current opening once its window has passed. With
    * `openingId`, only when that is still the current one.
    */
   private async settle(gameId: string, openingId?: string): Promise<Settled> {
-    let game = await this.requireGame(gameId);
-    let presses: Press[] = [];
-    for (let attempt = 0; attempt < MAX_SAVES; attempt += 1) {
-      if (attempt > 0) game = await this.requireGame(gameId);
+    for (let attempt = 1; ; attempt += 1) {
+      const read = await this.repo.readForSettle(gameId);
+      if (!read) throw new Error('Game not found');
+      const { game, presses } = read;
+      const undecided = { game, presses, saved: false, dueIn: 0 };
       const question = game.state.question;
       const opening = question?.opening;
       if (!opening || (openingId !== undefined && opening.id !== openingId)) {
-        return { game, presses: [], saved: false, dueIn: 0 };
+        return undecided;
       }
-      const read = await this.repo.listPresses(opening.id);
-      presses = read.presses;
       const valid = competing(game.state, presses);
       const best = pickWinner(valid);
-      if (question.winner || !best) {
-        return { game, presses, saved: false, dueIn: 0 };
-      }
-      const dueIn = windowLeft(valid, read.now);
-      if (dueIn > 0) return { game, presses, saved: false, dueIn };
+      if (question.winner || !best) return undecided;
+      const dueIn = windowLeft(valid, game.now);
+      if (dueIn > 0) return { ...undecided, dueIn };
 
       const { seatId, reactionMs } = best;
       const state = reduce(
@@ -299,37 +366,41 @@ export class SvoyakService {
       if (saved) {
         const version = game.version + 1;
         return {
+          ...undecided,
           game: { ...game, state, version },
-          presses,
           saved: true,
-          dueIn: 0,
         };
       }
+      if (attempt === MAX_SAVES) return undecided;
     }
-    return { game, presses, saved: false, dueIn: 0 };
   }
 
   private async pressResult(
-    { game, presses }: Settled,
-    seatId: string,
+    game: GameRecord,
+    presses: Press[],
+    own: Press,
     openingId: string
   ): Promise<PressResult> {
     const question = game.state.question;
-    if (question?.opening?.id !== openingId) return { result: 'closed' };
-    const valid = competing(game.state, presses);
-    const mine = valid.find((press) => press.seatId === seatId);
-    // Removed from the game while waiting
-    if (!mine) return { result: 'closed' };
+    // Judged, revealed or skipped, or this seat was removed, while waiting
+    if (
+      question?.opening?.id !== openingId ||
+      !mayCompete(game.state, own.seatId)
+    ) {
+      return { result: 'closed' };
+    }
     const { winner } = question;
     // The press is stored: pressing again, or the next load, finds the winner
     if (!winner) throw new Error('The game is busy, press again');
-    if (winner.seatId === seatId) return { result: 'won' };
-    if (isLate(mine, valid, winner)) return { result: 'late' };
+    if (winner.seatId === own.seatId) return { result: 'won' };
+    if (isLate(own, competing(game.state, presses), winner)) {
+      return { result: 'late' };
+    }
     const seats = await this.repo.listSeats(game.id);
     return {
       result: 'lost',
       winnerName: seats.find(({ id }) => id === winner.seatId)?.name,
-      behindMs: mine.reactionMs - winner.reactionMs,
+      behindMs: own.reactionMs - winner.reactionMs,
     };
   }
 
