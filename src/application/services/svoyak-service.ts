@@ -1,10 +1,11 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { PlayerNameSchema } from '@application/dtos/player.dto';
 import type { PressResult } from '@application/dtos/svoyak.dto';
-import type {
-  GameRecord,
-  ISvoyakRepository,
-  SeatRecord,
+import {
+  seatNameKey,
+  type GameRecord,
+  type ISvoyakRepository,
+  type SeatRecord,
 } from '@domain/repositories/svoyak-repository';
 import {
   clampReaction,
@@ -14,10 +15,12 @@ import {
   type Press,
 } from '@domain/svoyak/buzzer';
 import { SvoyakError } from '@domain/svoyak/error';
+import { packProblems, type PackContent } from '@domain/svoyak/pack';
 import {
   initialState,
   mayPress,
   reduce,
+  scoreOf,
   type GameState,
   type HostAction,
   type Language,
@@ -80,6 +83,36 @@ const ownsSeat = (seat: SeatRecord, token: string): boolean => {
   return stored.length === given.length && timingSafeEqual(stored, given);
 };
 
+/**
+ * The state with the scores of late arrivals, whose seats hold them until an
+ * action saves them. So a join never changes the game's version, and an undo
+ * to before it keeps the score. The same object when nothing is missing.
+ */
+export const withStartScores = (
+  state: GameState,
+  seats: SeatRecord[]
+): GameState => {
+  const missing = seats.filter(
+    ({ id, startScore }) => startScore !== 0 && !(id in state.scores)
+  );
+  if (missing.length === 0) return state;
+  const added = missing.map(({ id, startScore }) => [id, startScore]);
+  return {
+    ...state,
+    scores: { ...state.scores, ...Object.fromEntries(added) },
+  };
+};
+
+/** What a seat that joins now starts with. */
+const startScoreFor = (state: GameState, seats: SeatRecord[]): number => {
+  if (state.phase === 'lobby') return 0;
+  const filled = withStartScores(state, seats);
+  const scores = seats
+    .filter(({ id }) => !state.removed.includes(id))
+    .map(({ id }) => scoreOf(filled, id));
+  return scores.length > 0 ? Math.min(...scores) : 0;
+};
+
 /** Whether a press of this seat counts, with or without a winner. */
 const mayCompete = (state: GameState, seatId: string): boolean =>
   state.question !== null &&
@@ -138,11 +171,38 @@ export class SvoyakService {
     tvLanguage: Language
   ): Promise<{ gameId: string }> {
     if (!this.mayHost(ownerId)) throw new SvoyakError('notFound', 'Not found');
+    return this.newGame({ ownerId, content: SVOYAK_TEST_PACK, tvLanguage });
+  }
+
+  async createGame(
+    ownerId: string,
+    packId: string,
+    tvLanguage: Language
+  ): Promise<{ gameId: string }> {
+    const pack = this.mayHost(ownerId)
+      ? await this.repo.findPack(packId)
+      : null;
+    if (pack?.ownerId !== ownerId)
+      throw new SvoyakError('notFound', 'Pack not found');
+    const { content } = pack;
+    if (packProblems(content).length > 0)
+      throw new SvoyakError('packIncomplete', 'The pack is not finished');
+    return this.newGame({ ownerId, packId, content, tvLanguage });
+  }
+
+  private async newGame({
+    tvLanguage,
+    ...input
+  }: {
+    ownerId: string;
+    packId?: string;
+    content: PackContent;
+    tvLanguage: Language;
+  }): Promise<{ gameId: string }> {
     for (let attempt = 0; attempt < MAX_CODES; attempt += 1) {
       const game = await this.repo.createGame({
-        ownerId,
+        ...input,
         joinCode: generateShortCode(),
-        content: SVOYAK_TEST_PACK,
         state: { ...initialState, tvLanguage },
       });
       if (game) return { gameId: game.id };
@@ -164,10 +224,24 @@ export class SvoyakService {
     if (game.state.phase === 'finished')
       throw new SvoyakError('gameOver', 'This game is over');
     const token = this.deps.newToken();
+    const tokenHash = hashToken(token);
+    const seatName = PlayerNameSchema.parse(name);
+    const seats = await this.repo.listSeats(game.id);
+    // First, because a phone can be replaced in a full game too
+    const moving = seats.find(
+      (seat) =>
+        seat.moveOpen &&
+        !game.state.removed.includes(seat.id) &&
+        seatNameKey(seat.name) === seatNameKey(seatName)
+    );
+    if (moving && (await this.repo.moveSeat(moving.id, tokenHash))) {
+      return { gameId: game.id, seatId: moving.id, token };
+    }
     const seat = await this.repo.addSeat({
       gameId: game.id,
-      name: PlayerNameSchema.parse(name),
-      tokenHash: hashToken(token),
+      name: seatName,
+      tokenHash,
+      startScore: startScoreFor(game.state, seats),
     });
     if (seat === 'full') throw new SvoyakError('gameFull', 'This game is full');
     if (seat === 'taken')
@@ -187,6 +261,33 @@ export class SvoyakService {
     return seat;
   }
 
+  async renameSeat(
+    gameId: string,
+    seatId: string,
+    name: string
+  ): Promise<void> {
+    await this.requireSeat(gameId, seatId);
+    const renamed = await this.repo.renameSeat(
+      seatId,
+      PlayerNameSchema.parse(name)
+    );
+    if (renamed === 'taken')
+      throw new SvoyakError('nameTaken', 'That name is taken');
+  }
+
+  /**
+   * While open, the next phone that joins with the seat's name gets the seat,
+   * and the old phone's token stops working.
+   */
+  async setSeatMove(
+    gameId: string,
+    seatId: string,
+    open: boolean
+  ): Promise<void> {
+    await this.requireSeat(gameId, seatId);
+    await this.repo.setMoveOpen(seatId, open);
+  }
+
   async assertOwner(gameId: string, userId: string): Promise<GameRecord> {
     const game = await this.requireGame(gameId);
     if (game.ownerId !== userId || !this.mayHost(userId)) {
@@ -201,23 +302,35 @@ export class SvoyakService {
       const game = await this.requireGame(gameId);
       if (!toNewest && game.version !== from) throw new StaleActionError();
       const seats = await this.repo.listSeats(gameId);
-      const state = reduce(game.state, action, {
-        content: game.content,
+      const before = withStartScores(game.state, seats);
+      const content = await this.contentFor(game, action);
+      const state = reduce(before, action, {
+        content: content ?? game.content,
         seatIds: seats.map(({ id }) => id),
         now: game.now,
         newId: this.deps.newId,
       });
       // Nothing changed: an undo step for it would look broken
-      if (state === game.state) return;
+      if (state === before) return;
       const saved = await this.repo.saveState({
         gameId,
         from: game.version,
         state,
         keep: game.state,
+        ...(content && { content }),
       });
       if (saved) return;
     }
     throw new StaleActionError();
+  }
+
+  /** At "Start" the game takes its pack as it is now; later edits don't count. */
+  private async contentFor(
+    { packId }: GameRecord,
+    action: HostAction
+  ): Promise<PackContent | null> {
+    if (action.type !== 'start' || packId === null) return null;
+    return (await this.repo.findPack(packId))?.content ?? null;
   }
 
   async undo(gameId: string, from: number): Promise<void> {
@@ -321,7 +434,8 @@ export class SvoyakService {
   }> {
     const { game, presses, saved } = await this.settle(gameId);
     const seats = await this.repo.listSeats(gameId);
-    return { game, seats, presses, settled: saved };
+    const state = withStartScores(game.state, seats);
+    return { game: { ...game, state }, seats, presses, settled: saved };
   }
 
   /** `settle` for a press; at most one runs per opening in this process. */
@@ -421,6 +535,17 @@ export class SvoyakService {
       winnerName: seats.find(({ id }) => id === winner.seatId)?.name,
       behindMs: own.reactionMs - winner.reactionMs,
     };
+  }
+
+  /** A seat of this game that the host has not removed. */
+  private async requireSeat(gameId: string, seatId: string): Promise<void> {
+    const { state } = await this.requireGame(gameId);
+    const seats = await this.repo.listSeats(gameId);
+    if (
+      state.removed.includes(seatId) ||
+      !seats.some(({ id }) => id === seatId)
+    )
+      throw new SvoyakError('notFound', 'Seat not found');
   }
 
   private async requireGame(gameId: string): Promise<GameRecord> {

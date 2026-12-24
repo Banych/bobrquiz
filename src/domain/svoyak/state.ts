@@ -1,5 +1,5 @@
 import { SvoyakError } from './error';
-import { packProblems, type PackContent } from './pack';
+import { describeProblem, packProblems, type PackContent } from './pack';
 
 /** Of the texts on a screen; the pack's content is shown as written. */
 export type Language = 'en' | 'ru';
@@ -184,10 +184,7 @@ const start = (
   requireActive(state, ctx, chooser);
   const [problem] = packProblems(ctx.content);
   if (problem)
-    throw new SvoyakError(
-      'packIncomplete',
-      `${problem.path}: ${problem.message}`
-    );
+    throw new SvoyakError('packIncomplete', describeProblem(problem));
   return { ...state, phase: 'board', chooser };
 };
 

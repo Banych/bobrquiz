@@ -11,6 +11,7 @@ import type {
   HostAction,
   PublicView,
   RemoteView,
+  SeatChange,
   TvView,
 } from '@application/dtos/svoyak.dto';
 import { useSvoyakChannel } from '@hooks/use-svoyak-channel';
@@ -18,6 +19,7 @@ import {
   gamePath,
   postSvoyak,
   requestCode,
+  sendSvoyak,
   svoyakRequest,
 } from '@lib/svoyak-api';
 import { showNewer } from '@lib/svoyak-live';
@@ -64,6 +66,7 @@ export const remoteWithPublic = (
     note: same ? shown.note : null,
     presses: sameOpening ? shown.presses : [],
     canUndo: shown.canUndo,
+    moving: shown.moving,
   };
 };
 
@@ -131,9 +134,8 @@ export function useSvoyakActions(gameId: string) {
   const [busy, setBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
 
-  const send = async (
-    path: string,
-    body: object,
+  const run = async (
+    request: () => Promise<unknown>,
     { quietWhenStale = false }: Options = {}
   ): Promise<boolean> => {
     if (isRunning.current) return false;
@@ -141,7 +143,7 @@ export function useSvoyakActions(gameId: string) {
     setBusy(true);
     setErrorCode(null);
     try {
-      await postSvoyak(gamePath(gameId, path), body);
+      await request();
       return true;
     } catch (error) {
       const code = requestCode(error);
@@ -160,7 +162,19 @@ export function useSvoyakActions(gameId: string) {
     busy,
     errorCode,
     act: (from: number, action: HostAction, options?: Options) =>
-      send('/actions', { from, action }, options),
-    undo: (from: number) => send('/undo', { from }),
+      run(
+        () => postSvoyak(gamePath(gameId, '/actions'), { from, action }),
+        options
+      ),
+    undo: (from: number) =>
+      run(() => postSvoyak(gamePath(gameId, '/undo'), { from })),
+    changeSeat: (seatId: string, change: SeatChange) =>
+      run(() =>
+        sendSvoyak(
+          'PATCH',
+          gamePath(gameId, `/seats/${encodeURIComponent(seatId)}`),
+          change
+        )
+      ),
   };
 }

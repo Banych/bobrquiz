@@ -26,6 +26,7 @@ import { FindQuizByIdUseCase } from '@application/use-cases/find-quiz-by-id.use-
 import { GetQuizStateUseCase } from '@application/use-cases/get-quiz-state.use-case';
 import { AdvanceQuestionUseCase } from '@application/use-cases/advance-question.use-case';
 import { QuizService } from '@application/services/quiz-service';
+import { SvoyakPackService } from '@application/services/svoyak-pack-service';
 import { SvoyakService } from '@application/services/svoyak-service';
 import { SubmitAnswerUseCase } from '@application/use-cases/submit-answer.use-case';
 import { AnswerService } from '@application/services/answer-service';
@@ -113,6 +114,7 @@ type ServiceContainer = {
   auditService: AuditService;
   mediaService: MediaService;
   svoyakService: SvoyakService;
+  svoyakPackService: SvoyakPackService;
   joinSessionUseCase: JoinSessionUseCase;
   lockQuestionUseCase: LockQuestionUseCase;
   getPlayerConnectionStatusUseCase: GetPlayerConnectionStatusUseCase;
@@ -335,6 +337,9 @@ export const getServices = (): ServiceContainer => {
       .map((id) => id.trim())
       .filter(Boolean),
   });
+  const svoyakPackService = new SvoyakPackService(svoyakRepository, (userId) =>
+    svoyakService.mayHost(userId)
+  );
 
   container = {
     playerService,
@@ -344,6 +349,7 @@ export const getServices = (): ServiceContainer => {
     auditService,
     mediaService,
     svoyakService,
+    svoyakPackService,
     joinSessionUseCase,
     lockQuestionUseCase,
     getPlayerConnectionStatusUseCase,

@@ -290,10 +290,7 @@ describe('refusals', () => {
     const ctx = makeContext();
     ctx.content.rounds[0].themes[0].cells[0].question = '';
     expect(() => reduce(initialState, start('a'), ctx)).toThrow(
-      new SvoyakError(
-        'packIncomplete',
-        'Round 1, Бобры, 100: question is missing'
-      )
+      new SvoyakError('packIncomplete', 'Round 1, Бобры, 100: questionMissing')
     );
     expect(() => reduce(initialState, start('a'), ctx)).toThrow(
       expect.objectContaining({ code: 'packIncomplete' })

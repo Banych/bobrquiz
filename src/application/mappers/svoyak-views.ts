@@ -113,5 +113,8 @@ export const toRemoteView = (
         (a, b) => Number(a.late) - Number(b.late) || a.reactionMs - b.reactionMs
       ),
     canUndo: game.canUndo,
+    moving: activeSeats(game, seats)
+      .filter(({ moveOpen }) => moveOpen)
+      .map(({ id }) => id),
   };
 };

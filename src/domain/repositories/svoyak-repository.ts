@@ -2,8 +2,17 @@ import type { Press } from '@domain/svoyak/buzzer';
 import type { PackContent } from '@domain/svoyak/pack';
 import type { GameState } from '@domain/svoyak/state';
 
+export type PackRecord = {
+  id: string;
+  ownerId: string;
+  title: string;
+  content: PackContent;
+};
+
 export type GameRecord = {
   id: string;
+  /** Null for the test game, and once the pack is deleted. */
+  packId: string | null;
   ownerId: string;
   joinCode: string;
   content: PackContent;
@@ -22,6 +31,8 @@ export type SeatRecord = {
   moveOpen: boolean;
   /** Pressed its button in the lobby. */
   tested: boolean;
+  /** Its score until the game's state holds one. */
+  startScore: number;
 };
 
 /**
@@ -36,6 +47,23 @@ export const seatNameKey = (name: string): string =>
     .toLowerCase();
 
 export interface ISvoyakRepository {
+  /**
+   * Null when the owner has `limit` packs already. An owner's creations wait
+   * for each other, so that many at once cannot pass the limit.
+   */
+  createPack(input: {
+    ownerId: string;
+    title: string;
+    content: PackContent;
+    limit: number;
+  }): Promise<PackRecord | null>;
+  findPack(packId: string): Promise<PackRecord | null>;
+  /** Newest first. */
+  listPacks(ownerId: string): Promise<PackRecord[]>;
+  /** False when this owner has no such pack. */
+  updatePack(input: PackRecord): Promise<boolean>;
+  /** Its games stay. False when this owner has no such pack. */
+  deletePack(packId: string, ownerId: string): Promise<boolean>;
   /** Null when the join code is taken. */
   createGame(input: {
     ownerId: string;
@@ -74,7 +102,14 @@ export interface ISvoyakRepository {
     gameId: string;
     name: string;
     tokenHash: string;
+    startScore: number;
   }): Promise<SeatRecord | 'taken' | 'full'>;
+  /** `taken` when another seat of the game has the name, removed ones too. */
+  renameSeat(seatId: string, name: string): Promise<'renamed' | 'taken'>;
+  /** Lets the next phone that joins with the seat's name take it over. */
+  setMoveOpen(seatId: string, open: boolean): Promise<void>;
+  /** Gives the seat to a new phone; false when its move is not open. */
+  moveSeat(seatId: string, tokenHash: string): Promise<boolean>;
   /** True only for the call that changed it. */
   markTested(seatId: string): Promise<boolean>;
   /** One statement: the game and this seat, or null when either is missing. */

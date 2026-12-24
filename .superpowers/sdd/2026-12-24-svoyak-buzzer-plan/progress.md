@@ -136,3 +136,4 @@ Production run 1 (game EJER, 12 scripted phones plus 2 real ones, pool 2): 10 op
 Production run 2 PASSED (game FQ6X, scripted phones only, the remote played by the main session in the user's Chrome at his request): 20 of 20 openings, 221 presses, 0 lost, 0 wrong; median 577 ms, P95 605 ms, max 663 ms; 4 of 221 late although sent in time; exit 0. Taps on the remote: 171 ms median, max 393 ms, so no query cutting and the pool stays 2. Direct messaging is not needed
 Recorded in the findings and the Work index on feat/svoyak-packs (cut from origin/master for PR B). Test games EJER and FQ6X stay "In progress" in production: the remote has no Finish until Task 9
 Next: the real-phone test (3-5 phones, the plan's table), then the PR B plan in chat and the user's OK
+Real-phone test: the user runs it later (2026-12-24). PR B plan shown in chat, split into B1 (Tasks 8 and 9) and B2 (Task 10) because of its size; waiting for his OK, no code yet

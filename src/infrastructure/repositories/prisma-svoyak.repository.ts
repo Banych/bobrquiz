@@ -2,6 +2,7 @@ import {
   seatNameKey,
   type GameRecord,
   type ISvoyakRepository,
+  type PackRecord,
   type SeatRecord,
 } from '@domain/repositories/svoyak-repository';
 import type { Press } from '@domain/svoyak/buzzer';
@@ -10,6 +11,7 @@ import { isGameFull, type GameState } from '@domain/svoyak/state';
 import { prisma } from '@infrastructure/database/prisma/client';
 import {
   Prisma,
+  type SvoyakPack,
   type SvoyakSeat,
 } from '@infrastructure/database/prisma/generated-client';
 
@@ -19,6 +21,7 @@ type PressReadRow = GameRecord & {
   tokenHash: string;
   moveOpen: boolean;
   tested: boolean;
+  startScore: number;
 };
 
 type SettleReadRow = GameRecord & { presses: Press[] };
@@ -31,7 +34,7 @@ type PressRow = { now: number } & (Press | { [K in keyof Press]: null });
  * because Prisma's query builder cannot select `clock_timestamp()`.
  */
 const gameColumns = Prisma.sql`
-  g."id", g."ownerId", g."joinCode", g."content", g."state", g."version",
+  g."id", g."packId", g."ownerId", g."joinCode", g."content", g."state", g."version",
   EXISTS (
     SELECT 1 FROM "svoyak_history" h WHERE h."gameId" = g."id"
   ) AS "canUndo",
@@ -54,9 +57,71 @@ const toSeat = (row: SvoyakSeat): SeatRecord => ({
   tokenHash: row.tokenHash,
   moveOpen: row.moveOpen,
   tested: row.testedAt !== null,
+  startScore: row.startScore,
+});
+
+const toPack = (row: SvoyakPack): PackRecord => ({
+  id: row.id,
+  ownerId: row.ownerId,
+  title: row.title,
+  // Written by this repository only
+  content: row.content as PackContent,
 });
 
 export class PrismaSvoyakRepository implements ISvoyakRepository {
+  async createPack({
+    limit,
+    ...data
+  }: {
+    ownerId: string;
+    title: string;
+    content: PackContent;
+    limit: number;
+  }): Promise<PackRecord | null> {
+    const { ownerId } = data;
+    return prisma.$transaction(async (tx) => {
+      // There is no row to lock before the first pack
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(hashtext(${`svoyak-packs:${ownerId}`}))`;
+      const count = await tx.svoyakPack.count({ where: { ownerId } });
+      if (count >= limit) return null;
+      return toPack(await tx.svoyakPack.create({ data }));
+    }, TRANSACTION);
+  }
+
+  async findPack(packId: string): Promise<PackRecord | null> {
+    const pack = await prisma.svoyakPack.findUnique({ where: { id: packId } });
+    return pack && toPack(pack);
+  }
+
+  async listPacks(ownerId: string): Promise<PackRecord[]> {
+    const packs = await prisma.svoyakPack.findMany({
+      where: { ownerId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    });
+    return packs.map(toPack);
+  }
+
+  async updatePack({
+    id,
+    ownerId,
+    title,
+    content,
+  }: PackRecord): Promise<boolean> {
+    const { count } = await prisma.svoyakPack.updateMany({
+      where: { id, ownerId },
+      data: { title, content },
+    });
+    return count > 0;
+  }
+
+  async deletePack(packId: string, ownerId: string): Promise<boolean> {
+    const { count } = await prisma.svoyakPack.deleteMany({
+      where: { id: packId, ownerId },
+    });
+    return count > 0;
+  }
+
   async createGame(input: {
     ownerId: string;
     packId?: string;
@@ -162,6 +227,7 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
     gameId: string;
     name: string;
     tokenHash: string;
+    startScore: number;
   }): Promise<SeatRecord | 'taken' | 'full'> {
     const { gameId } = input;
     try {
@@ -188,6 +254,35 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
     }
   }
 
+  async renameSeat(seatId: string, name: string): Promise<'renamed' | 'taken'> {
+    try {
+      await prisma.svoyakSeat.update({
+        where: { id: seatId },
+        data: { name, nameKey: seatNameKey(name) },
+      });
+      return 'renamed';
+    } catch (error) {
+      if (isTaken(error)) return 'taken';
+      throw error;
+    }
+  }
+
+  async setMoveOpen(seatId: string, open: boolean): Promise<void> {
+    await prisma.svoyakSeat.update({
+      where: { id: seatId },
+      data: { moveOpen: open },
+    });
+  }
+
+  async moveSeat(seatId: string, tokenHash: string): Promise<boolean> {
+    // One statement: of two phones at once, one gets the seat
+    const { count } = await prisma.svoyakSeat.updateMany({
+      where: { id: seatId, moveOpen: true },
+      data: { tokenHash, moveOpen: false },
+    });
+    return count > 0;
+  }
+
   async markTested(seatId: string): Promise<boolean> {
     const { count } = await prisma.svoyakSeat.updateMany({
       where: { id: seatId, testedAt: null },
@@ -203,7 +298,7 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
     const [row] = await prisma.$queryRaw<PressReadRow[]>`
       SELECT ${gameColumns},
         s."id" AS "seatId", s."name" AS "seatName", s."tokenHash",
-        s."moveOpen", s."testedAt" IS NOT NULL AS "tested"
+        s."moveOpen", s."testedAt" IS NOT NULL AS "tested", s."startScore"
       FROM "svoyak_games" g
       JOIN "svoyak_seats" s ON s."gameId" = g."id"
       WHERE g."id" = ${gameId} AND s."id" = ${seatId}`;
@@ -214,9 +309,13 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
       tokenHash,
       moveOpen,
       tested,
+      startScore,
       ...game
     } = row;
-    return { game, seat: { id, gameId, name, tokenHash, moveOpen, tested } };
+    return {
+      game,
+      seat: { id, gameId, name, tokenHash, moveOpen, tested, startScore },
+    };
   }
 
   async addPress(input: {

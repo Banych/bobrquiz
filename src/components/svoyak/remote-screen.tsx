@@ -4,8 +4,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type {
   HostAction,
   Language,
+  PublicSeat,
   PublicView,
   RemoteView,
+  SeatChange,
 } from '@application/dtos/svoyak.dto';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,7 +25,9 @@ import { cn } from '@/lib/utils';
 import { requestCode } from '@lib/svoyak-api';
 import { randomCell, rankSeats, scoreText } from '@lib/svoyak-board';
 import { errorText, svoyakText, type SvoyakText } from '@lib/svoyak-text';
+import { ConfirmButton } from './confirm-button';
 import { LanguageSwitch } from './language-switch';
+import { SeatEditor } from './seat-editor';
 
 type RemoteScreenProps = { gameId: string; initialLanguage: Language };
 
@@ -32,7 +36,7 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
   const { language, setLanguage } = useSvoyakLanguage(initialLanguage);
   const text = svoyakText[language];
   const { data: view, error } = useSvoyakRemote(gameId);
-  const { act, undo, busy, errorCode } = useSvoyakActions(gameId);
+  const { act, undo, changeSeat, busy, errorCode } = useSvoyakActions(gameId);
   const autoReturn = useAutoReturn(
     view?.public.version,
     (from) =>
@@ -72,8 +76,10 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
     if (done && action.type === 'judge' && action.correct) {
       autoReturn.start(from + 1);
     }
+    return done;
   };
-  const controls = { game, text, busy, run };
+  const { moving } = view;
+  const controls = { game, text, busy, moving, run, changeSeat };
   const problem = errorCode ?? (error ? requestCode(error) : null);
 
   return (
@@ -117,9 +123,7 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
           ) : null}
         </Question>
       ) : null}
-      {game.phase === 'roundEnd' ? (
-        <h2 className="text-2xl font-bold">{text.remote.roundOver}</h2>
-      ) : null}
+      {game.phase === 'roundEnd' ? <RoundEnd {...controls} /> : null}
       {game.phase === 'finished' ? (
         <h2 className="text-2xl font-bold">{text.remote.gameOver}</h2>
       ) : null}
@@ -134,17 +138,30 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
             />
           )}
           <ol>
-            {rankSeats(game.seats).map(({ id, name, score }) => (
-              <li key={id} className="flex justify-between gap-3 border-b py-2">
-                <span className="min-w-0 truncate">{name}</span>
+            {rankSeats(game.seats).map((seat) => (
+              <SeatRow key={seat.id} {...controls} seat={seat}>
                 <span className="font-semibold tabular-nums">
-                  {scoreText(score)}
+                  {scoreText(seat.score)}
                 </span>
-              </li>
+              </SeatRow>
             ))}
           </ol>
         </Section>
       )}
+
+      {game.phase === 'board' || game.phase === 'question' ? (
+        <div className="grid grid-cols-2 gap-3">
+          <ConfirmButton
+            label={text.remote.endRound}
+            detail={text.remote.endRoundDetail}
+            cancel={text.cancel}
+            disabled={busy}
+            onConfirm={() => void run({ type: 'endRound' })}
+            className="h-12 text-base whitespace-normal"
+          />
+          <FinishButton {...controls} />
+        </div>
+      ) : null}
 
       <div className="flex items-center justify-between gap-3">
         <span>{text.remote.tvLanguage}</span>
@@ -196,7 +213,11 @@ type Controls = {
   text: SvoyakText;
   /** A tap is being sent. */
   busy: boolean;
-  run: (action: HostAction) => Promise<void>;
+  /** Seats that wait for a new phone. */
+  moving: string[];
+  /** Resolves to whether the server did it. */
+  run: (action: HostAction) => Promise<boolean>;
+  changeSeat: (seatId: string, change: SeatChange) => Promise<boolean>;
 };
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -205,6 +226,74 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="font-semibold text-muted-foreground">{title}</h2>
       {children}
     </section>
+  );
+}
+
+/** A player in a list, with a button for everything the host may change. */
+function SeatRow({
+  game,
+  text,
+  busy,
+  moving,
+  run,
+  changeSeat,
+  seat,
+  children,
+}: Controls & { seat: PublicSeat; children: ReactNode }) {
+  const { id: seatId, name } = seat;
+  const isMoving = moving.includes(seatId);
+  return (
+    <li className="flex items-center justify-between gap-3 border-b py-2">
+      <div className="min-w-0 flex-1">
+        <p className="truncate">{name}</p>
+        {isMoving ? (
+          <p className="text-sm font-semibold">{text.remote.moving}</p>
+        ) : null}
+      </div>
+      {children}
+      <SeatEditor
+        seat={seat}
+        text={text}
+        busy={busy}
+        isMoving={isMoving}
+        hasScore={game.phase !== 'lobby'}
+        onScore={(score) => run({ type: 'setScore', seatId, score })}
+        onChange={(change) => changeSeat(seatId, change)}
+        onRemove={() => run({ type: 'removeSeat', seatId })}
+      />
+    </li>
+  );
+}
+
+function FinishButton({ text, busy, run }: Controls) {
+  return (
+    <ConfirmButton
+      label={text.remote.finish}
+      detail={text.remote.finishDetail}
+      cancel={text.cancel}
+      disabled={busy}
+      onConfirm={() => void run({ type: 'finish' })}
+      className="h-12 w-full text-base whitespace-normal"
+    />
+  );
+}
+
+function RoundEnd(controls: Controls) {
+  const { game, text, busy, run } = controls;
+  return (
+    <div className="space-y-3">
+      <h2 className="text-2xl font-bold">{text.remote.roundOver}</h2>
+      {game.roundNumber < game.roundCount ? (
+        <Button
+          disabled={busy}
+          onClick={() => void run({ type: 'nextRound' })}
+          className="h-16 w-full text-lg"
+        >
+          {text.remote.nextRound}
+        </Button>
+      ) : null}
+      <FinishButton {...controls} />
+    </div>
   );
 }
 
@@ -252,18 +341,31 @@ function Lobby(controls: Controls) {
     <Section title={text.remote.players}>
       {game.seats.length === 0 ? <p>{text.remote.noPlayers}</p> : null}
       <ul>
-        {game.seats.map(({ id, name, tested }) => (
-          <li key={id} className="flex justify-between gap-3 border-b py-2">
-            <span className="min-w-0 truncate">{name}</span>
+        {game.seats.map((seat) => (
+          <SeatRow key={seat.id} {...controls} seat={seat}>
             <span
-              className={cn('shrink-0 text-sm', !tested && 'font-semibold')}
+              className={cn(
+                'max-w-24 shrink-0 text-right text-sm',
+                !seat.tested && 'font-semibold'
+              )}
             >
-              {tested ? text.remote.tested : text.remote.notTested}
+              {seat.tested ? text.remote.tested : text.remote.notTested}
             </span>
-          </li>
+          </SeatRow>
         ))}
       </ul>
       <ChooserSelect {...controls} value={chooser} onChange={setPicked} />
+      <Button
+        variant="secondary"
+        disabled={busy || game.seats.length === 0}
+        onClick={() => {
+          const index = Math.floor(Math.random() * game.seats.length);
+          setPicked(game.seats[index].id);
+        }}
+        className="h-12 w-full text-base"
+      >
+        {text.remote.randomChooser}
+      </Button>
       <Button
         disabled={busy || chooser === null}
         onClick={() => {
@@ -425,7 +527,11 @@ function Question({
 /** They appear where "Nobody knows" was, maybe under a finger on its way. */
 const JUDGE_DELAY_MS = 400;
 
-function JudgeButtons({ text, busy, run }: Omit<Controls, 'game'>) {
+function JudgeButtons({
+  text,
+  busy,
+  run,
+}: Pick<Controls, 'text' | 'busy' | 'run'>) {
   const [isReady, setIsReady] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setIsReady(true), JUDGE_DELAY_MS);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HostAction } from '@application/dtos/svoyak.dto';
 import {
   ActRequestSchema,
+  ChangeSeatRequestSchema,
   HostActionSchema,
   JoinRequestSchema,
   PressRequestSchema,
@@ -59,7 +60,13 @@ describe('svoyak view schemas', () => {
 
   it('needs the public part in the TV and remote views', () => {
     const texts = { questionText: null, answer: null };
-    const remote = { ...texts, note: null, presses: [], canUndo: false };
+    const remote = {
+      ...texts,
+      note: null,
+      presses: [],
+      canUndo: false,
+      moving: [],
+    };
     expect(TvViewSchema.safeParse(texts).success).toBe(false);
     expect(RemoteViewSchema.safeParse(remote).success).toBe(false);
     expect(
@@ -109,6 +116,30 @@ describe('HostActionSchema', () => {
   ])('refuses %s', (_, action) => {
     expect(HostActionSchema.safeParse(action).success).toBe(false);
   });
+});
+
+describe('ChangeSeatRequestSchema', () => {
+  it('takes one change at a time', () => {
+    expect(ChangeSeatRequestSchema.parse({ name: ' Аня ' })).toEqual({
+      name: 'Аня',
+    });
+    expect(ChangeSeatRequestSchema.parse({ moveOpen: true })).toEqual({
+      moveOpen: true,
+    });
+  });
+
+  it.each([
+    {},
+    { name: '  ' },
+    { name: 'x'.repeat(41) },
+    { name: 'A\x00B' },
+    { name: '\u{202e}ашиМ' },
+    { moveOpen: 'yes' },
+    { name: 'Аня', moveOpen: true },
+    { tokenHash: 'mine' },
+  ])('refuses %j', (body) =>
+    expect(ChangeSeatRequestSchema.safeParse(body).success).toBe(false)
+  );
 });
 
 describe('request schemas', () => {

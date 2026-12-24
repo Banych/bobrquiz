@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   service: {
+    mayHost: vi.fn(),
+    createGame: vi.fn(),
     createTestGame: vi.fn(),
+    renameSeat: vi.fn(),
+    setSeatMove: vi.fn(),
     join: vi.fn(),
     assertSeat: vi.fn(),
     assertOwner: vi.fn(),
@@ -11,12 +15,16 @@ const mocks = vi.hoisted(() => ({
     press: vi.fn(),
     load: vi.fn(),
   },
+  packs: { get: vi.fn(), create: vi.fn(), replace: vi.fn(), remove: vi.fn() },
   broadcastState: vi.fn(),
   broadcastRefresh: vi.fn(),
 }));
 
 vi.mock('@application/services/factories', () => ({
-  getServices: () => ({ svoyakService: mocks.service }),
+  getServices: () => ({
+    svoyakService: mocks.service,
+    svoyakPackService: mocks.packs,
+  }),
 }));
 vi.mock('@infrastructure/auth/get-current-user', () => ({
   getCurrentUserId: vi.fn(),
@@ -27,6 +35,12 @@ vi.mock('@infrastructure/realtime/broadcast-svoyak', () => ({
 }));
 
 import { POST as createGame } from '@/app/api/svoyak/games/route';
+import { POST as createPack } from '@/app/api/svoyak/packs/route';
+import {
+  DELETE as deletePack,
+  PUT as replacePack,
+} from '@/app/api/svoyak/packs/[packId]/route';
+import { PATCH as changeSeat } from '@/app/api/svoyak/games/[gameId]/seats/[seatId]/route';
 import { POST as join } from '@/app/api/svoyak/join/route';
 import { GET as publicView } from '@/app/api/svoyak/games/[gameId]/route';
 import { POST as act } from '@/app/api/svoyak/games/[gameId]/actions/route';
@@ -62,6 +76,7 @@ const BAD_INPUT = { code: 'badInput', error: expect.any(String) };
 
 const GAME: GameRecord = {
   id: 'g1',
+  packId: null,
   ownerId: HOST_A,
   joinCode: 'ABCD',
   content: makePack(),
@@ -90,6 +105,7 @@ const makeSeat = (id: string, name: string): SeatRecord => ({
   tokenHash: 'secret-hash',
   moveOpen: false,
   tested: true,
+  startScore: 0,
 });
 const SEATS = [makeSeat('s1', 'Миша'), makeSeat('s2', 'Лена')];
 const PRESSES = [{ id: 'p1', seatId: 's2', reactionMs: 300, arrivedAt: 1300 }];
@@ -142,6 +158,7 @@ beforeEach(() => {
   resetRateLimitStore();
   log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   vi.mocked(getCurrentUserId).mockResolvedValue(HOST_A);
+  mocks.service.mayHost.mockImplementation((id: string) => id === HOST_A);
   mocks.service.assertOwner.mockImplementation(
     async (gameId: string, userId: string) => {
       if (gameId !== 'g1' || userId !== HOST_A) {
@@ -177,6 +194,10 @@ beforeEach(() => {
 
 const finish = { from: 4, action: { type: 'finish' } };
 
+const seatCtx = (seatId = 's1') => ({
+  params: Promise.resolve({ gameId: 'g1', seatId }),
+});
+
 const ownerRoutes = [
   {
     name: 'GET tv',
@@ -204,6 +225,20 @@ const ownerRoutes = [
     call: () => undo(post({ from: 4 }), ctx),
     action: mocks.service.undo,
     args: ['g1', 4],
+    answer: { ok: true },
+  },
+  {
+    name: 'PATCH seat name',
+    call: () => changeSeat(post({ name: ' Аня ' }), seatCtx()),
+    action: mocks.service.renameSeat,
+    args: ['g1', 's1', 'Аня'],
+    answer: { ok: true },
+  },
+  {
+    name: 'PATCH seat move',
+    call: () => changeSeat(post({ moveOpen: true }), seatCtx()),
+    action: mocks.service.setSeatMove,
+    args: ['g1', 's1', true],
     answer: { ok: true },
   },
 ];
@@ -299,15 +334,125 @@ describe('POST games', () => {
     expect((await createGame(post(body))).status).toBe(404);
   });
 
-  it.each([{}, { tvLanguage: 'ru' }, { test: true, tvLanguage: 'de' }])(
-    'is 400 for %j',
-    async (bad) => {
-      const response = await createGame(post(bad));
-      expect(response.status).toBe(400);
-      expect(await response.json()).toEqual(BAD_INPUT);
-      expect(mocks.service.createTestGame).not.toHaveBeenCalled();
+  it('creates a game from a pack', async () => {
+    mocks.service.createGame.mockResolvedValue({ gameId: 'g9' });
+    const response = await createGame(post({ packId: 'p1', tvLanguage: 'en' }));
+    expect(await response.json()).toEqual({ gameId: 'g9' });
+    expect(mocks.service.createGame).toHaveBeenCalledWith(HOST_A, 'p1', 'en');
+    expect(mocks.service.createTestGame).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {},
+    { tvLanguage: 'ru' },
+    { test: true, tvLanguage: 'de' },
+    { packId: 'p\x00', tvLanguage: 'en' },
+  ])('is 400 for %j', async (bad) => {
+    const response = await createGame(post(bad));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual(BAD_INPUT);
+    expect(mocks.service.createTestGame).not.toHaveBeenCalled();
+  });
+});
+
+describe('PATCH seat', () => {
+  it('refreshes the screens once it is saved', async () => {
+    await changeSeat(post({ name: 'Аня' }), seatCtx());
+    expect(mocks.broadcastRefresh).toHaveBeenCalledExactlyOnceWith('g1');
+  });
+
+  it('answers a taken name with its code, and stays quiet', async () => {
+    mocks.service.renameSeat.mockRejectedValue(
+      new SvoyakError('nameTaken', 'For the log')
+    );
+    const response = await changeSeat(post({ name: 'Лена' }), seatCtx());
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'nameTaken' });
+    expect(mocks.broadcastRefresh).not.toHaveBeenCalled();
+  });
+
+  it('is 400 for a bad body and 404 for an id that cannot exist', async () => {
+    expect((await changeSeat(post({}), seatCtx())).status).toBe(400);
+    const missing = await changeSeat(post({ name: 'Аня' }), seatCtx('s\x00'));
+    expect(missing.status).toBe(404);
+    expect(mocks.service.renameSeat).not.toHaveBeenCalled();
+  });
+});
+
+describe('packs', () => {
+  const json = '{"title":"Pack"}';
+  const packCtx = (packId = 'p1') => ({ params: Promise.resolve({ packId }) });
+  const routes = [
+    {
+      name: 'POST',
+      call: () => createPack(post({ json })),
+      action: mocks.packs.create,
+      args: [HOST_A, json],
+      answer: { packId: 'p1' },
+    },
+    {
+      name: 'PUT',
+      call: () => replacePack(post({ json }), packCtx()),
+      action: mocks.packs.replace,
+      args: [HOST_A, 'p1', json],
+      answer: { ok: true },
+    },
+    {
+      name: 'DELETE',
+      call: () => deletePack(get(), packCtx()),
+      action: mocks.packs.remove,
+      args: [HOST_A, 'p1'],
+      answer: { ok: true },
+    },
+  ];
+
+  beforeEach(() => {
+    mocks.packs.create.mockResolvedValue({ packId: 'p1' });
+  });
+
+  it.each(routes)('$name: acts for the signed-in host', async (route) => {
+    const response = await route.call();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(route.answer);
+    expect(route.action).toHaveBeenCalledWith(...route.args);
+  });
+
+  it.each(routes)('$name: 401 signed out, 404 for no host', async (route) => {
+    vi.mocked(getCurrentUserId).mockResolvedValue(null);
+    expect((await route.call()).status).toBe(401);
+    vi.mocked(getCurrentUserId).mockResolvedValue(HOST_B);
+    expect((await route.call()).status).toBe(404);
+    expect(route.action).not.toHaveBeenCalled();
+  });
+
+  it.each(routes)('$name: passes a refusal on', async ({ call, action }) => {
+    action.mockRejectedValue(new SvoyakError('packInvalid', 'For the log'));
+    const response = await call();
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'packInvalid' });
+  });
+
+  it("PUT: another host's pack is 404 whatever the body", async () => {
+    mocks.packs.get.mockRejectedValue(
+      new SvoyakError('notFound', 'Pack not found')
+    );
+    expect((await replacePack(postRaw('{nope'), packCtx())).status).toBe(404);
+  });
+
+  it('a body without text, or with too much, is 400', async () => {
+    const long = { json: 'x'.repeat(500_001) };
+    for (const body of [{}, long]) {
+      expect((await createPack(post(body))).status).toBe(400);
+      expect((await replacePack(post(body), packCtx())).status).toBe(400);
     }
-  );
+    expect(mocks.packs.create).not.toHaveBeenCalled();
+    expect(mocks.packs.replace).not.toHaveBeenCalled();
+  });
+
+  it('an id that cannot exist is 404', async () => {
+    expect((await deletePack(get(), packCtx('p\x00'))).status).toBe(404);
+    expect(mocks.packs.remove).not.toHaveBeenCalled();
+  });
 });
 
 describe('POST join', () => {

@@ -86,6 +86,7 @@ const makeSeat = (id: string, name: string, tested = false): SeatRecord => ({
   tokenHash: `secret-hash-${id}`,
   moveOpen: false,
   tested,
+  startScore: 0,
 });
 
 const SEATS = [
@@ -99,6 +100,7 @@ const makeGame = (
   over: Partial<GameRecord> = {}
 ): GameRecord => ({
   id: 'g1',
+  packId: 'secret-pack',
   ownerId: 'secret-owner',
   joinCode: 'ABCD',
   content: markedContent(),
@@ -361,7 +363,18 @@ describe('toRemoteView', () => {
       note: null,
       presses: [],
       canUndo: false,
+      moving: [],
     });
+  });
+
+  it('names the seats that wait for a new phone, for the host only', () => {
+    const seats = SEATS.map((seat) => ({
+      ...seat,
+      moveOpen: seat.id !== 'lena',
+    }));
+    const game = makeGame({ ...board, removed: ['anya'] });
+    expect(toRemoteView(game, seats, []).moving).toEqual(['misha']);
+    expect(JSON.stringify(toPublicView(game, seats))).not.toMatch(/mov/i);
   });
 
   it('takes canUndo from the game', () => {

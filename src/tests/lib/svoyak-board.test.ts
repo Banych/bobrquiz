@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { randomCell, rankSeats, scoreText } from '@lib/svoyak-board';
+import {
+  flipSign,
+  randomCell,
+  rankSeats,
+  readScore,
+  scoreText,
+} from '@lib/svoyak-board';
 import { makeView } from './svoyak-fixtures';
 
 const seat = (id: string, score: number) => ({
@@ -7,6 +13,29 @@ const seat = (id: string, score: number) => ({
   name: id,
   score,
   tested: true,
+});
+
+describe('typed scores', () => {
+  it.each([
+    ['100', 100],
+    ['-100', -100],
+    ['−1 200', -1200],
+    ['+5', 5],
+    ['-0', 0],
+    ['1000000', 1_000_000],
+    ['1000001', null],
+    ['', null],
+    ['-', null],
+    ['1.5', null],
+    ['abc', null],
+  ])('%j is %j', (typed, score) => expect(readScore(typed)).toBe(score));
+
+  it('the plus or minus button changes the sign', () => {
+    expect(flipSign('100')).toBe('-100');
+    expect(flipSign('-100')).toBe('100');
+    expect(flipSign('−100')).toBe('100');
+    expect(flipSign('')).toBe('-');
+  });
 });
 
 describe('rankSeats', () => {

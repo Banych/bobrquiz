@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { packProblems, type PackCell } from '@domain/svoyak/pack';
+import {
+  describeProblem,
+  packProblems,
+  type PackCell,
+  type PackProblem,
+} from '@domain/svoyak/pack';
 import { makeCell, makePack } from './fixtures';
 
 const packWith = (cell: Partial<PackCell>) => {
@@ -8,51 +13,75 @@ const packWith = (cell: Partial<PackCell>) => {
   return pack;
 };
 
+const inRound = { round: { index: 0, label: 'Round 1' } };
+const inTheme = { ...inRound, theme: { index: 0, label: 'Бобры' } };
+
 describe('packProblems', () => {
   it('finds nothing in a complete pack', () => {
     expect(packProblems(makePack(2))).toEqual([]);
   });
 
-  it.each([
-    [{ question: '' }, 'question is missing'],
-    [{ question: '  ' }, 'question is missing'],
-    [{ answer: '' }, 'answer is missing'],
-    [{ type: 'cat' as const }, 'special cells are not supported yet'],
-  ])('names the cell for %o', (cell, message) => {
+  it.each<[Partial<PackCell>, Partial<PackProblem>]>([
+    [{ question: '' }, { code: 'questionMissing' }],
+    [{ question: '  ' }, { code: 'questionMissing' }],
+    [{ answer: '' }, { code: 'answerMissing' }],
+    [{ type: 'cat' }, { code: 'notSupportedYet', detail: 'cat' }],
+  ])('names the cell for %o', (cell, problem) => {
     expect(packProblems(packWith(cell))).toEqual([
-      { path: 'Round 1, Бобры, 300', message },
+      { place: { ...inTheme, cell: { index: 0, label: '300' } }, ...problem },
     ]);
   });
 
-  it.each([0, -100, 10.5])('refuses the price %d', (price) => {
+  it('does not ask for the answer of a bonus cell', () => {
+    const problems = packProblems(packWith({ type: 'bonus', answer: '' }));
+    expect(problems.map(({ code }) => code)).toEqual(['notSupportedYet']);
+  });
+
+  it.each([0, -100, 10.5, 100_001])('refuses the price %d', (price) => {
     expect(packProblems(packWith({ price }))).toEqual([
       {
-        path: `Round 1, Бобры, ${price}`,
-        message: 'price must be a whole number above 0',
+        place: { ...inTheme, cell: { index: 0 } },
+        code: 'badPrice',
+        limit: 100_000,
       },
     ]);
   });
 
+  it('says that rules for a round cannot be played yet', () => {
+    const pack = makePack();
+    Object.assign(pack.rounds[0], { noMinus: true, surprises: 3 });
+    expect(packProblems(pack)).toEqual([
+      { place: inRound, code: 'notSupportedYet', detail: 'noMinus' },
+      { place: inRound, code: 'notSupportedYet', detail: 'surprises' },
+    ]);
+    Object.assign(pack.rounds[0], { noMinus: false, surprises: 0 });
+    expect(packProblems(pack)).toEqual([]);
+  });
+
   it('needs at least one round, theme and cell', () => {
     expect(packProblems({ title: 'Empty', rounds: [] })).toEqual([
-      { path: 'Pack', message: 'there are no rounds' },
+      { place: {}, code: 'none', detail: 'rounds' },
     ]);
     const noThemes = makePack();
     noThemes.rounds[0].themes = [];
     expect(packProblems(noThemes)).toEqual([
-      { path: 'Round 1', message: 'there are no themes' },
+      { place: inRound, code: 'none', detail: 'themes' },
     ]);
     const noCells = makePack();
     noCells.rounds[0].themes[1].cells = [];
     expect(packProblems(noCells)).toEqual([
-      { path: 'Round 1, Еда', message: 'there are no cells' },
+      {
+        place: { ...inRound, theme: { index: 1, label: 'Еда' } },
+        code: 'none',
+        detail: 'cells',
+      },
     ]);
   });
 
   it('refuses more than 20 rounds, 8 themes or 8 cells', () => {
     expect(packProblems(makePack(20))).toEqual([]);
     expect(packProblems(makePack(21))).toEqual([
-      { path: 'Pack', message: 'at most 20 rounds are allowed' },
+      { place: {}, code: 'tooMany', detail: 'rounds', limit: 20 },
     ]);
 
     const wide = makePack();
@@ -61,7 +90,7 @@ describe('packProblems', () => {
       cells: [makeCell(100)],
     }));
     expect(packProblems(wide)).toEqual([
-      { path: 'Round 1', message: 'at most 8 themes are allowed' },
+      { place: inRound, code: 'tooMany', detail: 'themes', limit: 8 },
     ]);
 
     const long = makePack();
@@ -69,7 +98,7 @@ describe('packProblems', () => {
       makeCell(100)
     );
     expect(packProblems(long)).toEqual([
-      { path: 'Round 1, Бобры', message: 'at most 8 cells are allowed' },
+      { place: inTheme, code: 'tooMany', detail: 'cells', limit: 8 },
     ]);
   });
 
@@ -77,5 +106,18 @@ describe('packProblems', () => {
     const pack = makePack();
     pack.supergame = { themes: [{ name: 'Озёра', question: '', answer: '' }] };
     expect(packProblems(pack)).toEqual([]);
+  });
+});
+
+describe('describeProblem', () => {
+  it('names the place, and counts what has no name', () => {
+    const [problem] = packProblems(packWith({ question: '' }));
+    expect(describeProblem(problem)).toBe(
+      'Round 1, Бобры, 300: questionMissing'
+    );
+    const [price] = packProblems(packWith({ price: 0 }));
+    expect(describeProblem(price)).toBe('Round 1, Бобры, cell 1: badPrice');
+    const [empty] = packProblems({ title: 'Empty', rounds: [] });
+    expect(describeProblem(empty)).toBe('Pack: none (rounds)');
   });
 });

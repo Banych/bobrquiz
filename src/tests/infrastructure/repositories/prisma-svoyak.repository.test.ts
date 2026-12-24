@@ -7,9 +7,23 @@ import { makePack } from '../../domain/svoyak/fixtures';
 const db = vi.hoisted(() => ({
   $queryRaw: vi.fn(),
   $transaction: vi.fn(),
+  $executeRaw: vi.fn(),
+  svoyakPack: {
+    count: vi.fn(),
+    create: vi.fn(),
+    findUnique: vi.fn(),
+    findMany: vi.fn(),
+    updateMany: vi.fn(),
+    deleteMany: vi.fn(),
+  },
   svoyakGame: { create: vi.fn(), updateMany: vi.fn() },
   svoyakHistory: { create: vi.fn(), findFirst: vi.fn(), delete: vi.fn() },
-  svoyakSeat: { create: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
+  svoyakSeat: {
+    create: vi.fn(),
+    findMany: vi.fn(),
+    update: vi.fn(),
+    updateMany: vi.fn(),
+  },
   svoyakPress: { createMany: vi.fn() },
 }));
 
@@ -21,6 +35,7 @@ const content = makePack();
 
 const gameRow = {
   id: 'game-1',
+  packId: null,
   ownerId: 'owner-1',
   joinCode: 'ABCD',
   content,
@@ -38,6 +53,7 @@ const seatRow = {
   moveOpen: false,
   testedAt: null,
   joinedAt: new Date(),
+  startScore: -100,
 };
 const seat = {
   id: 'seat-1',
@@ -46,6 +62,7 @@ const seat = {
   tokenHash: 'hash',
   moveOpen: false,
   tested: false,
+  startScore: -100,
 };
 
 const knownError = (code: string) =>
@@ -59,6 +76,58 @@ beforeEach(() => {
   db.$transaction.mockImplementation((run: (tx: typeof db) => unknown) =>
     run(db)
   );
+});
+
+describe('packs', () => {
+  const data = { ownerId: 'owner-1', title: 'Pack', content };
+  const pack = { ...data, id: 'p1' };
+  const row = { ...pack, createdAt: new Date(), updatedAt: new Date() };
+
+  it('createPack counts under a lock of the owner', async () => {
+    db.svoyakPack.count.mockResolvedValueOnce(49);
+    db.svoyakPack.create.mockResolvedValueOnce(row);
+    expect(await repository.createPack({ ...data, limit: 50 })).toEqual(pack);
+    expect(db.svoyakPack.create).toHaveBeenCalledWith({ data });
+    expect(db.$executeRaw.mock.calls[0][0].join('?')).toContain(
+      'pg_advisory_xact_lock'
+    );
+    expect(db.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      db.svoyakPack.count.mock.invocationCallOrder[0]
+    );
+
+    db.svoyakPack.count.mockResolvedValueOnce(50);
+    expect(await repository.createPack({ ...data, limit: 50 })).toBeNull();
+    expect(db.svoyakPack.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('findPack and listPacks give the fields of a pack only', async () => {
+    db.svoyakPack.findUnique.mockResolvedValueOnce(row);
+    expect(await repository.findPack('p1')).toEqual(pack);
+    db.svoyakPack.findUnique.mockResolvedValueOnce(null);
+    expect(await repository.findPack('nope')).toBeNull();
+
+    db.svoyakPack.findMany.mockResolvedValueOnce([row]);
+    expect(await repository.listPacks('owner-1')).toEqual([pack]);
+    expect(db.svoyakPack.findMany.mock.calls[0][0].where).toEqual({
+      ownerId: 'owner-1',
+    });
+  });
+
+  it.each([
+    [1, true],
+    [0, false],
+  ])('changes and deletes for the owner: %d is %s', async (count, done) => {
+    const where = { id: 'p1', ownerId: 'owner-1' };
+    db.svoyakPack.updateMany.mockResolvedValueOnce({ count });
+    expect(await repository.updatePack(pack)).toBe(done);
+    expect(db.svoyakPack.updateMany).toHaveBeenCalledWith({
+      where,
+      data: { title: 'Pack', content },
+    });
+    db.svoyakPack.deleteMany.mockResolvedValueOnce({ count });
+    expect(await repository.deletePack('p1', 'owner-1')).toBe(done);
+    expect(db.svoyakPack.deleteMany).toHaveBeenCalledWith({ where });
+  });
 });
 
 describe('games', () => {
@@ -201,6 +270,7 @@ describe('seats', () => {
       gameId: 'game-1',
       name: 'Аня',
       tokenHash: 'hash',
+      startScore: -100,
     });
 
     expect(added).toEqual(seat);
@@ -210,12 +280,18 @@ describe('seats', () => {
         name: 'Аня',
         nameKey: 'аня',
         tokenHash: 'hash',
+        startScore: -100,
       },
     });
   });
 
   it('addSeat counts under a lock on the game, without removed seats', async () => {
-    const input = { gameId: 'game-1', name: 'Аня', tokenHash: 'hash' };
+    const input = {
+      gameId: 'game-1',
+      name: 'Аня',
+      tokenHash: 'hash',
+      startScore: -100,
+    };
     withSeats(30);
     expect(await repository.addSeat(input)).toBe('full');
     expect(db.svoyakSeat.create).not.toHaveBeenCalled();
@@ -228,7 +304,12 @@ describe('seats', () => {
   });
 
   it('addSeat says when a name is taken and passes other errors on', async () => {
-    const input = { gameId: 'game-1', name: 'Аня', tokenHash: 'hash' };
+    const input = {
+      gameId: 'game-1',
+      name: 'Аня',
+      tokenHash: 'hash',
+      startScore: -100,
+    };
     withSeats(1);
     db.svoyakSeat.create.mockRejectedValueOnce(knownError('P2002'));
     expect(await repository.addSeat(input)).toBe('taken');
@@ -236,6 +317,36 @@ describe('seats', () => {
     withSeats(1);
     db.svoyakSeat.create.mockRejectedValueOnce(knownError('P2003'));
     await expect(repository.addSeat(input)).rejects.toThrow('refused');
+  });
+
+  it('renameSeat changes the key too, and says when a name is taken', async () => {
+    db.svoyakSeat.update.mockResolvedValueOnce(seatRow);
+    expect(await repository.renameSeat('seat-1', 'Лена')).toBe('renamed');
+    expect(db.svoyakSeat.update).toHaveBeenCalledWith({
+      where: { id: 'seat-1' },
+      data: { name: 'Лена', nameKey: 'лена' },
+    });
+    db.svoyakSeat.update.mockRejectedValueOnce(knownError('P2002'));
+    expect(await repository.renameSeat('seat-1', 'Лена')).toBe('taken');
+    db.svoyakSeat.update.mockRejectedValueOnce(knownError('P2025'));
+    await expect(repository.renameSeat('seat-1', 'Лена')).rejects.toThrow();
+  });
+
+  it('moveSeat changes the token only while the move is open', async () => {
+    await repository.setMoveOpen('seat-1', true);
+    expect(db.svoyakSeat.update).toHaveBeenCalledWith({
+      where: { id: 'seat-1' },
+      data: { moveOpen: true },
+    });
+    db.svoyakSeat.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    expect(await repository.moveSeat('seat-1', 'new')).toBe(true);
+    expect(await repository.moveSeat('seat-1', 'newer')).toBe(false);
+    expect(db.svoyakSeat.updateMany).toHaveBeenCalledWith({
+      where: { id: 'seat-1', moveOpen: true },
+      data: { tokenHash: 'new', moveOpen: false },
+    });
   });
 
   it('listSeats keeps the join order', async () => {
@@ -263,6 +374,7 @@ describe('presses', () => {
         tokenHash: 'hash',
         moveOpen: false,
         tested: false,
+        startScore: -100,
       },
     ]);
 
