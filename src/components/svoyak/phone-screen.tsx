@@ -96,7 +96,13 @@ export function PhoneScreen({ gameId, initialLanguage }: PhoneScreenProps) {
 
   if (seat === null || isSeatLost) {
     if (!game.data && !game.error)
-      return <Loading text={text.loading} language={language} />;
+      return (
+        <Loading
+          text={text.loading}
+          language={language}
+          setLanguage={setLanguage}
+        />
+      );
     return (
       <JoinForm
         initialCode={game.data?.joinCode ?? ''}
@@ -108,7 +114,13 @@ export function PhoneScreen({ gameId, initialLanguage }: PhoneScreenProps) {
     );
   }
   if (!seat || !game.data)
-    return <Loading text={problem ?? text.loading} language={language} />;
+    return (
+      <Loading
+        text={problem ?? text.loading}
+        language={language}
+        setLanguage={setLanguage}
+      />
+    );
   return (
     <Buzzer
       gameId={gameId}
@@ -122,13 +134,30 @@ export function PhoneScreen({ gameId, initialLanguage }: PhoneScreenProps) {
   );
 }
 
-function Loading({ text, language }: { text: string; language: Language }) {
+function Loading({
+  text,
+  language,
+  setLanguage,
+}: {
+  text: string;
+  language: Language;
+  setLanguage: (language: Language) => void;
+}) {
   return (
     <main
       lang={language}
-      className="dark flex min-h-dvh items-center justify-center bg-background p-6 text-center text-xl text-foreground"
+      className="dark flex min-h-dvh flex-col bg-background p-4 text-foreground"
     >
-      <p role="status">{text}</p>
+      <div className="flex justify-end">
+        <LanguageSwitch
+          value={language}
+          onChange={setLanguage}
+          label={svoyakText[language].deviceLanguage}
+        />
+      </div>
+      <p role="status" className="m-auto p-2 text-center text-xl">
+        {text}
+      </p>
     </main>
   );
 }

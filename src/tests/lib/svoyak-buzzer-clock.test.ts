@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   idleClock,
   pressTime,
+  afterPress,
   releasePress,
   seeOpening,
   touch,
@@ -58,6 +59,25 @@ describe('the buzzer clock', () => {
     const { clock } = touch(seeOpening(idleClock, 'o1', 1000), 1300);
     expect(touch(releasePress(clock, 'o1'), 4000).send?.reactionMs).toBe(3000);
   });
+
+  it('a press refused as closed may be made again when Undo reopens it', () => {
+    const { clock } = touch(seeOpening(idleClock, 'o1', 1000), 1300);
+    // The host closed the question while the press was on its way
+    const closed = afterPress(clock, 'o1', 'closed');
+    const reopened = seeOpening(seeOpening(closed, null, 1400), 'o1', 5000);
+    expect(touch(reopened, 5250).send).toEqual({
+      openingId: 'o1',
+      reactionMs: 250,
+    });
+  });
+
+  it.each(['won', 'lost', 'late'] as const)(
+    'a press that counted (%s) is not sent twice',
+    (result) => {
+      const { clock } = touch(seeOpening(idleClock, 'o1', 1000), 1300);
+      expect(touch(afterPress(clock, 'o1', result), 1500).send).toBeNull();
+    }
+  );
 
   it('a late failure of an older press does not release the newer one', () => {
     const newer = touch(seeOpening(idleClock, 'o2', 1000), 1300).clock;

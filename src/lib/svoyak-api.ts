@@ -86,11 +86,15 @@ export const postSvoyak = <T>(
 export const cleanLine = (text: string): string =>
   text.replace(/\p{Cc}+/gu, ' ').trim();
 
+/** A join code as the server stores it. */
+export const cleanCode = (code: string): string =>
+  code.replace(/[\s\p{Cc}]+/gu, '').toUpperCase();
+
 export type Joined = { gameId: string } & StoredSeat;
 
 export const joinGame = (joinCode: string, name: string): Promise<Joined> =>
   postSvoyak<Joined>('/api/svoyak/join', {
-    joinCode: joinCode.replace(/[\s\p{Cc}]+/gu, '').toUpperCase(),
+    joinCode: cleanCode(joinCode),
     name: cleanLine(name),
   });
 

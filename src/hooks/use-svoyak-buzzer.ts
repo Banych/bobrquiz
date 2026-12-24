@@ -10,6 +10,7 @@ import type {
 import { svoyakPublicKey } from '@hooks/use-svoyak-public';
 import { isMissing, requestCode, sendPress } from '@lib/svoyak-api';
 import {
+  afterPress,
   idleClock,
   pressTime,
   releasePress,
@@ -106,6 +107,8 @@ export function useSvoyakBuzzer({
         openingId: pressed,
         reactionMs,
       });
+      if (pressed !== null)
+        update(afterPress(latest.current, pressed, answer.result));
       finish({ openingId: pressed, result: answer });
       const shown = client.getQueryData<PublicView>(svoyakPublicKey(gameId));
       // Decided, but the broadcast that names the winner did not get here

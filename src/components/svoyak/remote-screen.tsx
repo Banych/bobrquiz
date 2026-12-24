@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type {
   HostAction,
   Language,
@@ -18,6 +18,7 @@ import {
 import { useAutoReturn } from '@hooks/use-auto-return';
 import { usePageTitle, useSvoyakLanguage } from '@hooks/use-svoyak-language';
 import { useSvoyakActions, useSvoyakRemote } from '@hooks/use-svoyak-host';
+import { useWakeLock } from '@hooks/use-wake-lock';
 import { cn } from '@/lib/utils';
 import { requestCode } from '@lib/svoyak-api';
 import { randomCell, rankSeats, scoreText } from '@lib/svoyak-board';
@@ -38,17 +39,27 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
       // Refused when anything was tapped meanwhile, which is what the host wants
       void act(from, { type: 'backToBoard' }, { quietWhenStale: true })
   );
+  useWakeLock();
   usePageTitle(`${text.remote.title} — ${text.gameName}`);
 
   if (!view) {
     return (
-      <main
-        lang={language}
-        className="flex min-h-dvh items-center justify-center p-6 text-center text-xl"
-      >
-        <p role="status">
-          {error ? errorText(language, requestCode(error)) : text.loading}
-        </p>
+      <main lang={language} className="flex min-h-dvh flex-col p-4">
+        <div className="flex justify-end">
+          <LanguageSwitch
+            value={language}
+            onChange={setLanguage}
+            label={text.deviceLanguage}
+          />
+        </div>
+        <div className="m-auto space-y-4 text-center text-xl">
+          <p role="status">
+            {error ? errorText(language, requestCode(error)) : text.loading}
+          </p>
+          {error && requestCode(error) === 'signedOut' ? (
+            <SignInLink gameId={gameId} text={text} />
+          ) : null}
+        </div>
       </main>
     );
   }
@@ -151,6 +162,9 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
         <p role="alert" className="text-center font-medium text-destructive">
           {problem ? errorText(language, problem) : null}
         </p>
+        {problem === 'signedOut' ? (
+          <SignInLink gameId={gameId} text={text} />
+        ) : null}
         <Button
           variant="outline"
           disabled={busy || !view.canUndo}
@@ -164,6 +178,16 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
         </Button>
       </footer>
     </main>
+  );
+}
+
+/** Signing in comes back to this remote. */
+function SignInLink({ gameId, text }: { gameId: string; text: SvoyakText }) {
+  const back = encodeURIComponent(`/host/svoyak/${gameId}/remote`);
+  return (
+    <Button asChild className="h-12 w-full text-base">
+      <a href={`/login?redirect=${back}`}>{text.remote.signIn}</a>
+    </Button>
   );
 }
 
@@ -351,23 +375,12 @@ function Question({
           <p className="text-xl font-bold break-words">
             {text.remote.answers(winner)}
           </p>
-          <div className="grid grid-cols-2 gap-3">
-            <Button
-              variant="destructive"
-              disabled={busy}
-              onClick={() => void run({ type: 'judge', correct: false })}
-              className="h-20 text-xl"
-            >
-              {text.remote.wrong}
-            </Button>
-            <Button
-              disabled={busy}
-              onClick={() => void run({ type: 'judge', correct: true })}
-              className="h-20 bg-emerald-800 text-xl text-white hover:bg-emerald-900"
-            >
-              {text.remote.correct}
-            </Button>
-          </div>
+          <JudgeButtons
+            key={`${question.openingId} ${question.winner?.seatId}`}
+            text={text}
+            busy={busy}
+            run={run}
+          />
         </>
       ) : question.revealed ? (
         <>
@@ -405,6 +418,36 @@ function Question({
           </Button>
         </>
       )}
+    </div>
+  );
+}
+
+/** They appear where "Nobody knows" was, maybe under a finger on its way. */
+const JUDGE_DELAY_MS = 400;
+
+function JudgeButtons({ text, busy, run }: Omit<Controls, 'game'>) {
+  const [isReady, setIsReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsReady(true), JUDGE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Button
+        variant="destructive"
+        disabled={busy || !isReady}
+        onClick={() => void run({ type: 'judge', correct: false })}
+        className="h-20 text-xl"
+      >
+        {text.remote.wrong}
+      </Button>
+      <Button
+        disabled={busy || !isReady}
+        onClick={() => void run({ type: 'judge', correct: true })}
+        className="h-20 bg-emerald-800 text-xl text-white hover:bg-emerald-900"
+      >
+        {text.remote.correct}
+      </Button>
     </div>
   );
 }

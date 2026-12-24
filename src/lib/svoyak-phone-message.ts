@@ -91,9 +91,7 @@ function questionMessage(
     if (!question.mayPress.includes(seatId))
       return say(text.answered, text.answeredDetail);
     if (clock.pressedOpening === openingId) {
-      return result?.result === 'closed'
-        ? say(text.wait, text.lookAtTv)
-        : say(text.pressed, text.pressedDetail);
+      return say(text.pressed, text.pressedDetail);
     }
   }
   if (now < clock.blockedUntil) return say(text.tooEarly, text.blocked, true);

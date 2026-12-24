@@ -10,6 +10,7 @@ import type {
 import { Button } from '@/components/ui/button';
 import { usePageTitle } from '@hooks/use-svoyak-language';
 import { useSvoyakTv } from '@hooks/use-svoyak-host';
+import { useWakeLock } from '@hooks/use-wake-lock';
 import { cn } from '@/lib/utils';
 import { requestCode } from '@lib/svoyak-api';
 import { rankSeats, scoreText } from '@lib/svoyak-board';
@@ -24,6 +25,7 @@ export function TvScreen({ gameId, initialLanguage }: TvScreenProps) {
   const { data, error } = useSvoyakTv(gameId);
   const language = data?.public.tvLanguage ?? initialLanguage;
   const text = svoyakText[language];
+  useWakeLock();
   usePageTitle(`${text.tv.title} — ${text.gameName}`);
 
   const start = () => {

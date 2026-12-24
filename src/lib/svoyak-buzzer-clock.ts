@@ -1,3 +1,5 @@
+import type { PressResult } from '@application/dtos/svoyak.dto';
+
 /**
  * One phone's buzzer: when it saw the opening, and whether it may press.
  * Pure; every time is `performance.now()` of that phone.
@@ -58,6 +60,16 @@ export function touch(
 export function releasePress(c: BuzzerClock, openingId: string): BuzzerClock {
   return c.pressedOpening === openingId ? { ...c, pressedOpening: null } : c;
 }
+
+/**
+ * The server answered. It stores nothing when the opening is over, and Undo can
+ * bring the same opening back: this phone must be able to press then.
+ */
+export const afterPress = (
+  c: BuzzerClock,
+  openingId: string,
+  result: PressResult['result']
+): BuzzerClock => (result === 'closed' ? releasePress(c, openingId) : c);
 
 /** When the finger touched, even if the page was too busy to notice at once. */
 export const pressTime = (eventTime: number, now: number): number =>

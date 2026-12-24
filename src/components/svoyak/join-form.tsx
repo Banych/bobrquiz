@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { PLAYER_NAME_MAX_LENGTH } from '@application/dtos/player-input-limits';
 import type { Language } from '@application/dtos/svoyak.dto';
@@ -8,8 +8,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePageTitle, useSvoyakLanguage } from '@hooks/use-svoyak-language';
-import { cleanLine, joinGame, requestCode, type Joined } from '@lib/svoyak-api';
-import { saveSeat } from '@lib/svoyak-seat-store';
+import {
+  cleanCode,
+  cleanLine,
+  joinGame,
+  requestCode,
+  type Joined,
+} from '@lib/svoyak-api';
+import { findSeatGame, saveSeat } from '@lib/svoyak-seat-store';
 import { errorText, svoyakText } from '@lib/svoyak-text';
 import { LanguageSwitch } from './language-switch';
 
@@ -20,6 +26,8 @@ type JoinFormProps = {
   /** Why the form shows again, when it does. */
   notice?: string;
   onJoined: (joined: Joined) => void | Promise<void>;
+  /** Offers a phone that has a seat in this game its button back. */
+  onReturn?: (gameId: string) => void;
 };
 
 export function JoinForm({
@@ -28,12 +36,16 @@ export function JoinForm({
   setLanguage,
   notice,
   onJoined,
+  onReturn,
 }: JoinFormProps) {
   const id = useId();
   const [code, setCode] = useState(initialCode);
   const [name, setName] = useState('');
   const [isJoining, setIsJoining] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  /** Read after mount: the server has no phone storage. */
+  const [ownGame, setOwnGame] = useState<string | null>(null);
+  useEffect(() => setOwnGame(findSeatGame(cleanCode(code))), [code]);
   const text = svoyakText[language];
   usePageTitle(`${text.join.title} — ${text.gameName}`);
 
@@ -48,7 +60,11 @@ export function JoinForm({
     setErrorCode(null);
     try {
       const joined = await joinGame(code, name);
-      saveSeat(joined.gameId, { seatId: joined.seatId, token: joined.token });
+      saveSeat(
+        joined.gameId,
+        { seatId: joined.seatId, token: joined.token },
+        cleanCode(code)
+      );
       await onJoined(joined);
       // Stays disabled: the next page is on its way, and a second join would
       // take the name
@@ -79,6 +95,18 @@ export function JoinForm({
           <p role="status" className="rounded-md border p-4 text-center">
             {notice}
           </p>
+        ) : null}
+        {onReturn && ownGame && !isJoining ? (
+          <section className="space-y-3 rounded-md border p-4 text-center">
+            <p>{text.join.already}</p>
+            <Button
+              onClick={() => onReturn(ownGame)}
+              className="h-14 w-full text-lg"
+            >
+              {text.join.back}
+            </Button>
+            <p className="text-muted-foreground">{text.join.someoneElse}</p>
+          </section>
         ) : null}
         {/* The browser's own messages would be in the browser's language */}
         <form noValidate onSubmit={handleSubmit} className="space-y-5">
@@ -138,6 +166,7 @@ export function JoinScreen({
       language={language}
       setLanguage={setLanguage}
       onJoined={({ gameId }) => router.push(`/svoyak/${gameId}`)}
+      onReturn={(gameId) => router.push(`/svoyak/${gameId}`)}
     />
   );
 }

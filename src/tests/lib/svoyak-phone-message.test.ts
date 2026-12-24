@@ -273,12 +273,8 @@ describe('phoneMessage', () => {
       message({ view: makeQuestionView(), result: { result: 'tested' } }).title
     ).toBe('Wait'));
 
-  it('a press for an opening that is over waits', () =>
+  it('a refused press does not lock the phone when Undo reopens the buzzer', () =>
     expect(
-      message({
-        view: makeQuestionView(open),
-        clock: pressed,
-        result: { result: 'closed' },
-      })
-    ).toEqual({ title: 'Wait', detail: 'Look at the TV', canTouch: false }));
+      message({ view: makeQuestionView(open), result: { result: 'closed' } })
+    ).toEqual({ title: 'Press', detail: '', canTouch: true }));
 });

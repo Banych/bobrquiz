@@ -28,6 +28,9 @@ const en = {
     button: 'Join',
     joining: 'Joining…',
     askHost: 'Ask the host to add you again',
+    already: 'This phone is already in the game',
+    back: 'Back to my button',
+    someoneElse: 'Or join as someone else',
   },
 
   phone: {
@@ -109,6 +112,7 @@ const en = {
     backToBoard: 'Back to the board',
     returning: (seconds: number) => `Back to the board in ${seconds} s`,
     stay: 'Stay',
+    signIn: 'Sign in',
     roundOver: 'The round is over',
     gameOver: 'The game is over',
   },
@@ -168,6 +172,9 @@ const ru: SvoyakText = {
     button: 'Войти',
     joining: 'Входим…',
     askHost: 'Попроси ведущего добавить тебя снова',
+    already: 'Этот телефон уже в игре',
+    back: 'Вернуться к моей кнопке',
+    someoneElse: 'Или войти под другим именем',
   },
 
   phone: {
@@ -249,6 +256,7 @@ const ru: SvoyakText = {
     backToBoard: 'К табло',
     returning: (seconds) => `К табло через ${seconds} с`,
     stay: 'Остаться',
+    signIn: 'Войти в аккаунт',
     roundOver: 'Раунд окончен',
     gameOver: 'Игра окончена',
   },

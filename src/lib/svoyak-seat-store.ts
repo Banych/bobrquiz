@@ -2,9 +2,12 @@
 export type StoredSeat = { seatId: string; token: string };
 
 const keyOf = (gameId: string): string => `svoyak:seat:${gameId}`;
+/** The QR code holds the join code, not the game's id. */
+const codeKeyOf = (joinCode: string): string => `svoyak:code:${joinCode}`;
 
 /** Used when the browser refuses storage: lasts until the page closes. */
 const remembered = new Map<string, StoredSeat>();
+const rememberedGames = new Map<string, string>();
 
 const isSeat = (value: unknown): value is StoredSeat => {
   if (typeof value !== 'object' || value === null) return false;
@@ -33,10 +36,28 @@ export function loadSeat(gameId: string): StoredSeat | null {
   return readStored(gameId) ?? remembered.get(gameId) ?? null;
 }
 
-export function saveSeat(gameId: string, seat: StoredSeat): void {
+/** The game this phone has a seat in, by its join code. */
+export function findSeatGame(joinCode: string): string | null {
+  let gameId: string | null = null;
+  try {
+    gameId = localStorage.getItem(codeKeyOf(joinCode));
+  } catch {
+    // Remembered below
+  }
+  gameId ??= rememberedGames.get(joinCode) ?? null;
+  return gameId && loadSeat(gameId) ? gameId : null;
+}
+
+export function saveSeat(
+  gameId: string,
+  seat: StoredSeat,
+  joinCode: string
+): void {
   remembered.set(gameId, seat);
+  rememberedGames.set(joinCode, gameId);
   try {
     localStorage.setItem(keyOf(gameId), JSON.stringify(seat));
+    localStorage.setItem(codeKeyOf(joinCode), gameId);
   } catch {
     // Remembered above
   }
