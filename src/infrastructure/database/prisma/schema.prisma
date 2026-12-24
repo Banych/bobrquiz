@@ -123,6 +123,111 @@ model AuditLog {
   @@map("audit_logs")
 }
 
+model SvoyakPack {
+  id        String       @id @default(cuid())
+  ownerId   String       @db.Uuid
+  title     String
+  content   Json
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  clips     SvoyakClip[]
+  games     SvoyakGame[]
+
+  @@index([ownerId])
+  @@map("svoyak_packs")
+}
+
+model SvoyakClip {
+  id           String     @id @default(cuid())
+  packId       String
+  path         String     @unique
+  contentType  String
+  bytes        Int
+  originalName String
+  ready        Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+  pack         SvoyakPack @relation(fields: [packId], references: [id], onDelete: Cascade)
+
+  @@index([packId])
+  @@map("svoyak_clips")
+}
+
+model SvoyakGame {
+  id        String          @id @default(cuid())
+  packId    String?
+  ownerId   String          @db.Uuid
+  joinCode  String          @unique
+  content   Json
+  state     Json
+  version   Int             @default(0)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  pack      SvoyakPack?     @relation(fields: [packId], references: [id], onDelete: SetNull)
+  seats     SvoyakSeat[]
+  presses   SvoyakPress[]
+  history   SvoyakHistory[]
+  entries   SvoyakEntry[]
+
+  @@index([ownerId])
+  @@map("svoyak_games")
+}
+
+model SvoyakHistory {
+  id      String     @id @default(cuid())
+  gameId  String
+  version Int
+  state   Json
+  game    SvoyakGame @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, version])
+  @@map("svoyak_history")
+}
+
+model SvoyakSeat {
+  id        String        @id @default(cuid())
+  gameId    String
+  name      String
+  nameKey   String
+  tokenHash String
+  moveOpen  Boolean       @default(false)
+  testedAt  DateTime?
+  joinedAt  DateTime      @default(now())
+  game      SvoyakGame    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  presses   SvoyakPress[]
+  entries   SvoyakEntry[]
+
+  @@unique([gameId, nameKey])
+  @@map("svoyak_seats")
+}
+
+model SvoyakPress {
+  id         String     @id @default(cuid())
+  gameId     String
+  seatId     String
+  openingId  String
+  reactionMs Int
+  arrivedAt  DateTime   @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+  game       SvoyakGame @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  seat       SvoyakSeat @relation(fields: [seatId], references: [id], onDelete: Cascade)
+
+  @@unique([openingId, seatId])
+  @@index([gameId])
+  @@map("svoyak_presses")
+}
+
+model SvoyakEntry {
+  id     String     @id @default(cuid())
+  gameId String
+  seatId String
+  bid    Int?
+  answer String?
+  game   SvoyakGame @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  seat   SvoyakSeat @relation(fields: [seatId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, seatId])
+  @@map("svoyak_entries")
+}
+
 enum QuizStatus {
   Pending
   Active
