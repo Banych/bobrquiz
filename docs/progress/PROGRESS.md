@@ -22,6 +22,9 @@ here. Entries before 2026-10-11 are the older, longer format and are kept as wri
 
 Find work by date:
 
+### 2026-12-24: Svoyak Party Mode, Part 1 ✅
+- **2026-12-24** — «Своя игра» with a phone buzzer: a board on the TV, a button on every guest's phone and a remote for the host, one round on a built-in test board; only accounts in `SVOYAK_HOST_IDS` host. All server functions moved from Washington to Dublin, next to the database. On production with 12 scripted phones the winner is on the TV in 605 ms (P95), with no press lost — [PR #187](https://github.com/Banych/bobrquiz/pull/187) — [spec](plans/2026-12-24-svoyak-mode-design.md) — [plan](plans/2026-12-24-svoyak-buzzer-plan.md) — [timing](findings/2026-12-24-svoyak-buzzer-timing.md)
+
 ### 2026-11-15: Player Input Caps ✅
 - **2026-11-15** — the public player routes cap what a player sends (closes issue 157): the name is trimmed, not blank and at most 40 characters in `api/session/join` and `api/player/add`, and the answer is trimmed, not blank and at most 200 in `api/player/answer`, the cap on a question's correct answers; the join form and answer field stop at the same lengths. The security review found that any player can answer as another player in the same quiz (the join response lists every player's id); it is parked as blocking the first payment. Dev has no question with an option over 200 characters; production was not checked — [PR #175](https://github.com/Banych/bobrquiz/pull/175)
 

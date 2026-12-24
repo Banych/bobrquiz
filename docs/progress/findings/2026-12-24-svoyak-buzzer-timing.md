@@ -1,6 +1,6 @@
 # Svoyak buzzer: from the first press to the winner on the TV (2026-12-24)
 
-**Status:** measured locally. The production run follows the merge and is added here.
+**Status:** measured locally and on production with scripted phones. The test with real phones follows.
 
 **Ran:** branch `feat/svoyak-buzzer`, `yarn build && yarn start` (Next.js 16.4.6, Node 24.18.1) with
 `DATABASE_POOL_MAX=10`, CachyOS at home, the dev Supabase project (`eu-west-1`). One database round
@@ -32,6 +32,27 @@ or with a lost press, direct messaging replaces the broadcast.
 - The script is `yarn svoyak:buzz-test` (`tests/load/README.md`). It ends at the winner's arrival, the
   browser round at the painted name.
 
+## Production: the target is met
+
+bobrquiz.com after the merge of PR 187 (functions in `dub1`, `DATABASE_POOL_MAX` not set, so 2),
+12 scripted phones at home, the remote played in Chrome.
+
+| | Clean run, 12 scripted phones | First run, with 2 real phones added |
+|---|---|---|
+| Openings, each with a winner | 20 | 10 (the round ended) |
+| Median | 577 ms | 620 ms |
+| P95 | 605 ms | 868 ms |
+| Maximum | 663 ms | 868 ms |
+| Presses sent, without an answer | 221, 0 | 110, 0 |
+| Wrong winners | 0 | 0 |
+| Late, of them sent within 400 ms of the first | 23, 4 (2%) | 27, 15 (14%) |
+
+- **Only the clean run counts.** The script does not see when a real phone presses, so with real phones
+  in the game it measures from the wrong first press. That probably explains the 15 late presses.
+- **The board has 9 cells:** 20 openings need two wrong answers in most cells.
+- **Taps on the remote** (40 requests, clean run): 171 ms median, 350 ms P95, 393 ms max. No tap reached
+  500 ms, so cutting queries per tap stays off, and the pool stays at 2.
+
 ## The host's taps, and the server's region
 
 | Measurement (dev database, from home, 8 questions) | Result |
@@ -45,4 +66,4 @@ database in `eu-west-1` (Ireland).
 
 **Decision (Vlad):** `regions: ["dub1"]` in `vercel.json`, for the whole site. Cutting queries per tap
 was put off on the premise that a round trip inside Dublin takes a few ms; a tap above 500 ms in the
-production run reopens it.
+production run reopens it. None did (above).
