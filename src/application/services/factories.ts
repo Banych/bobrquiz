@@ -1,3 +1,4 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import { prisma } from '@infrastructure/database/prisma/client';
 import { PrismaPlayerRepository } from '@infrastructure/repositories/prisma-player.repository';
 import { PrismaQuizRepository } from '@infrastructure/repositories/prisma-quiz.repository';
@@ -5,6 +6,7 @@ import { PrismaQuestionRepository } from '@infrastructure/repositories/prisma-qu
 import { PrismaLeaderboardSnapshotRepository } from '@infrastructure/repositories/prisma-leaderboard-snapshot.repository';
 import { PrismaAuditLogRepository } from '@infrastructure/repositories/prisma-audit-log.repository';
 import { PrismaDatabaseHealthRepository } from '@infrastructure/repositories/prisma-database-health.repository';
+import { PrismaSvoyakRepository } from '@infrastructure/repositories/prisma-svoyak.repository';
 import { SupabaseMediaStorage } from '@infrastructure/storage/supabase-media-storage';
 import { UploadQuizMediaUseCase } from '@application/use-cases/quiz-media/upload-quiz-media.use-case';
 import { DeleteQuizMediaUseCase } from '@application/use-cases/quiz-media/delete-quiz-media.use-case';
@@ -24,6 +26,7 @@ import { FindQuizByIdUseCase } from '@application/use-cases/find-quiz-by-id.use-
 import { GetQuizStateUseCase } from '@application/use-cases/get-quiz-state.use-case';
 import { AdvanceQuestionUseCase } from '@application/use-cases/advance-question.use-case';
 import { QuizService } from '@application/services/quiz-service';
+import { SvoyakService } from '@application/services/svoyak-service';
 import { SubmitAnswerUseCase } from '@application/use-cases/submit-answer.use-case';
 import { AnswerService } from '@application/services/answer-service';
 import { JoinSessionUseCase } from '@application/use-cases/join-session.use-case';
@@ -109,6 +112,7 @@ type ServiceContainer = {
   questionService: QuestionService;
   auditService: AuditService;
   mediaService: MediaService;
+  svoyakService: SvoyakService;
   joinSessionUseCase: JoinSessionUseCase;
   lockQuestionUseCase: LockQuestionUseCase;
   getPlayerConnectionStatusUseCase: GetPlayerConnectionStatusUseCase;
@@ -125,6 +129,7 @@ const getRepositories = () => {
     new PrismaLeaderboardSnapshotRepository();
   const auditLogRepository = new PrismaAuditLogRepository();
   const databaseHealthRepository = new PrismaDatabaseHealthRepository();
+  const svoyakRepository = new PrismaSvoyakRepository();
 
   return {
     quizRepository,
@@ -133,6 +138,7 @@ const getRepositories = () => {
     leaderboardSnapshotRepository,
     auditLogRepository,
     databaseHealthRepository,
+    svoyakRepository,
   } as const;
 };
 
@@ -148,6 +154,7 @@ export const getServices = (): ServiceContainer => {
     leaderboardSnapshotRepository,
     auditLogRepository,
     databaseHealthRepository,
+    svoyakRepository,
   } = getRepositories();
   // The only client that writes to the quiz-media bucket (service role)
   const mediaStorage = new SupabaseMediaStorage();
@@ -318,6 +325,17 @@ export const getServices = (): ServiceContainer => {
     listOwnerMedia: (ownerId) => listOwnerMediaUseCase.execute(ownerId),
   };
 
+  // Svoyak mode: only the users in SVOYAK_HOST_IDS host it; unset means nobody
+  const svoyakService = new SvoyakService(svoyakRepository, {
+    wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    newId: randomUUID,
+    newToken: () => randomBytes(32).toString('base64url'),
+    hostIds: (process.env.SVOYAK_HOST_IDS ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean),
+  });
+
   container = {
     playerService,
     quizService,
@@ -325,6 +343,7 @@ export const getServices = (): ServiceContainer => {
     questionService,
     auditService,
     mediaService,
+    svoyakService,
     joinSessionUseCase,
     lockQuestionUseCase,
     getPlayerConnectionStatusUseCase,

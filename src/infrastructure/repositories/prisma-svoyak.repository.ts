@@ -1,0 +1,235 @@
+import {
+  seatNameKey,
+  type GameRecord,
+  type ISvoyakRepository,
+  type SeatRecord,
+} from '@domain/repositories/svoyak-repository';
+import type { Press } from '@domain/svoyak/buzzer';
+import type { PackContent } from '@domain/svoyak/pack';
+import type { GameState } from '@domain/svoyak/state';
+import { prisma } from '@infrastructure/database/prisma/client';
+import {
+  Prisma,
+  type SvoyakSeat,
+} from '@infrastructure/database/prisma/generated-client';
+
+type PressReadRow = GameRecord & {
+  seatId: string;
+  seatName: string;
+  tokenHash: string;
+  moveOpen: boolean;
+  tested: boolean;
+};
+
+/** A LEFT JOIN from the clock: one row with nulls when there are no presses. */
+type PressRow = { now: number } & (Press | { [K in keyof Press]: null });
+
+/**
+ * The game's columns, read together with the database's clock. Raw SQL,
+ * because Prisma's query builder cannot select `clock_timestamp()`.
+ */
+const gameColumns = Prisma.sql`
+  g."id", g."ownerId", g."joinCode", g."content", g."state", g."version",
+  EXISTS (
+    SELECT 1 FROM "svoyak_history" h WHERE h."gameId" = g."id"
+  ) AS "canUndo",
+  round(extract(epoch FROM clock_timestamp()) * 1000)::float8 AS "now"`;
+
+/**
+ * When every phone presses at once, their saves queue for a pool of 2. Prisma
+ * gives up after 2 s by default, which would fail a press that is stored.
+ */
+const TRANSACTION = { maxWait: 5_000 };
+
+const isTaken = (error: unknown): boolean =>
+  error instanceof Prisma.PrismaClientKnownRequestError &&
+  error.code === 'P2002';
+
+const toSeat = (row: SvoyakSeat): SeatRecord => ({
+  id: row.id,
+  gameId: row.gameId,
+  name: row.name,
+  tokenHash: row.tokenHash,
+  moveOpen: row.moveOpen,
+  tested: row.testedAt !== null,
+});
+
+export class PrismaSvoyakRepository implements ISvoyakRepository {
+  async createGame(input: {
+    ownerId: string;
+    packId?: string;
+    joinCode: string;
+    content: PackContent;
+    state: GameState;
+  }): Promise<GameRecord | null> {
+    try {
+      const { id } = await prisma.svoyakGame.create({
+        data: input,
+        select: { id: true },
+      });
+      return await this.findGame(id);
+    } catch (error) {
+      if (isTaken(error)) return null;
+      throw error;
+    }
+  }
+
+  async findGame(gameId: string): Promise<GameRecord | null> {
+    const [game] = await prisma.$queryRaw<GameRecord[]>`
+      SELECT ${gameColumns} FROM "svoyak_games" g WHERE g."id" = ${gameId}`;
+    return game ?? null;
+  }
+
+  async findGameByCode(joinCode: string): Promise<GameRecord | null> {
+    const [game] = await prisma.$queryRaw<GameRecord[]>`
+      SELECT ${gameColumns} FROM "svoyak_games" g
+      WHERE g."joinCode" = ${joinCode}`;
+    return game ?? null;
+  }
+
+  async listGames(ownerId: string): Promise<GameRecord[]> {
+    return prisma.$queryRaw<GameRecord[]>`
+      SELECT ${gameColumns} FROM "svoyak_games" g
+      WHERE g."ownerId" = ${ownerId}::uuid
+      ORDER BY g."createdAt" DESC, g."id"`;
+  }
+
+  async saveState({
+    gameId,
+    from,
+    state,
+    keep,
+    content,
+  }: {
+    gameId: string;
+    from: number;
+    state: GameState;
+    keep?: GameState;
+    content?: PackContent;
+  }): Promise<boolean> {
+    return prisma.$transaction(async (tx) => {
+      const { count } = await tx.svoyakGame.updateMany({
+        where: { id: gameId, version: from },
+        data: { state, version: from + 1, ...(content && { content }) },
+      });
+      if (count === 0) return false;
+      if (keep) {
+        await tx.svoyakHistory.create({
+          data: { gameId, version: from, state: keep },
+        });
+      }
+      return true;
+    }, TRANSACTION);
+  }
+
+  async undo(gameId: string, from: number): Promise<boolean> {
+    return prisma.$transaction(async (tx) => {
+      const kept = await tx.svoyakHistory.findFirst({
+        where: { gameId },
+        orderBy: { version: 'desc' },
+      });
+      if (!kept) return false;
+      // Every save changes the version, so when this matches, `kept` is still
+      // the newest row
+      const { count } = await tx.svoyakGame.updateMany({
+        where: { id: gameId, version: from },
+        data: {
+          state: kept.state as Prisma.InputJsonValue,
+          version: from + 1,
+        },
+      });
+      if (count === 0) return false;
+      await tx.svoyakHistory.delete({ where: { id: kept.id } });
+      return true;
+    }, TRANSACTION);
+  }
+
+  async listSeats(gameId: string): Promise<SeatRecord[]> {
+    const seats = await prisma.svoyakSeat.findMany({
+      where: { gameId },
+      orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }],
+    });
+    return seats.map(toSeat);
+  }
+
+  async addSeat(input: {
+    gameId: string;
+    name: string;
+    tokenHash: string;
+  }): Promise<SeatRecord | null> {
+    try {
+      return toSeat(
+        await prisma.svoyakSeat.create({
+          data: { ...input, nameKey: seatNameKey(input.name) },
+        })
+      );
+    } catch (error) {
+      if (isTaken(error)) return null;
+      throw error;
+    }
+  }
+
+  async markTested(seatId: string): Promise<void> {
+    await prisma.svoyakSeat.update({
+      where: { id: seatId },
+      data: { testedAt: new Date() },
+    });
+  }
+
+  async readForPress(
+    gameId: string,
+    seatId: string
+  ): Promise<{ game: GameRecord; seat: SeatRecord } | null> {
+    const [row] = await prisma.$queryRaw<PressReadRow[]>`
+      SELECT ${gameColumns},
+        s."id" AS "seatId", s."name" AS "seatName", s."tokenHash",
+        s."moveOpen", s."testedAt" IS NOT NULL AS "tested"
+      FROM "svoyak_games" g
+      JOIN "svoyak_seats" s ON s."gameId" = g."id"
+      WHERE g."id" = ${gameId} AND s."id" = ${seatId}`;
+    if (!row) return null;
+    const {
+      seatId: id,
+      seatName: name,
+      tokenHash,
+      moveOpen,
+      tested,
+      ...game
+    } = row;
+    return { game, seat: { id, gameId, name, tokenHash, moveOpen, tested } };
+  }
+
+  async addPress(input: {
+    gameId: string;
+    seatId: string;
+    openingId: string;
+    reactionMs: number;
+  }): Promise<void> {
+    // `arrivedAt` is left to the column's default, the database's clock
+    await prisma.svoyakPress.createMany({
+      data: [input],
+      skipDuplicates: true,
+    });
+  }
+
+  async listPresses(
+    openingId: string
+  ): Promise<{ presses: Press[]; now: number }> {
+    const rows = await prisma.$queryRaw<PressRow[]>`
+      SELECT
+        round(extract(epoch FROM clock.at) * 1000)::float8 AS "now",
+        p."id", p."seatId", p."reactionMs",
+        round(extract(epoch FROM p."arrivedAt") * 1000)::float8 AS "arrivedAt"
+      FROM (SELECT clock_timestamp() AS at) clock
+      LEFT JOIN "svoyak_presses" p ON p."openingId" = ${openingId}
+      ORDER BY p."arrivedAt", p."id"`;
+    return {
+      now: rows[0].now,
+      presses: rows.flatMap((row) => {
+        if (row.id === null) return [];
+        const { id, seatId, reactionMs, arrivedAt } = row;
+        return [{ id, seatId, reactionMs, arrivedAt }];
+      }),
+    };
+  }
+}

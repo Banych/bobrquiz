@@ -1,0 +1,189 @@
+import {
+  seatNameKey,
+  type GameRecord,
+  type ISvoyakRepository,
+  type SeatRecord,
+} from '@domain/repositories/svoyak-repository';
+import type { Press } from '@domain/svoyak/buzzer';
+import type { PackContent } from '@domain/svoyak/pack';
+import type { GameState } from '@domain/svoyak/state';
+
+type StoredGame = Omit<GameRecord, 'canUndo' | 'now'> & {
+  kept: GameState[];
+};
+
+/**
+ * Behaves like the tables for the service's tests: `clock` is the database's
+ * clock, a save really checks `from`, and records are copies.
+ */
+export class InMemorySvoyakRepository implements ISvoyakRepository {
+  clock = 1_000_000;
+  /** Names of the statements, in order. */
+  calls: string[] = [];
+  /** What each saveState returned, in order. */
+  saves: boolean[] = [];
+  /** Runs inside saveState before `from` is checked: another request's save. */
+  beforeSave: (() => Promise<void>) | null = null;
+  /** How many of the next createGame calls find their code taken. */
+  takenCodes = 0;
+
+  private games = new Map<string, StoredGame>();
+  private seats: SeatRecord[] = [];
+  private presses: (Press & { openingId: string })[] = [];
+  private lastId = 0;
+
+  async createGame(input: {
+    ownerId: string;
+    packId?: string;
+    joinCode: string;
+    content: PackContent;
+    state: GameState;
+  }) {
+    if (this.takenCodes > 0) {
+      this.takenCodes -= 1;
+      return null;
+    }
+    const { ownerId, joinCode, content, state } = input;
+    const id = this.nextId('game');
+    this.games.set(
+      id,
+      structuredClone({
+        id,
+        ownerId,
+        joinCode,
+        content,
+        state,
+        version: 0,
+        kept: [],
+      })
+    );
+    return this.read(id);
+  }
+
+  async findGame(gameId: string) {
+    this.calls.push('findGame');
+    return this.read(gameId);
+  }
+
+  async findGameByCode(joinCode: string) {
+    const game = [...this.games.values()].find((g) => g.joinCode === joinCode);
+    return game ? this.read(game.id) : null;
+  }
+
+  async listGames(ownerId: string) {
+    return [...this.games.values()]
+      .filter((game) => game.ownerId === ownerId)
+      .flatMap((game) => this.read(game.id) ?? []);
+  }
+
+  async saveState(input: {
+    gameId: string;
+    from: number;
+    state: GameState;
+    keep?: GameState;
+    content?: PackContent;
+  }) {
+    this.calls.push('saveState');
+    await this.beforeSave?.();
+    const game = this.games.get(input.gameId);
+    const saved = game !== undefined && game.version === input.from;
+    if (saved) {
+      game.state = structuredClone(input.state);
+      game.version += 1;
+      if (input.keep) game.kept.push(structuredClone(input.keep));
+      if (input.content) game.content = structuredClone(input.content);
+    }
+    this.saves.push(saved);
+    return saved;
+  }
+
+  async undo(gameId: string, from: number) {
+    const game = this.games.get(gameId);
+    if (!game || game.version !== from) return false;
+    const state = game.kept.pop();
+    if (!state) return false;
+    game.state = state;
+    game.version += 1;
+    return true;
+  }
+
+  async listSeats(gameId: string) {
+    return structuredClone(this.seats.filter((s) => s.gameId === gameId));
+  }
+
+  async addSeat(input: { gameId: string; name: string; tokenHash: string }) {
+    const taken = this.seats.some(
+      (seat) =>
+        seat.gameId === input.gameId &&
+        seatNameKey(seat.name) === seatNameKey(input.name)
+    );
+    if (taken) return null;
+    const seat: SeatRecord = {
+      ...input,
+      id: this.nextId('seat'),
+      moveOpen: false,
+      tested: false,
+    };
+    this.seats.push(seat);
+    return structuredClone(seat);
+  }
+
+  async markTested(seatId: string) {
+    this.calls.push('markTested');
+    const seat = this.seats.find(({ id }) => id === seatId);
+    if (seat) seat.tested = true;
+  }
+
+  async readForPress(gameId: string, seatId: string) {
+    this.calls.push('readForPress');
+    const game = this.read(gameId);
+    const seat = this.seats.find((s) => s.id === seatId && s.gameId === gameId);
+    return game && seat ? { game, seat: structuredClone(seat) } : null;
+  }
+
+  async addPress(input: {
+    gameId: string;
+    seatId: string;
+    openingId: string;
+    reactionMs: number;
+  }) {
+    this.calls.push('addPress');
+    const { openingId, seatId, reactionMs } = input;
+    const repeated = this.presses.some(
+      (press) => press.openingId === openingId && press.seatId === seatId
+    );
+    if (repeated) return;
+    this.presses.push({
+      id: this.nextId('press'),
+      openingId,
+      seatId,
+      reactionMs,
+      arrivedAt: this.clock,
+    });
+  }
+
+  async listPresses(openingId: string) {
+    this.calls.push('listPresses');
+    const presses = this.presses
+      .filter((press) => press.openingId === openingId)
+      .map(({ id, seatId, reactionMs, arrivedAt }) => ({
+        id,
+        seatId,
+        reactionMs,
+        arrivedAt,
+      }));
+    return { presses, now: this.clock };
+  }
+
+  private read(gameId: string): GameRecord | null {
+    const game = this.games.get(gameId);
+    if (!game) return null;
+    const { kept, ...record } = structuredClone(game);
+    return { ...record, canUndo: kept.length > 0, now: this.clock };
+  }
+
+  private nextId(prefix: string): string {
+    this.lastId += 1;
+    return `${prefix}-${this.lastId}`;
+  }
+}
