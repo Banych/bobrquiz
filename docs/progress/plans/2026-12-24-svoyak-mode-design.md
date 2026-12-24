@@ -1,9 +1,11 @@
 # Svoyak mode: a «Своя игра» game for New Year's Eve
 
-Status: Approved design, pending implementation plan
+Status: In progress
 
 "Vlad" marks what Vlad decided. "My call" marks what the author filled in; Vlad accepted these
-when approving the design on 2026-12-24.
+when approving the design on 2026-12-24. "Proposed" marks what the author filled in for the
+additions made later that day (more cells, round rules, player cards, two languages). Vlad accepted
+them the same evening from a page that showed the main ones, with the defaults written here.
 
 ## Why
 
@@ -18,7 +20,8 @@ and phones receive the full quiz, unopened questions included.
 
 ## Goals
 
-- 12 players in one room, each on their own phone, play 2–3 rounds and a supergame.
+- 12 players in one room, each on their own phone, play as many rounds as
+  the evening allows, then a supergame if the pack has one.
 - The buzzer names one winner that the room accepts as fair, on real phones on home Wi-Fi.
 - Question clips (audio, video, image) play on the TV without the host leaving the game.
 - Vlad can prepare a full game in one evening, with Claude writing the first draft.
@@ -86,13 +89,17 @@ TV and remote are separate pages. The TV never receives the right answer until i
 
 ### Board and turns
 
-- A game has 1–5 rounds, each with 1–8 themes of 1–8 cells (my call; a usual round is 6 × 5),
-  then optionally a supergame.
+- A game has as many rounds as the host wants (Vlad), each with 1–8 themes of 1–8 cells (my call;
+  a usual round is 6 × 5), then optionally a supergame. A technical limit of 20 rounds keeps a
+  broken file out (proposed).
 - One seat is the **chooser**. They say a cell aloud and the host taps it on the remote.
 - First chooser of round 1: the host picks, with a "Random" button. Later rounds: the lowest
   score. A correct answer makes that seat the chooser. Nobody correct: the chooser stays. The
   host can change the chooser at any time. (My calls, except that nobody correct keeps the chooser,
   which was shown to Vlad.)
+- The remote has a "Random cell" button for a chooser who cannot decide (Vlad).
+- After "Correct" the remote returns to the board by itself after 5 s, unless the answer has a clip
+  or a link. "Stay" on the remote stops it (Vlad picked it; 5 s and "Stay" proposed).
 - A round ends when every cell is used, or when the host ends it early. Then the full table
   shows until the host starts the next round.
 
@@ -100,8 +107,9 @@ TV and remote are separate pages. The TV never receives the right answer until i
 
 1. The question appears on the TV, and its clip starts there. Phones show only that a question
    is open.
-2. The host taps "Open buzzer" (Vlad: pressing only after the host opens it). This is allowed
-   while a clip still plays. A press before that blocks that phone for 2 s.
+2. The host taps "Open buzzer" (Vlad: pressing only after the host opens it). If the question has
+   a sound or video clip, the buzzer opens by itself when the clip starts on the TV (Vlad). A
+   press before the buzzer is open blocks that phone for 2 s.
 3. The first press pauses the clip and fixes the winner (see "The buzzer").
 4. The host listens and taps:
    - **Correct:** plus the price, the winner becomes the chooser, the answer is shown.
@@ -112,23 +120,77 @@ TV and remote are separate pages. The TV never receives the right answer until i
 
 There is no automatic answer timer: the host decides when time is up (my call).
 
-### Special cells (Vlad: all of them)
+### Special cells
 
-Each is a normal cell with three switches changed. None uses the buzzer.
+Vlad dropped Аукцион and Без риска on 2026-12-24 and added four cells. Every name and rule exists in
+English and Russian. Only «Бобр в мешке» is Vlad's wording; the other theme names are proposed.
 
-| Cell | Who answers | Price | Wrong answer |
-|---|---|---|---|
-| Кот в мешке | The seat the chooser gives it to, never the chooser | The cell's price; the host can change it | Minus the price |
-| Аукцион | The highest bidder; bids are said aloud | The winning bid, entered by the host | Minus the bid |
-| Без риска | The chooser | Double the cell's price (my call) | No loss |
-| Bonus or forfeit | Nobody; the host reads the text | Points in the cell, plus or minus, given to the chooser; may be 0 | Not applicable |
+| `type` | EN / RU | Who answers | Right | Wrong |
+|---|---|---|---|---|
+| `cat` | Beaver in a Bag / Бобр в мешке | The seat the chooser gives it to, never the chooser; no buzzer | Plus the price; the host can change it first | Minus the price |
+| `bonus` | Beaver's Gift / Подарок от бобра | Nobody; the host reads the text and taps "Give points" or "No points" | The cell's points, plus or minus, to the chooser; may be 0 | Not applicable |
+| `double` | Double / Двойная цена | Buzzer | Plus double the price | Minus double the price |
+| `thief` | Beaver Thief / Бобр-воришка | Buzzer | Plus the price, taken from the leader | Minus the price; the leader is untouched |
+| `all` | Everyone Writes / Пишут все | Every seat types an answer on its phone | Plus the price, to each correct seat | Nothing |
+| `melt` | Leaky Dam / Плотина течёт | Buzzer; the price falls while the buzzer is open | Plus the price at the moment of the press | Minus that price |
 
 - The type is a surprise: nothing marks it before the cell is opened, on the TV or phones.
-  Opening one shows its name and rule full screen before the question.
-- Аукцион: the bid is at least the cell's price and at most the bidder's score, or the cell's
-  price if the score is lower. The remote warns but does not block (my call).
-- After a special question the seat that answered correctly chooses next; otherwise the
-  chooser stays.
+  Opening one shows its name and rule full screen. The host then taps "Show question"; for
+  Beaver in a Bag, tapping the player's name does the same.
+- After a special question the seat that answered correctly chooses next; otherwise, and after
+  Beaver's Gift and Everyone Writes, the chooser stays.
+
+Details, all proposed:
+
+- **Beaver Thief:** the leader is the highest score among the *other* players, so a leader who
+  answers correctly takes from second place. Equal scores: the first to join. The leader may go
+  below 0. With no other player left, nobody loses anything.
+- **Leaky Dam:** the price loses a fifth every 5 s, down to one fifth, counted by the winner's own
+  reaction time. After a wrong answer it goes on from where it stopped, never back up.
+  Prices are rounded to whole points. A delay for the last winner counts in the reaction time.
+- **Everyone Writes:** the host opens and closes writing. The phone saves while typing, so an
+  unsent answer counts, as in the supergame. Then the remote lists all answers; those equal to
+  the right one, ignoring case and spaces at the ends, are already ticked, and the host corrects the
+  ticks and confirms. The TV shows no answer before that.
+- **Beaver in a Bag** with only one player left goes to that player.
+
+### Rules for a whole round (Vlad)
+
+Set per round in the pack, and shown on the TV when the round starts.
+
+- **No Minus / Без минуса:** a wrong answer costs nothing, in every kind of cell. A gift with
+  negative points still counts, because it is not an answer.
+- **Random Surprises / Случайные сюрпризы:** the pack says how many. At "Start" of the game, for
+  all rounds at once, the app picks that many normal cells of each such round at random and gives each a random type among all but Beaver's
+  Gift, which needs its own text. The remote does not show where they are. Undoing "Start" and
+  starting again draws new ones. More surprises than normal cells is a problem in the pack (proposed).
+
+### Player cards (Vlad)
+
+Each seat holds two cards, each used once per game (proposed: both, not one of the two). A switch
+in the lobby turns cards off for a game; they are on by default (proposed).
+
+- **Lodge / Хатка** (`shield`): my next wrong answer costs nothing.
+- **Double Me / Удвой меня** (`allin`): my next answer counts double, both ways.
+
+Details, all proposed:
+
+- A card is played on the phone while no question is open, with a confirmation, and cannot be
+  taken back. It takes effect from the next cell opened. The TV shows it beside the name.
+- Lodge waits until an answer would really cost points; Double Me is spent by the next judged answer.
+  Both together on a wrong answer: nothing is lost, and both are spent. In a No Minus round a wrong
+  answer costs nothing anyway, so Lodge stays and only Double Me is spent.
+- Double Me doubles the cell's final price, after Double or Leaky Dam. With Beaver Thief the
+  leader loses the doubled amount too.
+- Cards do not act on Beaver's Gift, Everyone Writes or the supergame. Unused cards are worth
+  nothing.
+- Playing a card never makes a host's tap out of date, and undoing "open cell" keeps the card armed.
+
+### The last winner starts later (Vlad)
+
+A switch on the remote, off by default (proposed). While it is on, 0.2 s is added to the
+reaction of the seat that gave the last correct buzzer answer. The stored time includes it, so the
+order, the time gap and the remote's list all agree, and the phone says so.
 
 ### Supergame (Vlad: TV rules, everyone plays, low scores get points)
 
@@ -153,6 +215,9 @@ Without a supergame in the file, the game goes from the last round to the final 
 - **Undo** steps back one host action at a time, all the way to the start of the game,
   including scores, chooser and used cells. Undoing "Wrong" brings back the same winner.
 - **Scores:** the host can set any seat's score. This can be undone too.
+- **Warm-up:** in the lobby, after the button test, the host can open one warm-up question with the
+  real buzzer. It gives no points and returns to the lobby. Its text is built in, in both languages
+  (Vlad picked it; the details are proposed).
 - **Seats:** rename, remove, or "move to another phone", which lets one new phone take over
   that seat by joining with its name.
 - **What Undo leaves alone:** seats that joined, presses, bids and typed answers stay stored.
@@ -162,11 +227,12 @@ Without a supergame in the file, the game goes from the last round to the final 
   exception: when a winner is found in the same instant as "Nobody knows" or another tap that
   moves the game on, that tap is refused and the remote shows the winner.
 - **Removing a seat that is needed now:** a removed chooser is replaced by the lowest score; a
-  removed winner counts as nobody pressing, and the buzzer opens again; a removed кот or
-  аукцион player sends the host back to choosing one; strikes and reveals move to the next
+  removed winner counts as nobody pressing, and the buzzer opens again; a removed Beaver
+  in a Bag player sends the host back to choosing one; strikes and reveals move to the next
   seat (my calls).
 - **Skip:** end the round, or go straight to the supergame or the final table, at any time.
-- **Late arrivals** can join until the supergame starts, at 0 points. After that, joining is
+- **Late arrivals** can join until the supergame starts. They start with the lowest
+  score in the game at that moment (Vlad), even a negative one. After that, joining is
   closed except for moving a seat to another phone, and a score cannot be set below 1.
 
 ## The buzzer
@@ -215,9 +281,9 @@ Without a supergame in the file, the game goes from the last round to the final 
   - **TV** (own route, checks the owner): public, plus the open question and its clip, and the
     answer once revealed. Also a plain list of the round's clip addresses to load ahead,
     shuffled and not tied to cells. Answer clips may be in it.
-  - **Remote** (own route, checks the owner): everything.
-- No view but the remote's holds unopened questions, unopened cell types, unrevealed answers,
-  or bids and typed answers before their reveal. A phone also gets its own seat's bid and answer.
+  - **Remote** (own route, checks the owner): everything about the open question, answer included.
+- No view holds the places of random surprises. No view but the remote's holds unopened
+  questions, unopened cell types, unrevealed answers, or bids and typed answers before their reveal. A phone also gets its own seat's bid and answer.
 - A seat gets a secret token on joining, kept on the phone, and every seat request needs it.
   Seat ids alone, visible to everybody, grant nothing. A reload restores the seat.
 - Phones keep the screen awake where the browser allows it.
@@ -241,6 +307,8 @@ Each pack belongs to its host; someone else's pack is "not found", as with quizz
   "rounds": [
     {
       "name": "Round 1",
+      "noMinus": true,
+      "surprises": 3,
       "themes": [
         {
           "name": "Бобры",
@@ -258,7 +326,8 @@ Each pack belongs to its host; someone else's pack is "not found", as with quizz
 }
 ```
 
-- `type` is `normal` (default), `cat`, `auction`, `safe` or `bonus`.
+- `type` is `normal` (default), `cat`, `bonus`, `double`, `thief`, `all` or `melt`. `noMinus` and
+  `surprises` are optional.
 - Unknown fields and wrong types are errors, named by place ("Бобры, 300: question is
   missing"). Good cells still import; bad ones open in the grid, marked. A game cannot start
   while a cell is incomplete.
@@ -266,6 +335,11 @@ Each pack belongs to its host; someone else's pack is "not found", as with quizz
   the grid, not in the file, and stay in the pack's clip list after a re-import.
 - "Copy prompt" gives a ready text for Claude with the format and the rules. The page reminds
   the host to check the facts.
+- **Checked facts (Vlad):** each question has a "checked" tick in the editor, and a list shows the ones
+  still unticked. It never blocks a game. A re-import keeps the tick where question and answer did
+  not change (proposed).
+- **Long questions (Vlad):** the editor warns above 200 characters (proposed), the TV shrinks long text
+  to fit, and the preview shows the question as the TV will, to be checked from the sofa.
 
 ### Clips on the question
 
@@ -276,6 +350,8 @@ Each pack belongs to its host; someone else's pack is "not found", as with quizz
   only through the server) and needs a new ADR.
 - My calls: MP4, WebM, MP3, M4A and the image types already allowed; 25 MB a file; 400 MB a
   host. File names are random. Deleting a pack deletes its clips.
+- **Trimming (Vlad):** an uploaded sound or video has optional start and end seconds, on the question and on
+  the answer. The file itself is not cut.
 - The TV loads the round's clips ahead, so opening a cell does not wait. Clips play only on the TV.
 - The remote has Play, Pause and From the start for the open clip. After a TV reload the clip
   waits, paused, and the TV asks for "Start the show" again. If a clip fails, the TV says so
@@ -316,13 +392,28 @@ screen but not drop its content without asking.
 | Phone: supergame bid | −50, +50, Half, All in |
 | Remote: choosing | Small copy of the board, with Undo, Scores, End round |
 | Remote: judging | Right answer, order of presses, Wrong and Correct, Undo |
-| Remote: кот and аукцион | Names and a price stepper |
+| Remote: Beaver in a Bag | Names and a price stepper |
 | Editor | Grid of the round with a side panel for one cell |
 | Import | Paste, then a board preview with bad cells in red |
 
 - The TV begins with "Start the show" and a test sound, because browsers block sound until a click.
-- Every screen is in English (Vlad), like the rest of the app. Content, and the names of the
-  special cells, stay in Russian.
+- **English and Russian (Vlad, 2026-12-24; replaces "every screen is in English").** Every text of this
+  mode comes from one dictionary, and a missing translation fails the type check. Pack content stays
+  as written. Proposed: a game has one language for the TV, the remote and all phones, chosen when it
+  is created and changeable from the remote. Pages outside a game (joining without a link, the
+  host's lists, the editor) follow the browser's language.
+- The host's game list has large "TV" and "Remote" buttons, so both devices can be signed in the day
+  before (Vlad). The remote opens on any device where the host is signed in, which covers a dead
+  phone; the rehearsal tries it.
+- **One door (Vlad):** a four-character code typed on the quiz's `/join` page goes on to this mode, with the name.
+  Quiz codes always start with `JOIN-`, so nothing that works today changes.
+
+### Pictures (optional, late)
+
+Vlad may want generated pictures. They come after the look is chosen and before the rehearsal.
+Proposed places: the full-screen surprise of each special cell, the two cards, the lobby, between
+rounds, the supergame, the winner, and the phone's waiting screen. No text inside a picture, every
+screen works without its picture, and files stay small. How to make them is not decided.
 
 ## Security
 
@@ -343,23 +434,30 @@ screen but not drop its content without asking.
 The buzzer is built first inside step 1, against a fixed test board, before import and undo.
 It is tested with 12 scripted phones and 3–5 real ones on December 26 or 27, on production
 (Vlad), because timings from a local server do not carry over.
-All tables are added in one migration in step 1, so production needs one migration, run only
+All table changes are part of step 1, so production is migrated once, and only
 when Vlad asks for it (my call). The rehearsal also runs on production.
 
-Each step is its own PR, deployed but not linked from the menus until step 6.
+Each step is its own PR, deployed but not linked from the menus until the rehearsal. Reordered on
+2026-12-24, after the additions: clips come before special cells, because the party is about them and
+Vlad needs the editor to prepare the pack.
 
 | # | Step | Target | Done when |
 |---|---|---|---|
-| 1 | Pack from pasted JSON, join, board, buzzer, judging, undo | Dec 26 | A round is played on real phones and the buzzer target is measured |
-| 2 | Visual design pass; Vlad picks a direction | Dec 27 | The board and buzzer have their final look; later screens follow it |
-| 3 | Editor grid, import preview, clips, answer links | Dec 28 | A pack with an audio, a video and a YouTube answer plays on the TV |
-| 4 | Special cells | Dec 28 | Each type is played, right and wrong |
-| 5 | Supergame and final table | Dec 29 | Played with a tie, a negative score and a missing bid |
-| 6 | Full rehearsal with the real pack, fixes, menu link | Dec 30 | A whole game without touching the database |
+| 1 | Board, join, buzzer, judging, undo, two languages | Dec 25 | The 12-phone script passes on production |
+| | Phone test with 3–5 real phones | Dec 26 | The room agrees with the buzzer |
+| 2 | Pack from pasted JSON, fixing seats and scores, late start, warm-up, one door | Dec 26 | A two-round game from a pasted pack |
+| 3 | Visual design pass; Vlad picks a direction | Dec 27 | The board and buzzer have their final look |
+| 4 | Editor grid, clips with trimming, checked ticks, answer links | Dec 27 | A pack with an audio, a video and a YouTube answer plays on the TV |
+| 5 | Special cells, No Minus, Random Surprises | Dec 28 | Each type is played, right and wrong |
+| 6 | Typing: Everyone Writes, supergame, final table | Dec 28 | Played with a tie, a negative score and a missing bid |
+| 7 | Player cards | Dec 29 | Both cards played on each kind of cell |
+| | Pictures, if wanted | Dec 29 | |
+| 8 | Full rehearsal with the real pack, fixes, menu link | Dec 30 | A whole game without touching the database |
 
-If time runs short, cut in this order: import preview (keep the error list), answer links,
-visual polish beyond board and buzzer, bonus cells, supergame. Never cut: buzzer test, undo,
-question clips, rehearsal.
+Vlad wants all of it before the party, so nothing is cut without asking. If time runs short, this is the
+order to propose: pictures, import preview (keep the error list), answer links, visual polish beyond
+board and buzzer, player cards, Random Surprises, Leaky Dam, supergame together with Everyone Writes. Never
+cut: buzzer test, undo, question clips, rehearsal.
 
 This work is outside the current milestone, "Anyone can host". Vlad made an exception on
 2026-12-24: that milestone is paused until after the party.

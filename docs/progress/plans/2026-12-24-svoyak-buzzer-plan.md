@@ -21,18 +21,29 @@ read their own view; a broadcast carries the public view, and polling repairs wh
 
 ## Scope: this plan and the ones after it
 
-This plan is step 1 of the spec's "Order of work", as two PRs. Steps 3–5 get their own short
-plans after the phone test, because its result can change them.
+This plan is steps 1 and 2 of the spec's "Order of work", as two PRs. Later steps get their own short
+plans after the phone test, because its result can change them. Their rules are already in the spec.
+
+**Updated 2026-12-24**, after Tasks 1–4 were built and reviewed: Vlad added cells, round rules, player cards
+and Russian, and dropped Аукцион and Без риска. Tasks 5–9 changed and Task 10 is new. Tasks 1–4 are
+kept as they were built; where they differ from Task 5, Task 5 wins.
 
 | PR | Tasks | Target | Vlad's part |
 |---|---|---|---|
-| A: buzzer on a test board | 1–7 | Dec 25 | OK for the production migration, `SVOYAK_HOST_IDS` in Vercel, the merge; then the phone test on Dec 26 |
-| B: paste a pack, manage seats | 8–9 | Dec 26 | The merge |
+| A: buzzer on a test board | 1–4 done, 5–7 | Dec 25 | OK after each task; OK for the production migration, `SVOYAK_HOST_IDS` in Vercel, the merge |
+| Phone test | | Dec 26 | 3–5 real phones, about 20 minutes |
+| B: paste a pack, fix things during a game | 8–10 | Dec 26 | The merge; then the questions can be written |
 | Visual design pass (no plan; design skills) | | Dec 27 | Choose the look |
-| Editor grid, clips, answer links | own plan | Dec 28 | |
-| Special cells | own plan | Dec 28 | |
-| Supergame, final table | own plan | Dec 29 | |
-| Rehearsal, fixes, menu link | none | Dec 30 | Host it |
+| C: editor grid, clips, checked ticks, answer links | own plan | Dec 27 | Upload the clips |
+| D: special cells, No Minus, Random Surprises | own plan | Dec 28 | |
+| E: Everyone Writes, supergame, final table | own plan | Dec 28 | |
+| F: player cards | own plan | Dec 29 | |
+| Pictures, if wanted | none | Dec 29 | Say where and how |
+| Rehearsal, fixes, menu link | none | Dec 30 | Host it; freeze afterwards |
+
+Tasks 1–4 took about 20 minutes to build, so building is not the tight part: the approvals, the phone
+test, the look, the pack and the rehearsal are. Dec 28 has two PRs and no spare day follows it, so anything
+that slips lands on Dec 29.
 
 Both PRs exceed the ship profile's ~10 files. Splitting further would leave parts that
 cannot be tried on a phone, so the split is by what can be played.
@@ -40,8 +51,11 @@ cannot be tried on a phone, so the split is by what can be played.
 ## Global Constraints
 
 - The current quiz's code, tables and behaviour stay unchanged. Shared files touched: `schema.prisma`,
-  `factories.ts`, `proxy.ts`, `join-code.ts`, `.env.example`, `CLAUDE.md`.
-- All screen text is in English. Pack content may be in any language.
+  `factories.ts`, `proxy.ts`, `join-code.ts`, `.env.example`, `CLAUDE.md`, and one branch in
+  `player-join-form.tsx` (Task 10).
+- Every text of this mode comes from `src/lib/svoyak-text.ts`, in English and Russian. No component, page or hook
+  of this mode holds a visible string of its own. Pack content is shown as written.
+- Errors that reach a person carry a code; the dictionary turns it into text.
 - The winner is the best reaction among presses that arrive within **400 ms** of the first
   (`PRESS_WINDOW_MS`, one constant). A press arriving after that never wins.
 - Reaction times are clamped to at least **80 ms** and at most the time the buzzer has been open.
@@ -77,6 +91,7 @@ cannot be tried on a phone, so the split is by what can be played.
 | `src/infrastructure/realtime/broadcast-svoyak.ts` | HTTP broadcast |
 | `src/app/api/svoyak/**` | Routes |
 | `src/hooks/use-svoyak-*.ts`, `src/lib/svoyak-buzzer-clock.ts` | Client state and the phone's timing |
+| `src/lib/svoyak-text.ts` | Every text of this mode, EN and RU |
 | `src/components/svoyak/**`, pages | Screens |
 | `tests/load/svoyak-buzz.ts` | 12 scripted phones |
 
@@ -89,7 +104,7 @@ Tests mirror these paths under `src/tests/`.
 Branch `feat/svoyak-buzzer`, cut from `origin/master` after the docs branch is merged, or from the
 docs branch if it is not.
 
-### Task 1: Tables
+### Task 1: Tables (done)
 
 All tables of the whole mode, so production needs one migration.
 
@@ -197,15 +212,15 @@ model SvoyakEntry {
 covers them. `arrivedAt` must come from the database: Prisma fills `now()` in the app process, and
 two server instances' clocks may differ by more than the press window. `history` holds the state before each host action.
 
-- [ ] Load the `prisma-migrate` skill. Add the models. Confirm `DATABASE_URL` and `DIRECT_URL`
+- [x] Load the `prisma-migrate` skill. Add the models. Confirm `DATABASE_URL` and `DIRECT_URL`
   point at `Quiz-game-dev` before any migrate command.
-- [ ] Create the migration with `--create-only`, append
+- [x] Create the migration with `--create-only`, append
   `ALTER TABLE "public"."<table>" ENABLE ROW LEVEL SECURITY;` for all seven tables, then apply it on dev.
-- [ ] Run `yarn prisma:generate`, then `mcp__supabase__get_advisors(type: 'security')`.
+- [x] Run `yarn prisma:generate`, then `mcp__supabase__get_advisors(type: 'security')`.
   Expected: no "RLS disabled" finding for a `svoyak_` table ("no policy" notices are intended).
-- [ ] Commit: `feat(svoyak): add tables for the svoyak mode`
+- [x] Commit: `feat(svoyak): add tables for the svoyak mode`
 
-### Task 2: Rules of a round
+### Task 2: Rules of a round (done)
 
 **Files:** Create `src/domain/svoyak/pack.ts`, `state.ts`; tests
 `src/tests/domain/svoyak/pack.test.ts`, `state.test.ts`.
@@ -262,7 +277,7 @@ export function mayPress(state: GameState, seatId: string): boolean;
 does not allow. `seatIds` is every joined seat in join order; active seats are those not in
 `removed`. A seat without a score has 0. `ctx.now` is always the database's clock.
 
-- [ ] Write `state.test.ts`. A helper `play(...actions)` folds `reduce` from `initialState`, over a
+- [x] Write `state.test.ts`. A helper `play(...actions)` folds `reduce` from `initialState`, over a
   one-round, 2 × 2 pack with prices 100 and 200, seats `a`, `b`, `c`, and `newId` returning
   `o1`, `o2`, … (restarting on each `play`). Tests and their assertions:
 
@@ -307,16 +322,16 @@ it('removing the winner reopens the buzzer; removing the chooser picks the lowes
   opening a used cell, opening a cell outside the board, `judge` with no winner, `openBuzzer`
   while open or after the reveal, `openCell` in the lobby, `nextRound` after the last round,
   `start` with an unknown chooser. `start` also throws when `packProblems` is not empty.
-- [ ] Write `pack.test.ts`: a complete pack gives `[]`; an empty question gives
+- [x] Write `pack.test.ts`: a complete pack gives `[]`; an empty question gives
   `{ path: 'Round 1, Бобры, 300', message: 'question is missing' }`; an empty answer likewise;
   a price below 1 or not whole; no rounds; more than 5 rounds, 8 themes or 8 cells. Until the special
   cells' plan, a `type` other than `normal` gives `message: 'special cells are not supported yet'`,
   and a supergame is accepted and ignored.
-- [ ] Run `yarn test:run src/tests/domain/svoyak`. Expected: FAIL, modules not found.
-- [ ] Implement both files. Run again. Expected: PASS.
-- [ ] Commit: `feat(svoyak): add the rules of a round`
+- [x] Run `yarn test:run src/tests/domain/svoyak`. Expected: FAIL, modules not found.
+- [x] Implement both files. Run again. Expected: PASS.
+- [x] Commit: `feat(svoyak): add the rules of a round`
 
-### Task 3: Winner, storage and the service
+### Task 3: Winner, storage and the service (done)
 
 **Files:** Create `src/domain/svoyak/buzzer.ts`, `src/domain/repositories/svoyak-repository.ts`,
 `src/infrastructure/repositories/prisma-svoyak.repository.ts`,
@@ -401,7 +416,7 @@ How a press is decided, in order:
 `removeSeat` say what the result should be, so they are applied to the newest state instead:
 a winner saved at that moment must not cancel them.
 
-- [ ] Write `buzzer.test.ts`:
+- [x] Write `buzzer.test.ts`:
 
 ```ts
 const p = (seatId: string, reactionMs: number, arrivedAt: number) => ({ id: seatId, seatId, reactionMs, arrivedAt });
@@ -423,7 +438,7 @@ it('clamps', () => expect([clampReaction(5, 900), clampReaction(5000, 900), clam
 it('no presses, no winner', () => expect(pickWinner([])).toBeNull());
 ```
 
-- [ ] Write `svoyak-service.test.ts` against an in-memory `ISvoyakRepository` (a small class in the
+- [x] Write `svoyak-service.test.ts` against an in-memory `ISvoyakRepository` (a small class in the
   test that really checks `from`), with `wait` resolved by hand. Tests:
   - three presses at once store three rows and exactly one `saveState` succeeds; results are one
     `won` and two `lost`, and `onSaved` ran once;
@@ -441,18 +456,18 @@ it('no presses, no winner', () => expect(pickWinner([])).toBeNull());
   - `assertSeat` with another seat's token throws `Seat not found`; `assertOwner` for another user, and for an
     owner missing from `hostIds`, throws `Game not found`; `createTestGame` for a user missing from
     `hostIds` throws `Not found`.
-- [ ] Write `prisma-svoyak.repository.test.ts` with the mocked client: `saveState` calls `updateMany` with
+- [x] Write `prisma-svoyak.repository.test.ts` with the mocked client: `saveState` calls `updateMany` with
   `{ id, version: from }` and returns false on count 0 without writing history; `addSeat` returns null on
   Prisma error `P2002`; `addPress` uses `createMany` with `skipDuplicates` and never
   passes `arrivedAt`; `readForPress` runs one query; `listPresses` returns epoch ms; `undo` restores the newest
   kept state at version + 1, deletes that row, and changes nothing when stale.
-- [ ] Run the three files. Expected: FAIL. Implement. `saveState` and `undo` run in a `$transaction`.
+- [x] Run the three files. Expected: FAIL. Implement. `saveState` and `undo` run in a `$transaction`.
   `hostIds` comes from `SVOYAK_HOST_IDS` (comma-separated user ids; unset means nobody), added to
   `.env.example` with that comment and **not** to the required checks in `env-validation.ts`.
   `createTestGame` uses a fixed 3 × 3 pack in `src/application/services/svoyak-test-pack.ts`.
-- [ ] Run again. Expected: PASS. Commit: `feat(svoyak): decide the buzzer and store games`
+- [x] Run again. Expected: PASS. Commit: `feat(svoyak): decide the buzzer and store games`
 
-### Task 4: Three views and the broadcast
+### Task 4: Three views and the broadcast (done)
 
 **Files:** Create `src/application/dtos/svoyak.dto.ts`, `src/application/mappers/svoyak-views.ts`,
 `src/infrastructure/realtime/broadcast-svoyak.ts`; tests for each.
@@ -484,27 +499,97 @@ export function broadcastSvoyakRefresh(gameId: string): Promise<void>;      // e
 `toPublicView` copies a cell's price and whether it is used, never its type. Pages pass only the game id
 to client components, never a `GameRecord`.
 
-- [ ] Write the leak test. Build a pack whose every question, answer, note and special type is a unique
+- [x] Write the leak test. Build a pack whose every question, answer, note and special type is a unique
   marker (`Q-0-1`, `A-0-1`, `N-0-1`). `start` refuses special types for now, so make the states with a
   normal pack and give the views a `GameRecord` whose content has them. For the lobby, board, open question, open buzzer, winner,
   revealed, round end and finished states, assert on `JSON.stringify(view)`:
   - public: contains no `Q-`, `A-`, `N-` marker in any phase, and no `"type"` key;
   - TV: only the open cell's `Q-`; its `A-` only when revealed; never `N-`; no other cell's marker;
   - remote: the open cell's `Q-`, `A-` and `N-`; `presses` sorted by reaction, late ones last.
-- [ ] Write the broadcast test: mocks `getSupabaseServerClient`; asserts `httpSend('state', view, { timeout: 2000 })` on
+- [x] Write the broadcast test: mocks `getSupabaseServerClient`; asserts `httpSend('state', view, { timeout: 2000 })` on
   `svoyak:g1`, that a rejected send resolves with a logged error, and that a missing client does nothing.
-- [ ] Run. Expected: FAIL. Implement. The broadcast calls `client.channel(name).httpSend(event, payload, { timeout: 2000 })`
+- [x] Run. Expected: FAIL. Implement. The broadcast calls `client.channel(name).httpSend(event, payload, { timeout: 2000 })`
   and then `client.removeChannel(channel)`: no socket is opened on the server.
-- [ ] Run. Expected: PASS. Commit: `feat(svoyak): add the public, TV and remote views`
+- [x] Run. Expected: PASS. Commit: `feat(svoyak): add the public, TV and remote views`
 
-### Task 5: Routes
+### Task 5: New decisions in the code, then the routes
+
+Two commits, one review.
+
+#### 5a. Rules, storage and error codes
+
+**Files:** Create `src/domain/svoyak/error.ts` and a migration; modify `schema.prisma`, `pack.ts`, `state.ts`,
+`svoyak-service.ts`, `svoyak.dto.ts`, `svoyak-views.ts`, and their tests (the wiring test's `createTestGame` call needs a
+language, and the view and DTO tests' expected objects gain `language`).
+
+**Interfaces, produces:**
+
+```ts
+// error.ts
+export const SVOYAK_ERROR_CODES = ['notFound', 'nameTaken', 'gameFull', 'gameOver', 'stale', 'nothingToUndo',
+  'busy', 'notNow', 'packIncomplete'] as const;
+export type SvoyakErrorCode = (typeof SVOYAK_ERROR_CODES)[number];
+export class SvoyakError extends Error { constructor(readonly code: SvoyakErrorCode, message: string) }
+// pack.ts
+export type CellType = 'normal' | 'cat' | 'bonus' | 'double' | 'thief' | 'all' | 'melt';
+export const MAX_ROUNDS = 20;
+// state.ts
+export type Language = 'en' | 'ru';
+// GameState gains `language: Language` ('en' in initialState)
+// HostAction gains { type: 'setLanguage'; language: Language }, allowed in every phase
+// svoyak-service.ts
+createTestGame(ownerId: string, language: Language): Promise<{ gameId: string }>;
+// PublicView gains `language: 'en' | 'ru'`
+// svoyak.dto.ts also exports, for screens, hooks and svoyak-text.ts, which may import DTOs only:
+//   Language, PressResult, HostAction and SvoyakErrorCode (types), and SVOYAK_ERROR_CODES.
+//   PressResult moves there from the service, which imports it.
+```
+
+```prisma
+// SvoyakEntry: drop @@unique([gameId, seatId]); one row per seat for each time the game asks everybody to type
+  askId  String
+  @@unique([askId, seatId])
+  @@index([gameId])
+// SvoyakSeat: the score a seat has until the state holds one (late arrivals, Task 9)
+  startScore Int @default(0)
+model SvoyakCard {        // a played card; like a press, it never rewrites the game's state
+  id     String     @id @default(cuid())
+  gameId String
+  seatId String
+  card   String       // 'shield' or 'allin'
+  game   SvoyakGame @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  seat   SvoyakSeat @relation(fields: [seatId], references: [id], onDelete: Cascade)
+  @@unique([seatId, card])
+  @@index([gameId])
+  @@map("svoyak_cards")
+}
+// SvoyakGame and SvoyakSeat each gain: cards SvoyakCard[]
+```
+
+- [ ] Write the failing tests: 20 rounds are accepted and 21 refused; `setLanguage` changes only `language`, returns the
+  same state when it is already set, and is applied to the newest state when `from` is stale; a game created
+  with `'ru'` has a public view with `language: 'ru'`; every refusal of the service and of `reduce` is a
+  `SvoyakError` with the expected code (`it.each`; `StaleActionError` stays, as a subclass with `stale`; a refusal
+  by phase is `notNow`, `start` with pack problems is `packIncomplete`; an unknown player is
+  `notFound`; a cell off the board or already played is `notNow`; no free join code is `busy`); `undo` resolves when the settle after it
+  throws, and logs the error.
+- [ ] In `svoyak-views.test.ts`, use the new types and give the marked cell and supergame theme the types
+  `Required<PackCell>` and `Required<SupergameTheme>`, so a field added later must be marked too. The other special
+  types stay "not supported yet" until PR D.
+- [ ] Run `yarn test:run src/tests/domain/svoyak src/tests/application`. Expected: FAIL. Implement. Expected: PASS.
+- [ ] Load `prisma-migrate`. Confirm both database URLs point at `Quiz-game-dev` and `svoyak_entries` is empty. Create the
+  migration with `--create-only`, append `ENABLE ROW LEVEL SECURITY` for `svoyak_cards`, apply it on dev, run
+  `yarn prisma:generate` and the security advisors. Expected: no "RLS disabled" finding for a `svoyak_` table.
+- [ ] Commit: `feat(svoyak): prepare for new cells and two languages`
+
+#### 5b. Routes
 
 **Files:** Create under `src/app/api/svoyak/`; modify `src/proxy.ts` (matcher gains `/host/:path*`) and
 `src/tests/proxy.test.ts`; test `src/tests/app/api/svoyak-routes.test.ts`.
 
 | Route | Who | Body or header | Answer |
 |---|---|---|---|
-| `POST games` | host | `{ test: true }` | `{ gameId }` |
+| `POST games` | host | `{ test: true, language }` | `{ gameId }` |
 | `POST join` | anyone, 60 a minute per IP | `{ joinCode, name }` | `{ gameId, seatId, token }` |
 | `GET games/[gameId]` | anyone | | `PublicView` |
 | `POST games/[gameId]/press` | seat, 60 a minute per seat | `{ seatId, openingId: string \| null, reactionMs }`, `x-seat-token` | `PressResult` |
@@ -514,6 +599,10 @@ to client components, never a `GameRecord`.
 | `POST games/[gameId]/actions` | owner | `{ from, action }` | `{ ok: true }`, or 409 when stale |
 | `POST games/[gameId]/undo` | owner | `{ from }` | `{ ok: true }`, or 409 |
 
+- Errors answer `{ code, error }`, through one helper, `src/app/api/svoyak/error-response.ts`:
+  `svoyakErrorResponse(error: unknown): NextResponse`. `notFound` is 404, `stale` 409, other codes 400; a zod error is
+  `badInput`, 400; anything else is logged and answered as `unknown`, 500, without its message. The routes add
+  `signedOut` (401) and `rateLimited` (429).
 - 401 for no signed-in user on owner routes, 404 for a wrong owner, seat or token, 400 for bad input,
   429 over a limit. `joinCode` is trimmed and upper-cased. `reactionMs` is a whole number, 0–600000.
   The press limit's key is the seat id plus a hash of the token sent, so nobody can use
@@ -526,7 +615,7 @@ to client components, never a `GameRecord`.
   `host-quiz-routes.test.ts`: every owner route for owner, other host and signed out; press and seat
   with a missing and a wrong token; 409 on `StaleActionError`; the 61st press in a minute gets 429
   while another seat's still passes; 60 presses with a wrong token do not block the right one; 12 joins from one IP all pass; a broadcast failure does not
-  fail the action.
+  fail the action; a database error gives 500 and code `unknown`, and its message is not in the body.
 - [ ] Add to `proxy.test.ts`: `/host/svoyak/g1/tv` matches and redirects when signed out; `/svoyak` and
   `/api/svoyak/join` do not match.
 - [ ] Run. Expected: FAIL. Implement. Run. Expected: PASS.
@@ -538,7 +627,7 @@ Working layouts from the spec's "Screens" table, with today's theme and primitiv
 the Dec 27 design pass; keep markup simple.
 
 **Files:** Create
-- `src/lib/svoyak-buzzer-clock.ts`, `src/lib/svoyak-seat-store.ts`
+- `src/lib/svoyak-buzzer-clock.ts`, `src/lib/svoyak-seat-store.ts`, `src/lib/svoyak-text.ts`
 - `src/hooks/use-svoyak-public.ts`, `use-svoyak-host.ts` (TV and remote queries, `act`, `undo`), `use-svoyak-buzzer.ts`
 - `src/components/svoyak/` `join-form.tsx`, `phone-screen.tsx`, `tv-screen.tsx`, `remote-screen.tsx`, `new-test-game-button.tsx`
 - pages `src/app/(player)/svoyak/page.tsx` (join, prefilled from `?code=`), `src/app/(player)/svoyak/[gameId]/page.tsx`,
@@ -547,6 +636,11 @@ the Dec 27 design pass; keep markup simple.
 **Interfaces, produces:**
 
 ```ts
+// svoyak-text.ts
+export type SvoyakText;                                       // one key per text; functions where a value goes in
+export const svoyakText: Record<Language, SvoyakText>;         // a missing Russian key fails the type check
+export function languageOf(acceptLanguage: string | null): Language; // 'ru' when Russian is the first choice, else 'en'
+export const errorText = (language: Language, code: string): string; // an unknown code gives the general text
 // svoyak-buzzer-clock.ts, pure; the hook feeds it performance.now()
 export type BuzzerClock = { openingId: string | null; seenAt: number; blockedUntil: number; pressedOpening: string | null };
 export const EARLY_BLOCK_MS = 2000;
@@ -569,16 +663,23 @@ export function useSvoyakPublic(gameId: string): UseQueryResult<PublicView>;
   winner's name does not wait for another request, and then refetch their own view.
 - The repository has no DOM test setup, and none is added. Logic lives in plain functions tested in Node:
   `applyState(client: QueryClient, view: PublicView): Promise<void>` and `phoneMessage(input: { view: PublicView; seatId: string; clock: BuzzerClock;
-  now: number; result: PressResult | null }): { title: string; detail: string; canTouch: boolean }` (`src/lib/svoyak-phone-message.ts`).
+  now: number; result: PressResult | null }, in the view's language): { title: string; detail: string; canTouch: boolean }` (`src/lib/svoyak-phone-message.ts`).
 - Phone: the button reacts to `pointerdown`, with `touch-action: none` and no text selection.
   A press that fails to send is retried twice, with the reaction time of the original touch. Ask for a screen wake lock and ask again on
   `visibilitychange`; ignore a refusal.
-- Phone texts: "Press", "Wait", "Too early / Blocked for 2 seconds", "Answer aloud / for {price}", "{name} was first / {0.12} s faster than you",
+- Language: inside a game, the view's. On `/svoyak`, `?lang=` when present (the QR carries `?code=…&lang=…`), else the
+  browser's, through `languageOf` in the server page. The host list uses the browser's. The remote has an EN / RU switch, and
+  "New test game" asks for the language.
+- The host list shows each game with two large buttons, "TV" and "Remote".
+- Phone texts, English side (Russian is written with them): "Press", "Wait", "Too early / Blocked for 2 seconds", "Answer aloud / for {price}", "{name} was first / {0.12} s faster than you",
   "{name} was first / Your press arrived too late", "You already answered", lobby "Test your button" then "It works".
 - TV: "Start the show" first (plays a short test sound made with Web Audio, so sound is allowed later), then
   lobby (code, QR of `/svoyak?code=…`, names, tested ones lit), board with ranked list, question with winner bar and score strip,
   answer, round table, final table.
-- Remote: board copy; "Open buzzer", "Nobody knows"; right answer, presses with times, "Wrong", "Correct"; "Undo"; chooser. After a 409 it
+- Remote: board copy with "Random cell", which opens an unused cell picked in the browser; 5 s after "Correct" it returns
+  to the board by itself, with a bar running down and "Stay" to stop it. The timer sends `backToBoard` with the
+  version after "Correct" (the tapped `from` + 1), so an undo or any other tap in between, a score change included,
+  cancels it silently; "Open buzzer", "Nobody knows"; right answer, presses with times, "Wrong", "Correct"; "Undo"; chooser. After a 409 it
   refetches and shows "The game moved on, check and tap again". Buttons are disabled while a request runs.
 
 - [ ] Write `svoyak-buzzer-clock.test.ts`:
@@ -605,17 +706,24 @@ it('sends once per opening, and seeing it again does not restart the clock', () 
 });
 ```
 
+- [ ] Write `svoyak-text.test.ts`: no text is empty in either language; every one of `SVOYAK_ERROR_CODES` and `badInput`, `signedOut`,
+  `rateLimited`, `unknown` has a text; every Russian text holds Cyrillic, except a listed few ("TV", "EN / RU");
+  `languageOf` gives `ru` for `ru-RU,ru;q=0.9,en;q=0.8` and `en` for `en-GB,ru;q=0.5`, `pt-PT` and null.
 - [ ] Write `use-svoyak-public.test.ts` with a real `QueryClient`: `applyState` cancels an older poll in flight, which then
   does not replace the broadcast; a later poll replaces a forged version 999. Write `svoyak-phone-message.test.ts`: every phone
-  text above, and `canTouch` false on the board (so an early touch counts only while a question is shown). Write
+  text above in both languages, and `canTouch` false on the board (so an early touch counts only while a question is shown). Write
   `svoyak-seat-store.test.ts`: saves, loads, returns null when storage throws or holds junk.
-- [ ] Run. Expected: FAIL. Implement. A seat the server no longer knows returns to the join form with "Ask the host to add you
+  A seat missing from `view.seats` (removed by the host) gets "The host removed you", in both languages, and keeps its stored
+  token, so undoing the removal brings the phone back.
+- [ ] Run. Expected: FAIL. Implement. A seat the server no longer knows (404) returns to the join form with "Ask the host to add you
   again". Run. Expected: PASS.
 - [ ] Set `SVOYAK_HOST_IDS` in `.env.local` to the dev host's user id.
-- [ ] Ask Vlad to start the dev server. In Playwright, with one signed-in host context (TV and remote pages) and three phone
+- [ ] Start the dev server (Vlad allowed it; port 3000 free, `DATABASE_POOL_MAX=10`, `SESSION_JOIN_RATE_LIMIT=100`), and stop it
+  afterwards. In Playwright, with one signed-in host context (TV and remote pages) and three phone
   contexts: join, test buttons, start, open a cell, three presses, wrong, second press, correct, undo twice,
   reload a phone mid-question (same name and score, can press), tap "Correct" on a remote made stale by a second
-  remote tab (message shown, one score change). Expected: scores match by hand, no console errors.
+  remote tab (message shown, one score change), switch to Russian mid-game (all six pages follow, no English left),
+  "Correct" followed by the automatic return, and again with an undo before it. Expected: scores match by hand, no console errors.
 - [ ] Commit: `feat(svoyak): add the phone, TV and remote screens`
 
 ### Task 7: Measure it, then PR A
@@ -650,7 +758,7 @@ answered `lost`.
 | Reload the TV and the remote mid-question | Same question, nothing lost |
 | Late presses | At most 1 in 20; if more, raise `DATABASE_POOL_MAX` in production first (Vlad) |
 
-- [ ] Record the numbers in `docs/progress/findings/2026-12-26-svoyak-buzzer-timing.md`. P95 above 1.5 s or any lost
+- [ ] Record the numbers in `docs/progress/findings/<date of the run>-svoyak-buzzer-timing.md`. P95 above 1.5 s or any lost
   press: stop, and Vlad decides on direct messaging (spec, "The buzzer"). Between 1 and 1.5 s: report and go on.
 
 ---
@@ -664,33 +772,44 @@ Branch `feat/svoyak-packs`, from `origin/master` after PR A.
 **Files:** Create `src/application/services/svoyak-pack-service.ts`, `src/lib/svoyak-prompt.ts`,
 `src/app/api/svoyak/packs/route.ts` (GET list, POST create), `packs/[packId]/route.ts` (GET, PUT, DELETE),
 `src/components/svoyak/pack-import.tsx`, page `src/app/(host)/host/svoyak/packs/[packId]/page.tsx`; modify the
-repository (pack methods), `svoyak.dto.ts`, `POST games` (accepts `{ packId }`), the host list page. Tests for each.
+repository (pack methods), `svoyak.dto.ts`, `svoyak-service.ts`, `pack.ts`, `state.ts` and their tests (problems have codes now;
+`start` builds its message from `path` and `code`), `POST games` (accepts `{ packId, language }`), the host list page. Tests for each.
 
 **Interfaces, produces:**
 
 ```ts
+// pack.ts: PackRound gains `noMinus?: boolean` and `surprises?: number`; problems carry a code instead of a message
+export type PackProblemCode = 'notJson' | 'unknownField' | 'wrongType' | 'badValue' | 'questionMissing' | 'answerMissing'
+  | 'badPrice' | 'none' | 'tooMany' | 'notSupportedYet';
+export type PackProblem = { path: string; code: PackProblemCode; detail?: string }; // detail: the field, line or limit
 export const PackImportSchema: z.ZodType<PackContent>; // the spec's format; strict objects; type defaults to 'normal'
 export function readPack(json: string): { content: PackContent | null; problems: PackProblem[] };
 export const SVOYAK_PROMPT: string;
+// svoyak-service.ts; `GameRecord`, and the columns the repository reads, gain `packId: string | null`
+createGame(ownerId: string, packId: string, language: Language): Promise<{ gameId: string }>;
+// svoyak.dto.ts re-exports PackProblem and PackProblemCode for the import screen
 export const PACK_JSON_MAX_LENGTH = 500_000;
 ```
 
 Limits: title and names 1–80 characters, question and note 1000, answer 200, `price` 1–100000, `points` ±100000, link
-`https` only and 500 characters, `from`/`to` 0–86400 with `to` after `from`; at most 5 rounds, 8 themes, 8 cells, 10 supergame
+`https` only and 500 characters, `from`/`to` 0–86400 with `to` after `from`; `surprises` 0–64; at most 20 rounds, 8 themes, 8 cells, 10 supergame
 themes; 50 packs a host. A missing or empty question or answer is stored as `''` and reported as a problem (a bonus cell needs no answer); an unknown field or
 wrong type fails the import with its place named.
 
-- [ ] Tests: the spec's sample parses (its bonus and кот cells reported as not supported yet); a trailing comma gives
-  "This is not valid JSON" with the line; `"pirce"` gives `Round 1, Бобры, cell 2: unknown field "pirce"`; an `http:` or
+- [ ] Tests: the spec's sample parses (its bonus and cat cells, `noMinus` and `surprises` reported as `notSupportedYet`); a trailing comma gives
+  `notJson` with the line; `"pirce"` gives `{ path: 'Round 1, Бобры, cell 2', code: 'unknownField', detail: 'pirce' }`; every code has
+  a text in both languages; an `http:` or
   `javascript:` link is refused; 9 themes are refused; JSON wrapped in a Markdown code fence is accepted, because Claude's
   answers often are; another host's pack is 404; `SVOYAK_PROMPT` contains a sample that itself passes `readPack` with no
   problems beyond the unsupported types; editing a pack after a game's Start does not change that game.
 - [ ] Run. Expected: FAIL. Implement: paste, a board preview with bad cells in red, "Copy prompt", a confirmation
-  before replacing, and the line "Check the facts yourself". "New game" is disabled while there are problems.
-  `act` with `start` copies the pack's current content into the game in the same save (`saveState`'s `content`).
+  before replacing, the line "Check the facts yourself", and a warning (not a problem) on questions above 200 characters. "New game"
+  asks for the language. "New game" is disabled while there are problems.
+  `act` with `start` copies the pack's current content into the game in the same save (`saveState`'s `content`), and gives `reduce` that
+  same new content. A game without a pack keeps its own.
 - [ ] Run. Expected: PASS. Commit: `feat(svoyak): import a pack from pasted JSON`
 
-### Task 9: Fixing things during a game, then PR B
+### Task 9: Fixing seats and scores during a game
 
 **Files:** Modify `svoyak-service.ts`, the repository, `remote-screen.tsx`; create route
 `games/[gameId]/seats/[seatId]/route.ts` (PATCH, owner): `{ name }` or `{ moveOpen: true }`. Tests.
@@ -698,13 +817,53 @@ wrong type fails the import with its place named.
 **Interfaces, produces:** `renameSeat(gameId, seatId, name): Promise<void>`, `openSeatMove(gameId, seatId): Promise<void>`.
 `join` with the name of a seat whose `moveOpen` is true gives that seat a new token and closes the move; the old
 phone's token stops working.
+`addSeat` takes `startScore`, and `SeatRecord` has it: 0 in the lobby, else the lowest active score at that moment.
+`withStartScores(state: GameState, seats: SeatRecord[]): GameState` (in the service) fills the scores the state lacks. `act`
+uses it before `reduce`, `load` before the views, and `join` before it takes the lowest score, so a late seat keeps its
+score after an undo and a join never changes the game's version. It fills only start scores other than 0 and returns the
+same object when there is nothing to fill; `act` compares the result of `reduce` with the filled state, so a no-op still
+saves nothing. `join` looks for an open move before it checks whether the game is full.
 
 - [ ] Service tests: the move keeps seat id and score, works once, and refuses the old token; renaming to a taken name is
-  refused; undoing `removeSeat` brings the seat and its token back; a seat that joins mid-round has 0, may press on
-  the next opening, and does not make the host's next tap stale; a removed seat's name stays taken.
+  refused; undoing `removeSeat` brings the seat and its token back; a seat that joins mid-round has the lowest score (−100 when that is the lowest,
+  0 in the lobby), two late joins in a row with everybody at 300 or more both get the lowest, keeps it after an undo to before it joined, may press on
+  the next opening, and does not make the host's next tap stale; a removed seat's name stays taken; with 30 seats a phone can
+  still be moved; `setScore` to the score a late seat already has saves nothing.
 - [ ] Remote: a "Scores" panel (set score, rename, move to another phone, remove with a confirmation), "Random" for the
   first chooser, "End round", "Next round", "Finish".
 - [ ] Run. Expected: PASS. Commit: `feat(svoyak): let the host fix seats and scores`
+
+### Task 10: Warm-up, one door, a slower last winner, then PR B
+
+**Files:** Modify `state.ts`, `svoyak-service.ts`, `svoyak-views.ts`, `svoyak.dto.ts`, `svoyak-text.ts`, the phone, TV and remote screens,
+`src/components/svoyak/join-form.tsx` and its page (both prefill `?name=`), and `src/components/player/player-join-form.tsx`. Create `src/lib/svoyak-code.ts`. Tests for each.
+
+**Interfaces, produces:**
+
+```ts
+// state.ts: OpenQuestion.cell becomes `CellRef | null`; null is the warm-up question, price 0
+// HostAction gains { type: 'warmUp' } and { type: 'setSlowLastWinner'; on: boolean }
+// GameState gains `slowLastWinner: boolean` (false) and `lastCorrect: string | null`
+export const LAST_WINNER_DELAY_MS = 200;                    // buzzer.ts
+// PublicView.question gains `warmUp: boolean` and `slowed: string | null` (the seat that starts later);
+// its `theme` becomes `string | null`, null in the warm-up, and `board` is [] in the warm-up
+export function svoyakJoinPath(code: string, name: string): string | null; // svoyak-code.ts; null for a quiz code
+```
+
+- [ ] Rules tests: `warmUp` works only in the lobby; a correct or wrong warm-up changes no score, `chooser` stays null and
+  `lastCorrect` too; `backToBoard` returns to the lobby; `endRound` and `finish` are refused during it; `start` works after it.
+  View test: during a warm-up the public view has no theme name and no price of round 1.
+  `lastCorrect` follows correct buzzer answers only.
+- [ ] Service tests: with the switch on, the last winner's 300 ms is stored as 500, so another seat's 450 wins. The delay is added after
+  the clamp (`clampReaction(…) + LAST_WINNER_DELAY_MS`): a 300 ms press arriving 320 ms after the opening is stored as 500 too; `behindMs`
+  agrees; with it off, nothing is added; `setSlowLastWinner` is applied to the newest state.
+- [ ] `svoyakJoinPath('abcd', 'Аня')` gives `/svoyak?code=ABCD&name=%D0%90%D0%BD%D1%8F`; `JOIN-ABCD`, `ABC` and `''` give null. The quiz's join form
+  asks it before calling its own route, and changes nothing else. A code this mode does not know gives
+  "Check the code. Quiz codes start with JOIN-".
+- [ ] Run. Expected: FAIL. Implement. The warm-up's question and answer are dictionary texts, so the TV view sends null for both.
+  The slowed phone shows "You start 0.2 s later". Run. Expected: PASS.
+- [ ] Run `yarn test:e2e` on the join specs, because the quiz's form changed. Expected: PASS.
+- [ ] Commit: `feat(svoyak): add the warm-up, one door and a slower last winner`
 - [ ] Verify, review, draft the PR and wait, as in Task 7. No migration. Then a two-round game on production from a pasted pack.
 - [ ] Update the spec's status line and the "Work index" in `docs/progress/PROGRESS.md`. Add an ADR: the mode has its own
   tables and one state per game, separate from the quiz.
