@@ -35,7 +35,7 @@ kept as they were built; where they differ from Task 5, Task 5 wins.
 | B: paste a pack, fix things during a game | 8–10 | Dec 26 | The merge; then the questions can be written |
 | Visual design pass (no plan; design skills) | | Dec 27 | Choose the look |
 | C: editor grid, clips, checked ticks, answer links | own plan | Dec 27 | Upload the clips |
-| D: special cells, No Minus, Random Surprises | own plan | Dec 28 | |
+| D: special cells (with `swap` and `flip`, added after Task 5), No Minus, Random Surprises | own plan | Dec 28 | |
 | E: Everyone Writes, supergame, final table | own plan | Dec 28 | |
 | F: player cards | own plan | Dec 29 | |
 | Pictures, if wanted | none | Dec 29 | Say where and how |

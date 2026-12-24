@@ -123,7 +123,7 @@ There is no automatic answer timer: the host decides when time is up (my call).
 
 ### Special cells
 
-Vlad dropped Аукцион and Без риска on 2026-12-24 and added four cells. Every name and rule exists in
+Vlad dropped Аукцион and Без риска on 2026-12-24 and added four cells, then two more the same day (`swap`, `flip`). Every name and rule exists in
 English and Russian. Only «Бобр в мешке» is Vlad's wording; the other theme names are proposed.
 
 | `type` | EN / RU | Who answers | Right | Wrong |
@@ -134,6 +134,8 @@ English and Russian. Only «Бобр в мешке» is Vlad's wording; the othe
 | `thief` | Beaver Thief / Бобр-воришка | Buzzer | Plus the price, taken from the leader | Minus the price; the leader is untouched |
 | `all` | Everyone Writes / Пишут все | Every seat types an answer on its phone | Plus the price, to each correct seat | Nothing |
 | `melt` | Leaky Dam / Плотина течёт | Buzzer; the price falls while the buzzer is open | Plus the price at the moment of the press | Minus that price |
+| `swap` | Beaver Swap / Бобр-меняла | Buzzer | May swap scores with any other player instead of taking the price | Minus the price |
+| `flip` | Upside Down / Вверх дном | Buzzer | May turn any one player's score from plus to minus or back, their own included, instead of taking the price | Minus the price |
 
 - The type is a surprise: nothing marks it before the cell is opened, on the TV or phones.
   Opening one shows its name and rule full screen. The host then taps "Show question"; for
@@ -154,6 +156,12 @@ Details, all proposed:
   the right one, ignoring case and spaces at the ends, are already ticked, and the host corrects the
   ticks and confirms. The TV shows no answer before that.
 - **Beaver in a Bag** with only one player left goes to that player.
+- **Beaver Swap and Upside Down:** the winner says the name aloud and the host taps it on the remote, or taps
+  "Take the price", which is a normal right answer. The TV then shows both scores, or the one, change. Players the host
+  removed cannot be picked. One Undo takes it back.
+  - The editor and import warn, without blocking, about more than one of each in a pack and about one in the last round.
+  - Random Surprises never draws them, because they are too strong to come by chance.
+  - Double Me doubles the price, taken or lost, never a swap or a flip, and is spent. Lodge covers the wrong answer.
 
 ### Rules for a whole round (Vlad)
 
@@ -163,7 +171,7 @@ Set per round in the pack, and shown on the TV when the round starts.
   negative points still counts, because it is not an answer.
 - **Random Surprises / Случайные сюрпризы:** the pack says how many. At "Start" of the game, for
   all rounds at once, the app picks that many normal cells of each such round at random and gives each a random type among all but Beaver's
-  Gift, which needs its own text. The remote does not show where they are. Undoing "Start" and
+  Gift, which needs its own text, and Beaver Swap and Upside Down. The remote does not show where they are. Undoing "Start" and
   starting again draws new ones. More surprises than normal cells is a problem in the pack (proposed).
 
 ### Player cards (Vlad)
@@ -326,7 +334,7 @@ Each pack belongs to its host; someone else's pack is "not found", as with quizz
 }
 ```
 
-- `type` is `normal` (default), `cat`, `bonus`, `double`, `thief`, `all` or `melt`. `noMinus` and
+- `type` is `normal` (default), `cat`, `bonus`, `double`, `thief`, `all`, `melt`, `swap` or `flip`. `noMinus` and
   `surprises` are optional.
 - Unknown fields and wrong types are errors, named by place ("Бобры, 300: question is
   missing"). Good cells still import; bad ones open in the grid, marked. A game cannot start
@@ -457,7 +465,7 @@ Vlad needs the editor to prepare the pack.
 
 Vlad wants all of it before the party, so nothing is cut without asking. If time runs short, this is the
 order to propose: pictures, import preview (keep the error list), answer links, visual polish beyond
-board and buzzer, player cards, Random Surprises, Leaky Dam, supergame together with Everyone Writes. Never
+board and buzzer, Beaver Swap and Upside Down, player cards, Random Surprises, Leaky Dam, supergame together with Everyone Writes. Never
 cut: buzzer test, undo, question clips, rehearsal.
 
 This work is outside the current milestone, "Anyone can host". Vlad made an exception on
