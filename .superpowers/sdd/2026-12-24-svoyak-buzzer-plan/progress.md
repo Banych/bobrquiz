@@ -137,3 +137,12 @@ Production run 2 PASSED (game FQ6X, scripted phones only, the remote played by t
 Recorded in the findings and the Work index on feat/svoyak-packs (cut from origin/master for PR B). Test games EJER and FQ6X stay "In progress" in production: the remote has no Finish until Task 9
 Next: the real-phone test (3-5 phones, the plan's table), then the PR B plan in chat and the user's OK
 Real-phone test: the user runs it later (2026-12-24). PR B plan shown in chat, split into B1 (Tasks 8 and 9) and B2 (Task 10) because of its size; waiting for his OK, no code yet
+PR B plan APPROVED (user, 2026-12-24: "yes, start the first pull request", "plan is ok"): B1 = Tasks 8 and 9, standard lane, main session; B2 = Task 10 later. He also asked: watch the context and ask him for the handoff
+Tasks 8 and 9: built in 7e4a7f6. 1636 passed, 1 skipped, exit 0; lint 0 errors, 5 warnings; build exit 0. Browser round on yarn start, dev database: 16 of 16 steps, no console errors, test game and pack deleted. Two earlier runs failed on the check's own selectors, not on the app
+My choices that differ from the plan, all revisitable:
+- the reader and its schema are in application/dtos/svoyak-pack.dto.ts, not in domain pack.ts: the domain has no zod, and the screen may import DTOs only
+- a problem holds a place (round, theme, cell) instead of a path text, so both languages can name it and the preview can mark the cell
+- no GET routes for packs: the pages are server components and nothing would call them
+- the copied prompt asks only for normal cells: special ones block a game until PR D, which must extend the prompt
+- PATCH seat takes moveOpen false too, so the host can call a move off
+- a new code tooLong for texts over their limit

@@ -339,7 +339,7 @@ function CellPreview({
       )}
     >
       <p className="font-bold tabular-nums">
-        {price}
+        {price || '?'}
         {isBad ? (
           <span className="block text-xs font-semibold text-destructive">
             {packs.hasProblem}

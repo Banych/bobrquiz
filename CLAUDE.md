@@ -142,7 +142,8 @@ what it shares with the quiz affects both: sign-in and `proxy.ts`, `lib/join-cod
 `lib/rate-limit.ts`, the player name rules (`player.dto.ts`, `player-input-limits.ts`) and the
 browser and server Realtime clients. Spec and plan:
 `docs/progress/plans/2026-12-24-svoyak-mode-design.md` and `…-svoyak-buzzer-plan.md`.
-- Host pages: `app/(host)/host/svoyak/page.tsx` → `components/svoyak/games-screen.tsx`; under
+- Host pages: `app/(host)/host/svoyak/page.tsx` → `components/svoyak/games-screen.tsx` (packs and
+  games); `packs/[packId]` (`new` for an unsaved one) → `pack-import.tsx`; under
   `[gameId]/`, `tv` → `tv-screen.tsx` and `remote` → `remote-screen.tsx`, both on
   `hooks/use-svoyak-host.ts`. Only users in `SVOYAK_HOST_IDS` may host (unset: nobody); everyone
   else gets "not found".
@@ -150,6 +151,14 @@ browser and server Realtime clients. Spec and plan:
   `phone-screen.tsx` → `hooks/use-svoyak-public.ts` (broadcast plus polling) and
   `use-svoyak-buzzer.ts` (reaction time and early presses: `lib/svoyak-buzzer-clock.ts`). The seat's
   secret token is kept by `lib/svoyak-seat-store.ts`.
+- Packs: pasted JSON is read by `readPack` in `application/dtos/svoyak-pack.dto.ts`, in the browser
+  for the preview and again on the server (`svoyak-pack-service.ts`). What stops a pack from being
+  played is `packProblems` in `domain/svoyak/pack.ts`; a cell type that becomes playable is removed
+  from there and added to the prompt (`lib/svoyak-prompt.ts`), which asks only for what can be played.
+  A game copies its pack at Start.
+- Seats: the remote's `seat-editor.tsx` → PATCH `games/[gameId]/seats/[seatId]` (host; the phone's own
+  check is `seat/[seatId]`). A late guest's score stays on its seat until an action saves it: read
+  scores through `withStartScores`.
 - Server: `api/svoyak/**` (shared checks in `request.ts`, errors in `error-response.ts`) →
   `application/services/svoyak-service.ts` → `prisma-svoyak.repository.ts`, broadcasts through
   `broadcast-svoyak.ts`. The rules are the pure `reduce` in `domain/svoyak/state.ts`; who wins a
