@@ -62,6 +62,7 @@ export const toPublicView = (
     gameId: game.id,
     version: game.version,
     joinCode: game.joinCode,
+    tvLanguage: state.tvLanguage,
     phase: state.phase,
     roundName: content.rounds[state.round]?.name ?? null,
     roundNumber: state.round + 1,

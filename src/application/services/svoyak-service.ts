@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { PlayerNameSchema } from '@application/dtos/player.dto';
+import type { PressResult } from '@application/dtos/svoyak.dto';
 import type {
   GameRecord,
   ISvoyakRepository,
@@ -12,12 +13,14 @@ import {
   windowLeft,
   type Press,
 } from '@domain/svoyak/buzzer';
+import { SvoyakError } from '@domain/svoyak/error';
 import {
   initialState,
   mayPress,
   reduce,
   type GameState,
   type HostAction,
+  type Language,
 } from '@domain/svoyak/state';
 import { generateShortCode } from '@lib/join-code';
 import { SVOYAK_TEST_PACK } from './svoyak-test-pack';
@@ -40,19 +43,13 @@ const APPLIES_TO_NEWEST: readonly HostAction['type'][] = [
   'setScore',
   'setChooser',
   'removeSeat',
+  'setTvLanguage',
 ];
 
-export type PressResult = {
-  result: 'won' | 'lost' | 'late' | 'closed' | 'tested';
-  /** With `lost`: who was first, and by how much. */
-  winnerName?: string;
-  behindMs?: number;
-};
-
 /** The action was based on a version that is no longer the newest. */
-export class StaleActionError extends Error {
+export class StaleActionError extends SvoyakError {
   constructor() {
-    super('The game has moved on. Look at it again.');
+    super('stale', 'The game has moved on. Look at it again.');
     this.name = 'StaleActionError';
   }
 }
@@ -121,18 +118,22 @@ export class SvoyakService {
     private readonly deps: Dependencies
   ) {}
 
-  async createTestGame(ownerId: string): Promise<{ gameId: string }> {
-    if (!this.deps.hostIds.includes(ownerId)) throw new Error('Not found');
+  async createTestGame(
+    ownerId: string,
+    tvLanguage: Language
+  ): Promise<{ gameId: string }> {
+    if (!this.deps.hostIds.includes(ownerId))
+      throw new SvoyakError('notFound', 'Not found');
     for (let attempt = 0; attempt < MAX_CODES; attempt += 1) {
       const game = await this.repo.createGame({
         ownerId,
         joinCode: generateShortCode(),
         content: SVOYAK_TEST_PACK,
-        state: initialState,
+        state: { ...initialState, tvLanguage },
       });
       if (game) return { gameId: game.id };
     }
-    throw new Error('No free join code, try again');
+    throw new SvoyakError('busy', 'No free join code, try again');
   }
 
   async listGames(ownerId: string): Promise<GameRecord[]> {
@@ -145,17 +146,19 @@ export class SvoyakService {
     name: string
   ): Promise<{ gameId: string; seatId: string; token: string }> {
     const game = await this.repo.findGameByCode(joinCode.trim().toUpperCase());
-    if (!game) throw new Error('Game not found');
-    if (game.state.phase === 'finished') throw new Error('This game is over');
+    if (!game) throw new SvoyakError('notFound', 'Game not found');
+    if (game.state.phase === 'finished')
+      throw new SvoyakError('gameOver', 'This game is over');
     const seats = await this.repo.listSeats(game.id);
-    if (seats.length >= MAX_SEATS) throw new Error('This game is full');
+    if (seats.length >= MAX_SEATS)
+      throw new SvoyakError('gameFull', 'This game is full');
     const token = this.deps.newToken();
     const seat = await this.repo.addSeat({
       gameId: game.id,
       name: PlayerNameSchema.parse(name),
       tokenHash: hashToken(token),
     });
-    if (!seat) throw new Error('That name is taken');
+    if (!seat) throw new SvoyakError('nameTaken', 'That name is taken');
     return { gameId: game.id, seatId: seat.id, token };
   }
 
@@ -166,14 +169,15 @@ export class SvoyakService {
   ): Promise<SeatRecord> {
     const seats = await this.repo.listSeats(gameId);
     const seat = seats.find(({ id }) => id === seatId);
-    if (!seat || !ownsSeat(seat, token)) throw new Error('Seat not found');
+    if (!seat || !ownsSeat(seat, token))
+      throw new SvoyakError('notFound', 'Seat not found');
     return seat;
   }
 
   async assertOwner(gameId: string, userId: string): Promise<GameRecord> {
     const game = await this.requireGame(gameId);
     if (game.ownerId !== userId || !this.deps.hostIds.includes(userId)) {
-      throw new Error('Game not found');
+      throw new SvoyakError('notFound', 'Game not found');
     }
     return game;
   }
@@ -206,10 +210,16 @@ export class SvoyakService {
   async undo(gameId: string, from: number): Promise<void> {
     const game = await this.requireGame(gameId);
     if (game.version !== from) throw new StaleActionError();
-    if (!game.canUndo) throw new Error('Nothing to undo');
+    if (!game.canUndo)
+      throw new SvoyakError('nothingToUndo', 'Nothing to undo');
     if (!(await this.repo.undo(gameId, from))) throw new StaleActionError();
     // The state that came back may be older than its opening's winner
-    await this.settle(gameId);
+    try {
+      await this.settle(gameId);
+    } catch (error) {
+      // The undo is saved, and the next load names the winner
+      console.error('[svoyak] settle failed after an undo', error);
+    }
   }
 
   /**
@@ -232,7 +242,8 @@ export class SvoyakService {
     onSaved: () => Promise<void>;
   }): Promise<PressResult> {
     const read = await this.repo.readForPress(gameId, seatId);
-    if (!read || !ownsSeat(read.seat, token)) throw new Error('Seat not found');
+    if (!read || !ownsSeat(read.seat, token))
+      throw new SvoyakError('notFound', 'Seat not found');
     const { game, seat } = read;
     if (game.state.phase === 'lobby') {
       if (!seat.tested) await this.repo.markTested(seatId);
@@ -258,7 +269,7 @@ export class SvoyakService {
 
     const { presses, now } = await this.repo.listPresses(openingId);
     const own = presses.find((press) => press.seatId === seatId);
-    if (!own) throw new Error('Game not found');
+    if (!own) throw new SvoyakError('notFound', 'Game not found');
     if (question.winner) {
       return this.pressResult(game, presses, own, openingId);
     }
@@ -331,7 +342,7 @@ export class SvoyakService {
   private async settle(gameId: string, openingId?: string): Promise<Settled> {
     for (let attempt = 1; ; attempt += 1) {
       const read = await this.repo.readForSettle(gameId);
-      if (!read) throw new Error('Game not found');
+      if (!read) throw new SvoyakError('notFound', 'Game not found');
       const { game, presses } = read;
       const undecided = { game, presses, saved: false, dueIn: 0 };
       const question = game.state.question;
@@ -391,7 +402,7 @@ export class SvoyakService {
     }
     const { winner } = question;
     // The press is stored: pressing again, or the next load, finds the winner
-    if (!winner) throw new Error('The game is busy, press again');
+    if (!winner) throw new SvoyakError('busy', 'The game is busy, press again');
     if (winner.seatId === own.seatId) return { result: 'won' };
     if (isLate(own, competing(game.state, presses), winner)) {
       return { result: 'late' };
@@ -406,7 +417,7 @@ export class SvoyakService {
 
   private async requireGame(gameId: string): Promise<GameRecord> {
     const game = await this.repo.findGame(gameId);
-    if (!game) throw new Error('Game not found');
+    if (!game) throw new SvoyakError('notFound', 'Game not found');
     return game;
   }
 }

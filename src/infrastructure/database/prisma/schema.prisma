@@ -167,6 +167,7 @@ model SvoyakGame {
   presses   SvoyakPress[]
   history   SvoyakHistory[]
   entries   SvoyakEntry[]
+  cards     SvoyakCard[]
 
   @@index([ownerId])
   @@map("svoyak_games")
@@ -184,17 +185,20 @@ model SvoyakHistory {
 }
 
 model SvoyakSeat {
-  id        String        @id @default(cuid())
-  gameId    String
-  name      String
-  nameKey   String
-  tokenHash String
-  moveOpen  Boolean       @default(false)
-  testedAt  DateTime?
-  joinedAt  DateTime      @default(now())
-  game      SvoyakGame    @relation(fields: [gameId], references: [id], onDelete: Cascade)
-  presses   SvoyakPress[]
-  entries   SvoyakEntry[]
+  id         String        @id @default(cuid())
+  gameId     String
+  name       String
+  nameKey    String
+  tokenHash  String
+  moveOpen   Boolean       @default(false)
+  testedAt   DateTime?
+  joinedAt   DateTime      @default(now())
+  /// The seat's score until the game's state holds one (late arrivals)
+  startScore Int           @default(0)
+  game       SvoyakGame    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  presses    SvoyakPress[]
+  entries    SvoyakEntry[]
+  cards      SvoyakCard[]
 
   @@unique([gameId, nameKey])
   @@map("svoyak_seats")
@@ -215,8 +219,10 @@ model SvoyakPress {
   @@map("svoyak_presses")
 }
 
+/// One row per seat for each time the game asks everybody to type (`askId`)
 model SvoyakEntry {
   id     String     @id @default(cuid())
+  askId  String
   gameId String
   seatId String
   bid    Int?
@@ -224,8 +230,25 @@ model SvoyakEntry {
   game   SvoyakGame @relation(fields: [gameId], references: [id], onDelete: Cascade)
   seat   SvoyakSeat @relation(fields: [seatId], references: [id], onDelete: Cascade)
 
-  @@unique([gameId, seatId])
+  @@unique([askId, seatId])
+  @@index([gameId])
   @@map("svoyak_entries")
+}
+
+/// A played card; like a press, it never rewrites the game's state
+model SvoyakCard {
+  id     String     @id @default(cuid())
+  gameId String
+  seatId String
+  /// 'shield' or 'allin'
+  card   String
+  game   SvoyakGame @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  seat   SvoyakSeat @relation(fields: [seatId], references: [id], onDelete: Cascade)
+
+  /// One card per player and game: playing one gives up the other
+  @@unique([seatId])
+  @@index([gameId])
+  @@map("svoyak_cards")
 }
 
 enum QuizStatus {

@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+// Screens, hooks and texts import DTOs only, so they find these here
+export { SVOYAK_ERROR_CODES, type SvoyakErrorCode } from '@domain/svoyak/error';
+export type { HostAction, Language } from '@domain/svoyak/state';
+
+export const LanguageSchema = z.enum(['en', 'ru']);
+
 /** A player in the game. Its id is visible to everybody and grants nothing. */
 export const PublicSeatSchema = z.object({
   id: z.string(),
@@ -18,6 +24,8 @@ export const PublicViewSchema = z.object({
   /** Rises with every change; a view with a lower one is older. */
   version: z.number(),
   joinCode: z.string(),
+  /** Phones and the remote choose their own. */
+  tvLanguage: LanguageSchema,
   phase: z.enum(['lobby', 'board', 'question', 'roundEnd', 'finished']),
   roundName: z.string().nullable(),
   /** Counts from 1. */
@@ -72,6 +80,13 @@ export const RemoteViewSchema = z.object({
   ),
   canUndo: z.boolean(),
 });
+
+export type PressResult = {
+  result: 'won' | 'lost' | 'late' | 'closed' | 'tested';
+  /** With `lost`: who was first, and by how much. */
+  winnerName?: string;
+  behindMs?: number;
+};
 
 export type PublicSeat = z.infer<typeof PublicSeatSchema>;
 export type PublicView = z.infer<typeof PublicViewSchema>;

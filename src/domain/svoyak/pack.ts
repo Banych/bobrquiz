@@ -3,7 +3,14 @@
  * Spec: docs/progress/plans/2026-12-24-svoyak-mode-design.md
  */
 
-export type CellType = 'normal' | 'cat' | 'auction' | 'safe' | 'bonus';
+export type CellType =
+  | 'normal'
+  | 'cat'
+  | 'bonus'
+  | 'double'
+  | 'thief'
+  | 'all'
+  | 'melt';
 
 /** Shown with the right answer; `from` and `to` are seconds of a video. */
 export type AnswerLink = { url: string; from?: number; to?: number };
@@ -38,7 +45,7 @@ export type PackContent = {
 /** `path` names the place the way the host sees it: "Round 1, Бобры, 300". */
 export type PackProblem = { path: string; message: string };
 
-export const MAX_ROUNDS = 5;
+export const MAX_ROUNDS = 20;
 export const MAX_THEMES = 8;
 export const MAX_CELLS = 8;
 

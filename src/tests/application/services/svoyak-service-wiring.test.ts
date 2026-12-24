@@ -17,7 +17,7 @@ const createAs = (hostIds: string | undefined, userId: string) => {
   vi.stubEnv('SVOYAK_HOST_IDS', hostIds);
   resetServices({ force: true });
   createGame.mockResolvedValue({ id: 'game-1' });
-  return getServices().svoyakService.createTestGame(userId);
+  return getServices().svoyakService.createTestGame(userId, 'en');
 };
 
 describe('svoyakService wiring (factories)', () => {

@@ -1,4 +1,8 @@
+import { SvoyakError } from './error';
 import { packProblems, type PackContent } from './pack';
+
+/** Of the texts on a screen; the pack's content is shown as written. */
+export type Language = 'en' | 'ru';
 
 export type CellRef = { theme: number; cell: number };
 
@@ -32,6 +36,8 @@ export type GameState = {
   removed: string[];
   chooser: string | null;
   question: OpenQuestion | null;
+  /** Phones and the remote choose their own. */
+  tvLanguage: Language;
 };
 
 export type HostAction =
@@ -44,6 +50,7 @@ export type HostAction =
   | { type: 'setChooser'; seatId: string }
   | { type: 'setScore'; seatId: string; score: number }
   | { type: 'removeSeat'; seatId: string }
+  | { type: 'setTvLanguage'; language: Language }
   | { type: 'endRound' }
   | { type: 'nextRound' }
   | { type: 'finish' };
@@ -72,6 +79,7 @@ export const initialState: GameState = {
   removed: [],
   chooser: null,
   question: null,
+  tvLanguage: 'en',
 };
 
 export const cellKey = ({ theme, cell }: CellRef): string => `${theme}.${cell}`;
@@ -99,19 +107,22 @@ const requireActive = (
   seatId: string
 ): void => {
   if (!activeSeats(state, ctx).includes(seatId)) {
-    throw new Error('That player is not in this game');
+    throw new SvoyakError('notFound', 'That player is not in this game');
   }
 };
 
 const requirePhase = (state: GameState, ...phases: GamePhase[]): void => {
   if (!phases.includes(state.phase)) {
-    throw new Error(`Not possible now (the game is at: ${state.phase})`);
+    throw new SvoyakError(
+      'notNow',
+      `Not possible now (the game is at: ${state.phase})`
+    );
   }
 };
 
 const requireQuestion = (state: GameState): OpenQuestion => {
   if (state.phase !== 'question' || !state.question) {
-    throw new Error('No question is open');
+    throw new SvoyakError('notNow', 'No question is open');
   }
   return state.question;
 };
@@ -162,7 +173,11 @@ const start = (
   requirePhase(state, 'lobby');
   requireActive(state, ctx, chooser);
   const [problem] = packProblems(ctx.content);
-  if (problem) throw new Error(`${problem.path}: ${problem.message}`);
+  if (problem)
+    throw new SvoyakError(
+      'packIncomplete',
+      `${problem.path}: ${problem.message}`
+    );
   return { ...state, phase: 'board', chooser };
 };
 
@@ -174,9 +189,10 @@ const openCell = (
   requirePhase(state, 'board');
   const cell =
     ctx.content.rounds[state.round]?.themes[ref.theme]?.cells[ref.cell];
-  if (!cell) throw new Error('That cell is not on the board');
+  if (!cell) throw new SvoyakError('notNow', 'That cell is not on the board');
   const key = cellKey(ref);
-  if (state.used.includes(key)) throw new Error('That cell was already played');
+  if (state.used.includes(key))
+    throw new SvoyakError('notNow', 'That cell was already played');
   return {
     ...state,
     phase: 'question',
@@ -195,7 +211,7 @@ const openCell = (
 const openBuzzer = (state: GameState, ctx: RuleContext): GameState => {
   const question = requireQuestion(state);
   if (question.opening || question.revealed) {
-    throw new Error('The buzzer cannot be opened now');
+    throw new SvoyakError('notNow', 'The buzzer cannot be opened now');
   }
   return reopenOrReveal(state, question, ctx);
 };
@@ -206,7 +222,7 @@ const judge = (
   ctx: RuleContext
 ): GameState => {
   const question = requireQuestion(state);
-  if (!question.winner) throw new Error('Nobody is answering');
+  if (!question.winner) throw new SvoyakError('notNow', 'Nobody is answering');
   const { seatId } = question.winner;
   const change = correct ? question.price : -question.price;
   const scored: GameState = {
@@ -225,7 +241,7 @@ const judge = (
 
 const backToBoard = (state: GameState, ctx: RuleContext): GameState => {
   if (!requireQuestion(state).revealed) {
-    throw new Error('Show the answer first');
+    throw new SvoyakError('notNow', 'Show the answer first');
   }
   const cellCount = ctx.content.rounds[state.round].themes.reduce(
     (sum, theme) => sum + theme.cells.length,
@@ -264,7 +280,7 @@ const removeSeat = (
 const nextRound = (state: GameState, ctx: RuleContext): GameState => {
   requirePhase(state, 'roundEnd');
   if (state.round + 1 >= ctx.content.rounds.length) {
-    throw new Error('That was the last round');
+    throw new SvoyakError('notNow', 'That was the last round');
   }
   return {
     ...state,
@@ -291,10 +307,9 @@ const pressWon = (state: GameState, action: SystemAction): GameState => {
 };
 
 /**
- * The rules of the game. Never changes `state`; throws a message the host can
- * read when the action is not possible now. A winner for an opening that is
- * already over, or a score or chooser that is already set, returns the same
- * state.
+ * The rules of the game. Never changes `state`; throws a `SvoyakError` when
+ * the action is not possible now. A winner for an opening that is already over,
+ * or a score, chooser or language that is already set, returns the same state.
  */
 export const reduce = (
   state: GameState,
@@ -314,7 +329,8 @@ export const reduce = (
       return judge(state, action.correct, ctx);
     case 'nobodyKnows': {
       const question = requireQuestion(state);
-      if (question.revealed) throw new Error('The answer is already shown');
+      if (question.revealed)
+        throw new SvoyakError('notNow', 'The answer is already shown');
       return { ...state, question: reveal(question) };
     }
     case 'backToBoard':
@@ -332,6 +348,9 @@ export const reduce = (
       };
     case 'removeSeat':
       return removeSeat(state, action.seatId, ctx);
+    case 'setTvLanguage':
+      if (state.tvLanguage === action.language) return state;
+      return { ...state, tvLanguage: action.language };
     case 'endRound':
       requirePhase(state, 'board', 'question');
       return { ...state, phase: 'roundEnd', question: null };

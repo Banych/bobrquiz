@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SvoyakError, type SvoyakErrorCode } from '@domain/svoyak/error';
 import {
   initialState,
   mayPress,
@@ -230,34 +231,72 @@ describe('seats', () => {
 });
 
 describe('refusals', () => {
-  it.each<[string, Action[]]>([
-    ['a used cell', [start('a'), ...skipCell(0, 0), open(0, 0)]],
-    ['a cell outside the board', [start('a'), open(0, 2)]],
-    ['a negative cell', [start('a'), open(0, -1)]],
-    ['a cell in the lobby', [open(0, 0)]],
-    ['a second cell during a question', [...open100, open(0, 1)]],
-    ['a judgement with no winner', [...open100, judge(true)]],
-    ['a second judgement', [...open100, won('b'), judge(true), judge(true)]],
-    ['opening the buzzer twice', [...open100, openBuzzer]],
-    ['the buzzer after the reveal', [...open100, nobodyKnows, openBuzzer]],
-    ['the board before the reveal', [...open100, backToBoard]],
+  it.each<[string, SvoyakErrorCode, Action[]]>([
+    ['a used cell', 'notNow', [start('a'), ...skipCell(0, 0), open(0, 0)]],
+    ['a cell outside the board', 'notNow', [start('a'), open(0, 2)]],
+    ['a negative cell', 'notNow', [start('a'), open(0, -1)]],
+    ['a cell in the lobby', 'notNow', [open(0, 0)]],
+    ['a second cell during a question', 'notNow', [...open100, open(0, 1)]],
+    ['a judgement with no question', 'notNow', [start('a'), judge(true)]],
+    ['a judgement with no winner', 'notNow', [...open100, judge(true)]],
+    [
+      'a second judgement',
+      'notNow',
+      [...open100, won('b'), judge(true), judge(true)],
+    ],
+    ['opening the buzzer twice', 'notNow', [...open100, openBuzzer]],
+    ['a second reveal', 'notNow', [...open100, nobodyKnows, nobodyKnows]],
+    [
+      'the buzzer after the reveal',
+      'notNow',
+      [...open100, nobodyKnows, openBuzzer],
+    ],
+    ['the board before the reveal', 'notNow', [...open100, backToBoard]],
     [
       'a round after the last',
+      'notNow',
       [start('a'), ...wholeRound, { type: 'nextRound' }],
     ],
-    ['starting with an unknown chooser', [start('z')]],
-    ['starting twice', [start('a'), start('a')]],
-    ['scoring an unknown seat', [start('a'), score('z', 1)]],
-    ['finishing in the lobby', [{ type: 'finish' }]],
-  ])('refuses %s', (_name, actions) => {
-    expect(() => play(actions)).toThrow();
+    ['starting with an unknown chooser', 'notFound', [start('z')]],
+    ['starting twice', 'notNow', [start('a'), start('a')]],
+    ['scoring an unknown seat', 'notFound', [start('a'), score('z', 1)]],
+    [
+      'an unknown chooser',
+      'notFound',
+      [start('a'), { type: 'setChooser', seatId: 'z' }],
+    ],
+    [
+      'removing a seat twice',
+      'notFound',
+      [
+        start('a'),
+        { type: 'removeSeat', seatId: 'b' },
+        { type: 'removeSeat', seatId: 'b' },
+      ],
+    ],
+    [
+      'the next round from the board',
+      'notNow',
+      [start('a'), { type: 'nextRound' }],
+    ],
+    ['ending a round in the lobby', 'notNow', [{ type: 'endRound' }]],
+    ['finishing in the lobby', 'notNow', [{ type: 'finish' }]],
+  ])('refuses %s', (_name, code, actions) => {
+    expect(() => play(actions)).toThrow(SvoyakError);
+    expect(() => play(actions)).toThrow(expect.objectContaining({ code }));
   });
 
   it('refuses to start an incomplete pack', () => {
     const ctx = makeContext();
     ctx.content.rounds[0].themes[0].cells[0].question = '';
     expect(() => reduce(initialState, start('a'), ctx)).toThrow(
-      'Round 1, Бобры, 100: question is missing'
+      new SvoyakError(
+        'packIncomplete',
+        'Round 1, Бобры, 100: question is missing'
+      )
+    );
+    expect(() => reduce(initialState, start('a'), ctx)).toThrow(
+      expect.objectContaining({ code: 'packIncomplete' })
     );
   });
 
@@ -266,6 +305,34 @@ describe('refusals', () => {
     const copy = structuredClone(before);
     reduce(before, judge(false), makeContext());
     expect(before).toEqual(copy);
+  });
+});
+
+describe('the language of the TV', () => {
+  const russian: Action = { type: 'setTvLanguage', language: 'ru' };
+
+  it('starts as English', () => {
+    expect(initialState.tvLanguage).toBe('en');
+  });
+
+  it.each<[string, Action[]]>([
+    ['lobby', []],
+    ['board', [start('a')]],
+    ['question', [...open100, won('b')]],
+    ['roundEnd', [start('a'), { type: 'endRound' }]],
+    ['finished', [start('a'), { type: 'finish' }]],
+  ])('changes alone, at: %s', (phase, actions) => {
+    const state = play(actions);
+    expect(state.phase).toBe(phase);
+    expect(reduce(state, russian, makeContext())).toEqual({
+      ...state,
+      tvLanguage: 'ru',
+    });
+  });
+
+  it('is the same state when already set', () => {
+    const state = play([russian]);
+    expect(reduce(state, russian, makeContext())).toBe(state);
   });
 });
 

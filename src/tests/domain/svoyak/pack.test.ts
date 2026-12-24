@@ -49,10 +49,10 @@ describe('packProblems', () => {
     ]);
   });
 
-  it('refuses more than 5 rounds, 8 themes or 8 cells', () => {
-    expect(packProblems(makePack(5))).toEqual([]);
-    expect(packProblems(makePack(6))).toEqual([
-      { path: 'Pack', message: 'at most 5 rounds are allowed' },
+  it('refuses more than 20 rounds, 8 themes or 8 cells', () => {
+    expect(packProblems(makePack(20))).toEqual([]);
+    expect(packProblems(makePack(21))).toEqual([
+      { path: 'Pack', message: 'at most 20 rounds are allowed' },
     ]);
 
     const wide = makePack();

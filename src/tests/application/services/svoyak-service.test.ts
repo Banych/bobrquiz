@@ -5,6 +5,8 @@ import {
   SvoyakService,
 } from '@application/services/svoyak-service';
 import { SVOYAK_TEST_PACK } from '@application/services/svoyak-test-pack';
+import { toPublicView } from '@application/mappers/svoyak-views';
+import { SvoyakError, type SvoyakErrorCode } from '@domain/svoyak/error';
 import { packProblems } from '@domain/svoyak/pack';
 import type { HostAction } from '@domain/svoyak/state';
 import { InMemorySvoyakRepository } from './in-memory-svoyak-repository';
@@ -121,7 +123,7 @@ beforeEach(async () => {
   onSaved = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
   ids = 0;
   service = newService();
-  ({ gameId } = await service.createTestGame(HOST));
+  ({ gameId } = await service.createTestGame(HOST, 'en'));
 });
 
 describe('press', () => {
@@ -550,7 +552,7 @@ describe('act', () => {
     expect((await game()).state.scores[misha.seatId]).toBe(100);
   });
 
-  it('applies setScore, setChooser and removeSeat to the newest state', async () => {
+  it('applies setScore, setChooser, removeSeat and setTvLanguage to the newest state', async () => {
     const { misha, lena, anya } = await misha300();
     const { version } = await game();
     const stale = version - 1;
@@ -568,8 +570,10 @@ describe('act', () => {
       type: 'removeSeat',
       seatId: anya.seatId,
     });
+    await service.act(gameId, stale, { type: 'setTvLanguage', language: 'ru' });
 
     const { state } = await game();
+    expect(state.tvLanguage).toBe('ru');
     expect(state.scores[lena.seatId]).toBe(250);
     expect(state.chooser).toBe(lena.seatId);
     expect(state.removed).toEqual([anya.seatId]);
@@ -685,6 +689,25 @@ describe('undo', () => {
     expect(await result).toEqual({ result: 'won' });
   });
 
+  it('succeeds when the settle after it fails, and logs that', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { misha } = await openGame();
+    await act({ type: 'setScore', seatId: misha.seatId, score: 250 });
+    const failure = new Error('connection lost');
+    repo.afterSettleRead = async () => {
+      repo.afterSettleRead = null;
+      throw failure;
+    };
+
+    await expect(
+      service.undo(gameId, (await game()).version)
+    ).resolves.toBeUndefined();
+
+    expect((await game()).state.scores).toEqual({});
+    expect(log).toHaveBeenCalledWith(expect.any(String), failure);
+    log.mockRestore();
+  });
+
   it('refuses when nothing is kept, and when out of date', async () => {
     await expect(service.undo(gameId, 0)).rejects.toThrow('Nothing to undo');
 
@@ -771,7 +794,7 @@ describe('who may do what', () => {
   });
 
   it('createTestGame refuses a user who may not host', async () => {
-    await expect(service.createTestGame(OTHER_HOST)).rejects.toThrow(
+    await expect(service.createTestGame(OTHER_HOST, 'en')).rejects.toThrow(
       'Not found'
     );
   });
@@ -790,12 +813,18 @@ describe('games', () => {
     expect(joinCode).toMatch(/^[A-HJ-NP-Z2-9]{4}$/);
   });
 
+  it('takes the language of the TV', async () => {
+    const created = await service.createTestGame(HOST, 'ru');
+    const { game: record, seats } = await service.load(created.gameId);
+    expect(toPublicView(record, seats).tvLanguage).toBe('ru');
+  });
+
   it('tries another code when one is taken, but not for ever', async () => {
     repo.takenCodes = 2;
-    expect((await service.createTestGame(HOST)).gameId).toBeTruthy();
+    expect((await service.createTestGame(HOST, 'en')).gameId).toBeTruthy();
 
     repo.takenCodes = 100;
-    await expect(service.createTestGame(HOST)).rejects.toThrow(
+    await expect(service.createTestGame(HOST, 'en')).rejects.toThrow(
       'No free join code'
     );
   });
@@ -815,5 +844,129 @@ describe('games', () => {
       hostIds: [],
     });
     expect(await closed.listGames(HOST)).toEqual([]);
+  });
+});
+
+describe('every refusal has a code', () => {
+  const press = (over: Partial<Player & { gameId: string }> = {}) =>
+    service.press({
+      gameId,
+      seatId: 'nope',
+      token: 'nope',
+      openingId: null,
+      reactionMs: 0,
+      onSaved,
+      ...over,
+    });
+  const code = async () => (await game()).joinCode;
+
+  it.each<[string, SvoyakErrorCode, () => Promise<unknown>]>([
+    [
+      'a test game of a user who may not host',
+      'notFound',
+      () => service.createTestGame(OTHER_HOST, 'en'),
+    ],
+    [
+      'no free join code',
+      'busy',
+      () => {
+        repo.takenCodes = 100;
+        return service.createTestGame(HOST, 'en');
+      },
+    ],
+    ['joining an unknown code', 'notFound', () => service.join('????', 'Аня')],
+    [
+      'joining a finished game',
+      'gameOver',
+      async () => {
+        await openGame();
+        await act({ type: 'finish' });
+        return join('Поздний');
+      },
+    ],
+    [
+      'joining a full game',
+      'gameFull',
+      async () => {
+        for (let n = 1; n <= 30; n += 1) await join(`Player ${n}`);
+        return join('Player 31');
+      },
+    ],
+    [
+      'joining under a taken name',
+      'nameTaken',
+      async () => {
+        await join('Аня');
+        return service.join(await code(), 'аня');
+      },
+    ],
+    [
+      'an unknown seat',
+      'notFound',
+      () => service.assertSeat(gameId, 'nope', 'nope'),
+    ],
+    [
+      'a wrong token',
+      'notFound',
+      async () => {
+        const { seatId } = await join('Миша');
+        return service.assertSeat(gameId, seatId, 'nope');
+      },
+    ],
+    [
+      'the game of another host',
+      'notFound',
+      () => service.assertOwner(gameId, OTHER_HOST),
+    ],
+    ['a missing game', 'notFound', () => service.assertOwner('nope', HOST)],
+    ['loading a missing game', 'notFound', () => service.load('nope')],
+    [
+      'an action in a missing game',
+      'notFound',
+      () => service.act('nope', 0, { type: 'finish' }),
+    ],
+    [
+      'an action out of date',
+      'stale',
+      () => service.act(gameId, 7, { type: 'finish' }),
+    ],
+    [
+      'an action the rules refuse',
+      'notNow',
+      () => service.act(gameId, 0, { type: 'finish' }),
+    ],
+    ['an undo out of date', 'stale', () => service.undo(gameId, 7)],
+    [
+      'an undo with nothing kept',
+      'nothingToUndo',
+      () => service.undo(gameId, 0),
+    ],
+    ['a press of an unknown seat', 'notFound', () => press()],
+    [
+      'a press with a wrong token',
+      'notFound',
+      async () => press({ seatId: (await join('Миша')).seatId }),
+    ],
+    [
+      'a press whose winner could not be saved',
+      'busy',
+      async () => {
+        const { misha } = await openGame();
+        const { result } = await pressAt(misha, 500, 430);
+        const bump = async () => {
+          const { version, state } = await game();
+          repo.beforeSave = null;
+          await repo.saveState({ gameId, from: version, state });
+          repo.beforeSave = bump;
+        };
+        repo.beforeSave = bump;
+        await passTime(450);
+        return result;
+      },
+    ],
+  ])('%s', async (_, expected, refused) => {
+    const error = await refused().catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(SvoyakError);
+    expect(error).toMatchObject({ code: expected });
   });
 });

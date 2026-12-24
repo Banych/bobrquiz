@@ -9,6 +9,7 @@ const publicView = {
   gameId: 'g1',
   version: 3,
   joinCode: 'ABCD',
+  tvLanguage: 'ru',
   phase: 'question',
   roundName: 'Round 1',
   roundNumber: 1,
@@ -33,6 +34,7 @@ describe('svoyak view schemas', () => {
 
   it.each([
     ['an unknown phase', { phase: 'paused' }],
+    ['an unknown language', { tvLanguage: 'de' }],
     ['a missing version', { version: undefined }],
     ['a question without its opening', { question: { theme: 'Бобры' } }],
   ])('refuses %s', (_, over) => {

@@ -14,7 +14,12 @@ import type {
   SeatRecord,
 } from '@domain/repositories/svoyak-repository';
 import type { Press } from '@domain/svoyak/buzzer';
-import type { CellType, PackContent } from '@domain/svoyak/pack';
+import type {
+  CellType,
+  PackCell,
+  PackContent,
+  SupergameTheme,
+} from '@domain/svoyak/pack';
 import {
   initialState,
   reduce,
@@ -22,9 +27,35 @@ import {
   type HostAction,
   type SystemAction,
 } from '@domain/svoyak/state';
-import { makeCell, makePack } from '../../domain/svoyak/fixtures';
+import { makePack } from '../../domain/svoyak/fixtures';
 
-const SPECIAL: CellType[] = ['cat', 'auction', 'safe', 'bonus'];
+const SPECIAL: CellType[] = ['cat', 'bonus', 'double', 'thief', 'all', 'melt'];
+
+/** `Required`: a field added to the pack later must be marked here too. */
+const markedCell = (
+  price: number,
+  type: CellType,
+  place: string
+): Required<PackCell> => ({
+  price,
+  type,
+  question: `Q-${place}`,
+  answer: `A-${place}`,
+  note: `N-${place}`,
+  points: 777,
+  clipId: `C-${place}`,
+  answerClipId: `D-${place}`,
+  answerLink: { url: `L-${place}` },
+});
+
+const MARKED_SUPERGAME_THEME: Required<SupergameTheme> = {
+  name: 'S-9-9-9',
+  question: 'Q-9-9-9',
+  answer: 'A-9-9-9',
+  clipId: 'C-9-9-9',
+  answerClipId: 'D-9-9-9',
+  answerLink: { url: 'L-9-9-9' },
+};
 
 /** Every hidden text is a marker that ends in "round-theme-cell". */
 const markedContent = (): PackContent => {
@@ -36,22 +67,15 @@ const markedContent = (): PackContent => {
       themes: round.themes.map((theme, t) => ({
         ...theme,
         cells: theme.cells.map(({ price }, c) =>
-          makeCell(price, {
-            type: SPECIAL[(t * 2 + c) % SPECIAL.length],
-            question: `Q-${r}-${t}-${c}`,
-            answer: `A-${r}-${t}-${c}`,
-            note: `N-${r}-${t}-${c}`,
-            points: 777,
-            clipId: `C-${r}-${t}-${c}`,
-            answerClipId: `D-${r}-${t}-${c}`,
-            answerLink: { url: `L-${r}-${t}-${c}` },
-          })
+          markedCell(
+            price,
+            SPECIAL[(r * 4 + t * 2 + c) % SPECIAL.length],
+            `${r}-${t}-${c}`
+          )
         ),
       })),
     })),
-    supergame: {
-      themes: [{ name: 'S-9-9-9', question: 'Q-9-9-9', answer: 'A-9-9-9' }],
-    },
+    supergame: { themes: [MARKED_SUPERGAME_THEME] },
   };
 };
 
@@ -175,7 +199,7 @@ describe.each(PHASES)('what each view leaves out: %s', (_, state) => {
     ];
     for (const view of views) {
       expect(JSON.stringify(view)).not.toMatch(
-        /"type"|"points"|777|cat|auction|safe|bonus|secret/
+        /"type"|"points"|777|"(cat|bonus|double|thief|all|melt)"|secret/
       );
     }
   });
@@ -198,6 +222,7 @@ describe('toPublicView', () => {
       gameId: 'g1',
       version: 7,
       joinCode: 'ABCD',
+      tvLanguage: 'en',
       phase: 'lobby',
       roundName: 'Round 1',
       roundNumber: 1,
@@ -211,6 +236,11 @@ describe('toPublicView', () => {
       chooser: null,
       question: null,
     });
+  });
+
+  it('tells the language of the TV', () => {
+    const state: GameState = { ...board, tvLanguage: 'ru' };
+    expect(toPublicView(makeGame(state), SEATS).tvLanguage).toBe('ru');
   });
 
   it('has no round name when the pack has no rounds yet', () => {

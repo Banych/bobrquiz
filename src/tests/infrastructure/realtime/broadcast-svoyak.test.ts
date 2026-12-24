@@ -23,6 +23,7 @@ const view: PublicView = {
   gameId: 'g1',
   version: 1,
   joinCode: 'ABCD',
+  tvLanguage: 'en',
   phase: 'lobby',
   roundName: 'Round 1',
   roundNumber: 1,
