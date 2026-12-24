@@ -1,9 +1,9 @@
 # Svoyak mode: a «Своя игра» game for New Year's Eve
 
-Status: Draft, waiting for Vlad's approval
+Status: Approved design, pending implementation plan
 
-"Vlad" marks what Vlad decided. "My call" marks what the author filled in; those can be
-overruled while reading.
+"Vlad" marks what Vlad decided. "My call" marks what the author filled in; Vlad accepted these
+when approving the design on 2026-12-24.
 
 ## Why
 
@@ -192,8 +192,8 @@ Without a supergame in the file, the game goes from the last round to the final 
   by how much.
 - Lobby check: in the lobby each phone's button lights its seat on the TV, so every phone is
   proven before the game starts (my call).
-- Target: the winner is on the TV within 1 s of the first press, 95 times out of 100, on 12
-  real phones. This has not been measured; it is the first thing to build and test.
+- Target: the winner is on the TV within 1 s of the first press, 95 times out of 100, with
+  12 phones (3–5 real, the rest scripted). This has not been measured; it is the first thing to build and test.
 - The buzzer sits behind one replaceable interface. If 95 in 100 take more than 1.5 s, or a
   press is lost, Vlad decides whether to move it to direct messaging (approach C); the winner is
   still saved to the database. That is paid for by cutting import preview and answer links
@@ -319,8 +319,8 @@ screen but not drop its content without asking.
 | Import | Paste, then a board preview with bad cells in red |
 
 - The TV begins with "Start the show" and a test sound, because browsers block sound until a click.
-- Guest screens (TV and phones) are in Russian; remote and editor in English (**my proposal,
-  waiting for Vlad**).
+- Every screen is in English (Vlad), like the rest of the app. Content, and the names of the
+  special cells, stay in Russian.
 
 ## Security
 
@@ -339,8 +339,8 @@ screen but not drop its content without asking.
 ## Order of work
 
 The buzzer is built first inside step 1, against a fixed test board, before import and undo.
-It is tested with 12 scripted phones and as many real ones as Vlad can gather (**number and
-day waiting for Vlad**), on production, because timings from a local server do not carry over.
+It is tested with 12 scripted phones and 3–5 real ones on December 26 or 27, on production
+(Vlad), because timings from a local server do not carry over.
 All tables are added in one migration in step 1, so production needs one migration, run only
 when Vlad asks for it (my call). The rehearsal also runs on production.
 
@@ -359,8 +359,8 @@ If time runs short, cut in this order: import preview (keep the error list), ans
 visual polish beyond board and buzzer, bonus cells, supergame. Never cut: buzzer test, undo,
 question clips, rehearsal.
 
-This work is outside the current milestone, "Anyone can host". It needs Vlad's explicit
-exception (**waiting for Vlad**).
+This work is outside the current milestone, "Anyone can host". Vlad made an exception on
+2026-12-24: that milestone is paused until after the party.
 
 ## Left to the builder
 
