@@ -16,6 +16,7 @@ import {
 import { SvoyakError } from '@domain/svoyak/error';
 import {
   initialState,
+  MAX_SEATS,
   mayPress,
   reduce,
   type GameState,
@@ -25,7 +26,6 @@ import {
 import { generateShortCode } from '@lib/join-code';
 import { SVOYAK_TEST_PACK } from './svoyak-test-pack';
 
-export const MAX_SEATS = 30;
 /** How often a save is tried again when another one came first. */
 const MAX_SAVES = 5;
 const MAX_CODES = 5;
@@ -101,6 +101,18 @@ const isUnseen = (
     question.winner === null &&
     !presses.some(({ id }) => id === own.id)
   );
+};
+
+/** What it tells is stored by now, and polling shows it: only log a failure. */
+const notify = async (
+  name: string,
+  callback: () => Promise<void>
+): Promise<void> => {
+  try {
+    await callback();
+  } catch (error) {
+    console.error(`[svoyak] ${name} failed`, error);
+  }
 };
 
 export class SvoyakService {
@@ -224,7 +236,8 @@ export class SvoyakService {
 
   /**
    * Stores a press, waits for the window without holding a connection, and
-   * says how it ended. `onSaved` runs only in the call that saved the winner.
+   * says how it ended. `onSaved` runs only in the call that saved the winner,
+   * `onTested` only in the one that lit the seat in the lobby.
    */
   async press({
     gameId,
@@ -233,6 +246,7 @@ export class SvoyakService {
     openingId,
     reactionMs,
     onSaved,
+    onTested,
   }: {
     gameId: string;
     seatId: string;
@@ -240,13 +254,16 @@ export class SvoyakService {
     openingId: string | null;
     reactionMs: number;
     onSaved: () => Promise<void>;
+    onTested: () => Promise<void>;
   }): Promise<PressResult> {
     const read = await this.repo.readForPress(gameId, seatId);
     if (!read || !ownsSeat(read.seat, token))
       throw new SvoyakError('notFound', 'Seat not found');
     const { game, seat } = read;
     if (game.state.phase === 'lobby') {
-      if (!seat.tested) await this.repo.markTested(seatId);
+      if (!seat.tested && (await this.repo.markTested(seatId))) {
+        await notify('onTested', onTested);
+      }
       return { result: 'tested' };
     }
     const question = game.state.question;
@@ -286,17 +303,7 @@ export class SvoyakService {
       if (settled.dueIn > 0) await this.deps.wait(settled.dueIn + delay);
       settled = await this.settleTogether(gameId, openingId);
     }
-    if (settled.saved) {
-      try {
-        await onSaved();
-      } catch (error) {
-        // The winner is stored, and polling shows it
-        console.error(
-          '[svoyak] onSaved failed after a winner was saved',
-          error
-        );
-      }
-    }
+    if (settled.saved) await notify('onSaved', onSaved);
     return this.pressResult(settled.game, settled.presses, own, openingId);
   }
 

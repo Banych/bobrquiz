@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServices } from '@application/services/factories';
 import { svoyakErrorResponse } from '../../../../error-response';
-import { seatToken } from '../../../../request';
+import { requireIds, seatToken } from '../../../../request';
 
 type RouteContext = { params: Promise<{ gameId: string; seatId: string }> };
 
@@ -9,6 +9,7 @@ type RouteContext = { params: Promise<{ gameId: string; seatId: string }> };
 export async function GET(request: Request, { params }: RouteContext) {
   try {
     const { gameId, seatId } = await params;
+    requireIds(gameId, seatId);
     const { id, name } = await getServices().svoyakService.assertSeat(
       gameId,
       seatId,

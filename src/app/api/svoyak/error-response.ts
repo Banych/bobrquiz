@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { SvoyakError } from '@domain/svoyak/error';
+import { SvoyakError } from '@application/dtos/svoyak.dto';
 
 /** A refusal by a route itself, before the service is asked. */
 export class RouteRefusal extends Error {

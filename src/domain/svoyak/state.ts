@@ -71,6 +71,9 @@ export type RuleContext = {
   newId: () => string;
 };
 
+/** Seats a game may have, removed ones included. */
+export const MAX_SEATS = 30;
+
 export const initialState: GameState = {
   phase: 'lobby',
   round: 0,

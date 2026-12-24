@@ -127,6 +127,39 @@ describe('request schemas', () => {
     ).toEqual({ joinCode: 'AB2D', name: 'Аня' });
   });
 
+  it.each(['Аня', 'Ann Lee', "O'Neil №2", 'Миша 🦫', '👩\u{200d}🚀', 'Лена\n'])(
+    'accepts the name %j',
+    (name) => {
+      const joined = JoinRequestSchema.parse({ joinCode: 'ABCD', name });
+      expect(joined.name).toBe(name.trim());
+    }
+  );
+
+  it.each(['\x00', '\n', '\x1b', '\x7f', '\x85'])(
+    'refuses the control character %j in a code, a name and an id',
+    (character) => {
+      const text = `A${character}B`;
+      const refused = [
+        JoinRequestSchema.safeParse({ joinCode: text, name: 'Аня' }),
+        JoinRequestSchema.safeParse({ joinCode: 'ABCD', name: text }),
+        PressRequestSchema.safeParse({
+          seatId: text,
+          openingId: null,
+          reactionMs: 0,
+        }),
+        PressRequestSchema.safeParse({
+          seatId: 's1',
+          openingId: text,
+          reactionMs: 0,
+        }),
+        HostActionSchema.safeParse({ ...ACTIONS.setChooser, seatId: text }),
+      ];
+      expect(refused.map(({ success }) => success)).toEqual(
+        Array(5).fill(false)
+      );
+    }
+  );
+
   it.each([
     [0, true],
     [600_000, true],

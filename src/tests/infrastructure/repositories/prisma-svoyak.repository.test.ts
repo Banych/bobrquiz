@@ -9,7 +9,7 @@ const db = vi.hoisted(() => ({
   $transaction: vi.fn(),
   svoyakGame: { create: vi.fn(), updateMany: vi.fn() },
   svoyakHistory: { create: vi.fn(), findFirst: vi.fn(), delete: vi.fn() },
-  svoyakSeat: { create: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+  svoyakSeat: { create: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
   svoyakPress: { createMany: vi.fn() },
 }));
 
@@ -325,6 +325,22 @@ describe('presses', () => {
     expect(await repository.listPresses('opening-1')).toEqual({
       presses: [],
       now: 1_000_450,
+    });
+  });
+});
+
+describe('markTested', () => {
+  it.each([
+    [1, true],
+    [0, false],
+  ])('changes %d untested seats: %s', async (count, marked) => {
+    db.svoyakSeat.updateMany.mockResolvedValueOnce({ count });
+
+    expect(await repository.markTested('seat-1')).toBe(marked);
+
+    expect(db.svoyakSeat.updateMany).toHaveBeenCalledWith({
+      where: { id: 'seat-1', testedAt: null },
+      data: { testedAt: expect.any(Date) },
     });
   });
 });

@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { IdSchema, SvoyakError } from '@application/dtos/svoyak.dto';
 import { getServices } from '@application/services/factories';
 import { getCurrentUserId } from '@infrastructure/auth/get-current-user';
 import { checkRateLimit, enforceRateLimit } from '@lib/rate-limit';
@@ -32,9 +33,20 @@ export const requireUser = async (): Promise<string> => {
   return userId;
 };
 
+/**
+ * Ids from the address. One that cannot exist, such as one with a NUL, is not
+ * found: the database would fail on it.
+ */
+export const requireIds = (...ids: string[]): void => {
+  if (!ids.every((id) => IdSchema.safeParse(id).success)) {
+    throw new SvoyakError('notFound', 'Not found');
+  }
+};
+
 /** Call it before reading the body: another host learns nothing from a 400. */
 export const requireOwner = async (gameId: string): Promise<void> => {
   const userId = await requireUser();
+  requireIds(gameId);
   await getServices().svoyakService.assertOwner(gameId, userId);
 };
 

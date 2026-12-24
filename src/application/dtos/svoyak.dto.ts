@@ -2,9 +2,17 @@ import { z } from 'zod';
 import type { HostAction } from '@domain/svoyak/state';
 import { PlayerNameSchema } from './player.dto';
 
-// Screens, hooks and texts import DTOs only, so they find these here
-export { SVOYAK_ERROR_CODES, type SvoyakErrorCode } from '@domain/svoyak/error';
-export type { HostAction, Language } from '@domain/svoyak/state';
+// Screens, routes and texts import DTOs only, so they find these here
+export {
+  SVOYAK_ERROR_CODES,
+  SvoyakError,
+  type SvoyakErrorCode,
+} from '@domain/svoyak/error';
+export {
+  MAX_SEATS,
+  type HostAction,
+  type Language,
+} from '@domain/svoyak/state';
 
 export const LanguageSchema = z.enum(['en', 'ru']);
 
@@ -83,8 +91,19 @@ export const RemoteViewSchema = z.object({
   canUndo: z.boolean(),
 });
 
+/**
+ * Postgres cannot store a NUL, and no other control character belongs in a
+ * line of text. Joined emoji pass: their joiner is not a control character.
+ */
+const isPlainLine = (text: string): boolean => !/\p{Cc}/u.test(text);
+const PLAIN_LINE = 'Control characters are not allowed';
+
 /** Ids are made by the server; the cap keeps a long one out of the queries. */
-const IdSchema = z.string().min(1).max(64);
+export const IdSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .refine(isPlainLine, PLAIN_LINE);
 /** The version of the game that the host was looking at. */
 const VersionSchema = z.int().min(0);
 const IndexSchema = z.int().min(0);
@@ -121,8 +140,14 @@ export const CreateTestGameRequestSchema = z.object({
 });
 
 export const JoinRequestSchema = z.object({
-  joinCode: z.string().trim().toUpperCase().min(1).max(20),
-  name: PlayerNameSchema,
+  joinCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .min(1)
+    .max(20)
+    .refine(isPlainLine, PLAIN_LINE),
+  name: PlayerNameSchema.refine(isPlainLine, PLAIN_LINE),
 });
 
 export const PressRequestSchema = z.object({

@@ -133,7 +133,9 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
   async markTested(seatId: string) {
     this.calls.push('markTested');
     const seat = this.seats.find(({ id }) => id === seatId);
-    if (seat) seat.tested = true;
+    if (!seat || seat.tested) return false;
+    seat.tested = true;
+    return true;
   }
 
   async readForPress(gameId: string, seatId: string) {

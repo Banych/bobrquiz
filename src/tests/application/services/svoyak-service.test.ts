@@ -21,6 +21,7 @@ let service: SvoyakService;
 /** Every `wait` the service asked for; `passTime` ends the ones that are due. */
 let waits: { ms: number; until: number; end: () => void }[];
 let onSaved: ReturnType<typeof vi.fn<() => Promise<void>>>;
+let onTested: ReturnType<typeof vi.fn<() => Promise<void>>>;
 let gameId: string;
 
 /** Lets everything that isn't waiting for `wait` run to its end. */
@@ -84,6 +85,7 @@ const pressAt = async (
     openingId: opening.id,
     reactionMs,
     onSaved,
+    onTested,
   });
   // A test that expects a refusal looks at it later
   result.catch(() => undefined);
@@ -121,6 +123,7 @@ beforeEach(async () => {
   repo = new InMemorySvoyakRepository();
   waits = [];
   onSaved = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+  onTested = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
   ids = 0;
   service = newService();
   ({ gameId } = await service.createTestGame(HOST, 'en'));
@@ -168,6 +171,7 @@ describe('press', () => {
       openingId: current,
       reactionMs: 300,
       onSaved,
+      onTested,
     });
     await flush();
 
@@ -183,20 +187,50 @@ describe('press', () => {
     expect(presses.map(({ reactionMs }) => reactionMs)).toEqual([500, 80]);
   });
 
-  it('lights the seat in the lobby', async () => {
-    const misha = await join('Миша');
+  describe('in the lobby', () => {
+    const testPress = (player: Player) =>
+      service.press({
+        gameId,
+        ...player,
+        openingId: null,
+        reactionMs: 0,
+        onSaved,
+        onTested,
+      });
 
-    const result = await service.press({
-      gameId,
-      ...misha,
-      openingId: null,
-      reactionMs: 0,
-      onSaved,
+    it('lights the seat, and tells it once', async () => {
+      const misha = await join('Миша');
+
+      expect(await testPress(misha)).toEqual({ result: 'tested' });
+      expect((await repo.listSeats(gameId))[0].tested).toBe(true);
+      expect(onTested).toHaveBeenCalledTimes(1);
+
+      expect(await testPress(misha)).toEqual({ result: 'tested' });
+      expect(onTested).toHaveBeenCalledTimes(1);
+      expect(onSaved).not.toHaveBeenCalled();
     });
 
-    expect(result).toEqual({ result: 'tested' });
-    expect((await repo.listSeats(gameId))[0].tested).toBe(true);
-    expect(onSaved).not.toHaveBeenCalled();
+    it('tells it once for two presses at the same moment', async () => {
+      const misha = await join('Миша');
+
+      const results = await Promise.all([testPress(misha), testPress(misha)]);
+
+      expect(results).toEqual([{ result: 'tested' }, { result: 'tested' }]);
+      expect(onTested).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns its result when onTested fails', async () => {
+      const log = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => undefined);
+      const misha = await join('Миша');
+      const failure = new Error('no broadcast');
+      onTested.mockRejectedValue(failure);
+
+      expect(await testPress(misha)).toEqual({ result: 'tested' });
+      expect(log).toHaveBeenCalledWith(expect.any(String), failure);
+      log.mockRestore();
+    });
   });
 
   it('refuses a wrong token and stores nothing', async () => {
@@ -211,7 +245,7 @@ describe('press', () => {
 
   it('is closed for an old opening and for no opening', async () => {
     const { misha } = await openGame();
-    const input = { gameId, ...misha, reactionMs: 300, onSaved };
+    const input = { gameId, ...misha, reactionMs: 300, onSaved, onTested };
 
     const old = await service.press({ ...input, openingId: 'opening-old' });
     const none = await service.press({ ...input, openingId: null });
@@ -856,6 +890,7 @@ describe('every refusal has a code', () => {
       openingId: null,
       reactionMs: 0,
       onSaved,
+      onTested,
       ...over,
     });
   const code = async () => (await game()).joinCode;

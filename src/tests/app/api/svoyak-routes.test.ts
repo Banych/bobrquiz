@@ -414,6 +414,7 @@ describe('POST press', () => {
       openingId: 'o1',
       reactionMs: 300,
       onSaved: expect.any(Function),
+      onTested: expect.any(Function),
     });
     expect(mocks.broadcastState).not.toHaveBeenCalled();
     expect(mocks.broadcastRefresh).not.toHaveBeenCalled();
@@ -434,17 +435,30 @@ describe('POST press', () => {
     expect(mocks.broadcastState).toHaveBeenCalledTimes(1);
   });
 
-  it('refreshes the screens after a test press in the lobby', async () => {
-    mocks.service.press.mockResolvedValue({ result: 'tested' });
-    const response = await press(
-      post(
-        { seatId: 's1', openingId: null, reactionMs: 0 },
-        { 'x-seat-token': TOKEN }
-      ),
-      ctx
+  it('refreshes the screens only for the press that lit the seat', async () => {
+    let lit = false;
+    mocks.service.press.mockImplementation(
+      async ({ onTested }: { onTested: () => Promise<void> }) => {
+        if (!lit) await onTested();
+        lit = true;
+        return { result: 'tested' };
+      }
     );
-    expect(await response.json()).toEqual({ result: 'tested' });
+    const testPress = async () => {
+      const response = await press(
+        post(
+          { seatId: 's1', openingId: null, reactionMs: 0 },
+          { 'x-seat-token': TOKEN }
+        ),
+        ctx
+      );
+      return response.json();
+    };
+
+    expect(await testPress()).toEqual({ result: 'tested' });
     expect(mocks.broadcastRefresh).toHaveBeenCalledExactlyOnceWith('g1');
+    expect(await testPress()).toEqual({ result: 'tested' });
+    expect(mocks.broadcastRefresh).toHaveBeenCalledTimes(1);
   });
 
   it('answers a missing, a wrong token and an unknown seat alike', async () => {
@@ -491,12 +505,32 @@ describe('POST press', () => {
     expect((await pressAs('s1')).status).toBe(200);
   });
 
-  it('stops random tokens from one address after 600 in a minute', async () => {
-    for (let n = 1; n <= 600; n += 1) {
+  it('lets 12 seats on one address press 60 times each', async () => {
+    mocks.service.press.mockResolvedValue({ result: 'late' });
+    for (let n = 1; n <= 12; n += 1) {
+      const token = `token-${n}`;
+      for (let i = 1; i <= 60; i += 1) {
+        expect((await pressAs(`seat-${n}`, { token })).status).toBe(200);
+      }
+    }
+    expect(mocks.service.press).toHaveBeenCalledTimes(720);
+  });
+
+  it('a seat far over its limit takes nothing from its neighbours', async () => {
+    for (let n = 1; n <= 2000; n += 1) await pressAs('s1');
+    expect((await pressAs('s1')).status).toBe(429);
+    expect((await pressAs('s2')).status).toBe(200);
+    expect(mocks.service.press).toHaveBeenCalledTimes(61);
+  });
+
+  it('stops random tokens from one address after 1800 in a minute', async () => {
+    for (let n = 1; n <= 1800; n += 1) {
       expect((await pressAs('s1', { token: `random-${n}` })).status).toBe(404);
     }
-    expect((await pressAs('s1', { token: 'random-601' })).status).toBe(429);
-    expect(mocks.service.press).toHaveBeenCalledTimes(600);
+    const response = await pressAs('s1', { token: 'random-1801' });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual(TOO_MANY);
+    expect(mocks.service.press).toHaveBeenCalledTimes(1800);
     expect((await pressAs('s1', { ip: '2.2.2.2' })).status).toBe(200);
   });
 });
@@ -586,4 +620,53 @@ describe('a saved action or undo', () => {
       expect(log).toHaveBeenCalledWith(expect.any(String), failure);
     }
   );
+});
+
+describe('a control character, which the database cannot store', () => {
+  const NUL = '\x00';
+  const badGame = { params: Promise.resolve({ gameId: `g1${NUL}` }) };
+  const token = { 'x-seat-token': TOKEN };
+  const pressBody = { seatId: 's1', openingId: 'o1', reactionMs: 300 };
+  const seatWith = (gameId: string, seatId: string) =>
+    seat(get(token), { params: Promise.resolve({ gameId, seatId }) });
+
+  const expectNothingAsked = () =>
+    Object.values(mocks.service).forEach((method) =>
+      expect(method).not.toHaveBeenCalled()
+    );
+
+  it.each<[string, () => Promise<Response>]>([
+    ['GET game', () => publicView(get(), badGame)],
+    ['GET tv', () => tvView(get(), badGame)],
+    ['GET remote', () => remoteView(get(), badGame)],
+    ['POST actions', () => act(post(finish), badGame)],
+    ['POST undo', () => undo(post({ from: 4 }), badGame)],
+    ['POST press', () => press(post(pressBody, token), badGame)],
+    ['GET seat, in the game', () => seatWith(`g1${NUL}`, 's1')],
+    ['GET seat, in the seat', () => seatWith('g1', `s1${NUL}`)],
+  ])('in the address is 404: %s', async (_, call) => {
+    const response = await call();
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ code: 'notFound' });
+    expectNothingAsked();
+  });
+
+  it('in the address of a host route is still 401 when signed out', async () => {
+    vi.mocked(getCurrentUserId).mockResolvedValue(null);
+    expect((await tvView(get(), badGame)).status).toBe(401);
+  });
+
+  it.each<[string, () => Promise<Response>]>([
+    ['join code', () => join(post({ joinCode: `AB${NUL}D`, name: 'Аня' }))],
+    ['name', () => join(post({ joinCode: 'ABCD', name: `А${NUL}ня` }))],
+    [
+      'seat id',
+      () => press(post({ ...pressBody, seatId: `s${NUL}1` }, token), ctx),
+    ],
+  ])('in the body is 400: %s', async (_, call) => {
+    const response = await call();
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual(BAD_INPUT);
+    expectNothingAsked();
+  });
 });

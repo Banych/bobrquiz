@@ -3,6 +3,7 @@ import { toPublicView } from '@application/mappers/svoyak-views';
 import { getServices } from '@application/services/factories';
 import { sendView } from '../../broadcast';
 import { svoyakErrorResponse } from '../../error-response';
+import { requireIds } from '../../request';
 
 type RouteContext = { params: Promise<{ gameId: string }> };
 
@@ -10,6 +11,7 @@ type RouteContext = { params: Promise<{ gameId: string }> };
 export async function GET(_request: Request, { params }: RouteContext) {
   try {
     const { gameId } = await params;
+    requireIds(gameId);
     const { game, seats, settled } =
       await getServices().svoyakService.load(gameId);
     const view = toPublicView(game, seats);

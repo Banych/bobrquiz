@@ -64,7 +64,8 @@ export interface ISvoyakRepository {
     name: string;
     tokenHash: string;
   }): Promise<SeatRecord | null>;
-  markTested(seatId: string): Promise<void>;
+  /** True only for the call that changed it. */
+  markTested(seatId: string): Promise<boolean>;
   /** One statement: the game and this seat, or null when either is missing. */
   readForPress(
     gameId: string,

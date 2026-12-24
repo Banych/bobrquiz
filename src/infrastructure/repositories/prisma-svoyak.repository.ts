@@ -175,11 +175,12 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
     }
   }
 
-  async markTested(seatId: string): Promise<void> {
-    await prisma.svoyakSeat.update({
-      where: { id: seatId },
+  async markTested(seatId: string): Promise<boolean> {
+    const { count } = await prisma.svoyakSeat.updateMany({
+      where: { id: seatId, testedAt: null },
       data: { testedAt: new Date() },
     });
+    return count > 0;
   }
 
   async readForPress(
