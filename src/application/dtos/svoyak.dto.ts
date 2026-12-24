@@ -98,6 +98,12 @@ export const RemoteViewSchema = z.object({
 const isPlainLine = (text: string): boolean => !/\p{Cc}/u.test(text);
 const PLAIN_LINE = 'Control characters are not allowed';
 
+/** Turned text could make one player look like another. */
+const hasNoTurnedText = (text: string): boolean =>
+  !/[\u{202a}-\u{202e}\u{2066}-\u{2069}]/u.test(text);
+/** Invisible characters alone would be a player without a name. */
+const isVisible = (text: string): boolean => /[^\p{Cf}\s]/u.test(text);
+
 /** Ids are made by the server; the cap keeps a long one out of the queries. */
 export const IdSchema = z
   .string()
@@ -147,7 +153,9 @@ export const JoinRequestSchema = z.object({
     .min(1)
     .max(20)
     .refine(isPlainLine, PLAIN_LINE),
-  name: PlayerNameSchema.refine(isPlainLine, PLAIN_LINE),
+  name: PlayerNameSchema.refine(isPlainLine, PLAIN_LINE)
+    .refine(hasNoTurnedText, 'Text direction marks are not allowed')
+    .refine(isVisible, 'A name must be visible'),
 });
 
 export const PressRequestSchema = z.object({

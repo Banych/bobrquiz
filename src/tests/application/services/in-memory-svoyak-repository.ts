@@ -6,7 +6,7 @@ import {
 } from '@domain/repositories/svoyak-repository';
 import type { Press } from '@domain/svoyak/buzzer';
 import type { PackContent } from '@domain/svoyak/pack';
-import type { GameState } from '@domain/svoyak/state';
+import { isGameFull, type GameState } from '@domain/svoyak/state';
 
 type StoredGame = Omit<GameRecord, 'canUndo' | 'now'> & {
   kept: GameState[];
@@ -119,7 +119,12 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
         seat.gameId === input.gameId &&
         seatNameKey(seat.name) === seatNameKey(input.name)
     );
-    if (taken) return null;
+    if (taken) return 'taken';
+    const seatIds = this.seats
+      .filter(({ gameId }) => gameId === input.gameId)
+      .map(({ id }) => id);
+    const removed = this.games.get(input.gameId)?.state.removed ?? [];
+    if (isGameFull(seatIds, removed)) return 'full';
     const seat: SeatRecord = {
       ...input,
       id: this.nextId('seat'),

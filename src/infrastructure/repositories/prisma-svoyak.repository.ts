@@ -6,7 +6,7 @@ import {
 } from '@domain/repositories/svoyak-repository';
 import type { Press } from '@domain/svoyak/buzzer';
 import type { PackContent } from '@domain/svoyak/pack';
-import type { GameState } from '@domain/svoyak/state';
+import { isGameFull, type GameState } from '@domain/svoyak/state';
 import { prisma } from '@infrastructure/database/prisma/client';
 import {
   Prisma,
@@ -162,15 +162,28 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
     gameId: string;
     name: string;
     tokenHash: string;
-  }): Promise<SeatRecord | null> {
+  }): Promise<SeatRecord | 'taken' | 'full'> {
+    const { gameId } = input;
     try {
-      return toSeat(
-        await prisma.svoyakSeat.create({
-          data: { ...input, nameKey: seatNameKey(input.name) },
-        })
-      );
+      return await prisma.$transaction(async (tx) => {
+        // The lock makes the joins of one game count one after another
+        const [game] = await tx.$queryRaw<{ removed: string[] }[]>`
+          SELECT "state" -> 'removed' AS "removed" FROM "svoyak_games"
+          WHERE "id" = ${gameId} FOR UPDATE`;
+        const seats = await tx.svoyakSeat.findMany({
+          where: { gameId },
+          select: { id: true },
+        });
+        const seatIds = seats.map(({ id }) => id);
+        if (isGameFull(seatIds, game?.removed ?? [])) return 'full';
+        return toSeat(
+          await tx.svoyakSeat.create({
+            data: { ...input, nameKey: seatNameKey(input.name) },
+          })
+        );
+      }, TRANSACTION);
     } catch (error) {
-      if (isTaken(error)) return null;
+      if (isTaken(error)) return 'taken';
       throw error;
     }
   }

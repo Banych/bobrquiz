@@ -38,17 +38,37 @@ type Fields = Partial<Record<string, unknown>>;
 const isObject = (value: unknown): value is Fields =>
   typeof value === 'object' && value !== null;
 
-const isListOf = (value: unknown, check: (item: Fields) => boolean): boolean =>
-  Array.isArray(value) && value.every((item) => isObject(item) && check(item));
+/** Above what the server sends, and small enough for every screen. */
+const MAX_TEXT = 200;
+/** The QR code cannot hold a long one, and fails the whole page. */
+const MAX_CODE = 20;
+const MAX_LIST = 100;
+const MAX_BOARD_SIDE = 20;
+
+const isText = (value: unknown, max = MAX_TEXT): value is string =>
+  typeof value === 'string' && value.length <= max;
+
+const isTextOrNull = (value: unknown): boolean =>
+  value === null || isText(value);
+
+const isListOf = (
+  value: unknown,
+  max: number,
+  check: (item: Fields) => boolean
+): boolean =>
+  Array.isArray(value) &&
+  value.length <= max &&
+  value.every((item) => isObject(item) && check(item));
 
 const isQuestion = (value: unknown): boolean =>
   value === null ||
   (isObject(value) &&
-    typeof value.theme === 'string' &&
-    typeof value.price === 'number' &&
+    isText(value.theme) &&
+    Number.isFinite(value.price) &&
+    isTextOrNull(value.openingId) &&
     Array.isArray(value.mayPress) &&
     (value.winner === null ||
-      (isObject(value.winner) && typeof value.winner.seatId === 'string')));
+      (isObject(value.winner) && isText(value.winner.seatId))));
 
 /**
  * Anyone can send on a game's channel, and a broken state would break the page
@@ -62,20 +82,24 @@ export const isViewOf = (
   isObject(payload) &&
   payload.gameId === gameId &&
   Number.isFinite(payload.version) &&
-  typeof payload.joinCode === 'string' &&
+  isText(payload.joinCode, MAX_CODE) &&
   (payload.tvLanguage === 'en' || payload.tvLanguage === 'ru') &&
   PHASES.some((phase) => phase === payload.phase) &&
+  isTextOrNull(payload.roundName) &&
+  Number.isFinite(payload.roundNumber) &&
+  Number.isFinite(payload.roundCount) &&
+  isTextOrNull(payload.chooser) &&
   isListOf(
     payload.seats,
+    MAX_LIST,
     ({ id, name, score }) =>
-      typeof id === 'string' &&
-      typeof name === 'string' &&
-      typeof score === 'number'
+      isText(id) && isText(name) && Number.isFinite(score)
   ) &&
   isListOf(
     payload.board,
+    MAX_BOARD_SIDE,
     ({ theme, cells }) =>
-      typeof theme === 'string' &&
-      isListOf(cells, ({ price }) => typeof price === 'number')
+      isText(theme) &&
+      isListOf(cells, MAX_BOARD_SIDE, ({ price }) => Number.isFinite(price))
   ) &&
   isQuestion(payload.question);

@@ -39,7 +39,9 @@ export function JoinForm({
   onReturn,
 }: JoinFormProps) {
   const id = useId();
-  const [code, setCode] = useState(initialCode);
+  // Until something is typed, a code that arrives late still shows
+  const [typedCode, setCode] = useState<string | null>(null);
+  const code = typedCode ?? initialCode;
   const [name, setName] = useState('');
   const [isJoining, setIsJoining] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);

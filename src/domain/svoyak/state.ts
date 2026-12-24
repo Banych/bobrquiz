@@ -71,8 +71,15 @@ export type RuleContext = {
   newId: () => string;
 };
 
-/** Seats a game may have, removed ones included. */
+/** Seats that may play at once. */
 export const MAX_SEATS = 30;
+/** Removed ones included, so that joining again and again ends somewhere. */
+export const MAX_SEATS_EVER = 100;
+
+/** `seatIds` holds every joined seat, removed ones included. */
+export const isGameFull = (seatIds: string[], removed: string[]): boolean =>
+  seatIds.length >= MAX_SEATS_EVER ||
+  seatIds.filter((id) => !removed.includes(id)).length >= MAX_SEATS;
 
 export const initialState: GameState = {
   phase: 'lobby',

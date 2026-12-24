@@ -112,6 +112,33 @@ describe('isViewOf', () => {
     ],
     ['a broken question', { ...makeView(), question: {} }],
     ['a broken winner', makeQuestionView({ winner: 1 as never })],
+    // The QR code fails the TV's page on a long code
+    ['an endless code', makeView({ joinCode: 'A'.repeat(5000) })],
+    ['an endless round name', makeView({ roundName: 'x'.repeat(5000) })],
+    ['a round name that is an object', { ...makeView(), roundName: {} }],
+    ['a round number that is an object', { ...makeView(), roundNumber: {} }],
+    [
+      'an endless name',
+      makeView({
+        seats: [{ id: 'a', name: 'x'.repeat(5000), score: 0, tested: false }],
+      }),
+    ],
+    [
+      'too many seats',
+      makeView({ seats: Array(101).fill(makeView().seats[0]) }),
+    ],
+    [
+      'too many themes',
+      makeView({ board: Array(21).fill(makeView().board[0]) }),
+    ],
+    [
+      'too many cells',
+      makeView({
+        board: [
+          { theme: 'x', cells: Array(21).fill({ price: 1, used: false }) },
+        ],
+      }),
+    ],
     ['another language', { ...makeView(), tvLanguage: 'fr' }],
     ['another phase', { ...makeView(), phase: 'x' }],
   ])('refuses %s', (_name, payload) =>

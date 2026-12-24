@@ -160,6 +160,14 @@ describe('request schemas', () => {
     }
   );
 
+  it.each(['\u{202e}ашиМ', 'Ми\u{2066}ша', '\u{200b}', '\u{200d} \u{2060}'])(
+    'refuses the name %j, which would not show as typed',
+    (name) => {
+      const input = { joinCode: 'ABCD', name };
+      expect(JoinRequestSchema.safeParse(input).success).toBe(false);
+    }
+  );
+
   it.each([
     [0, true],
     [600_000, true],

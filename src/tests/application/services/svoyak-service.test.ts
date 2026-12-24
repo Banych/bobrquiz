@@ -765,6 +765,28 @@ describe('join', () => {
     await expect(join('Player 31')).rejects.toThrow('This game is full');
   });
 
+  it('has room again when the host removes a seat, up to 100 joins', async () => {
+    const seats: Player[] = [];
+    for (let n = 1; n <= 30; n += 1) seats.push(await join(`Player ${n}`));
+    for (let n = 31; n <= 100; n += 1) {
+      const { seatId } = seats[n - 31];
+      await act({ type: 'removeSeat', seatId });
+      seats.push(await join(`Player ${n}`));
+    }
+
+    await act({ type: 'removeSeat', seatId: seats[99].seatId });
+    await expect(join('Player 101')).rejects.toThrow('This game is full');
+  });
+
+  it.each([
+    ['Миша', 'Ми\u{200b}ша'],
+    ['Миша', 'Миша\u{2060}'],
+    ['Max', '\u{ff2d}ax'],
+  ])('refuses a name that looks the same: %j, %j', async (name, twin) => {
+    await join(name);
+    await expect(join(twin)).rejects.toThrow('That name is taken');
+  });
+
   it('refuses a finished game and an unknown code', async () => {
     const { misha } = await openGame();
     expect(misha.seatId).toBeTruthy();

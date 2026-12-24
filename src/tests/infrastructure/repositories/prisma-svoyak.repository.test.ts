@@ -185,7 +185,16 @@ describe('undo', () => {
 });
 
 describe('seats', () => {
+  /** The stored seats, and which of them were removed. */
+  const withSeats = (count: number, removed: string[] = []) => {
+    db.$queryRaw.mockResolvedValueOnce([{ removed }]);
+    db.svoyakSeat.findMany.mockResolvedValueOnce(
+      Array.from({ length: count }, (_, i) => ({ id: `s${i}` }))
+    );
+  };
+
   it('addSeat stores the name key and hides it from the record', async () => {
+    withSeats(29);
     db.svoyakSeat.create.mockResolvedValueOnce(seatRow);
 
     const added = await repository.addSeat({
@@ -205,11 +214,26 @@ describe('seats', () => {
     });
   });
 
-  it('addSeat returns null for a taken name and passes other errors on', async () => {
+  it('addSeat counts under a lock on the game, without removed seats', async () => {
     const input = { gameId: 'game-1', name: 'Аня', tokenHash: 'hash' };
-    db.svoyakSeat.create.mockRejectedValueOnce(knownError('P2002'));
-    expect(await repository.addSeat(input)).toBeNull();
+    withSeats(30);
+    expect(await repository.addSeat(input)).toBe('full');
+    expect(db.svoyakSeat.create).not.toHaveBeenCalled();
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(db.$queryRaw.mock.calls[0][0].join('?')).toContain('FOR UPDATE');
 
+    withSeats(30, ['s7']);
+    db.svoyakSeat.create.mockResolvedValueOnce(seatRow);
+    expect(await repository.addSeat(input)).toEqual(seat);
+  });
+
+  it('addSeat says when a name is taken and passes other errors on', async () => {
+    const input = { gameId: 'game-1', name: 'Аня', tokenHash: 'hash' };
+    withSeats(1);
+    db.svoyakSeat.create.mockRejectedValueOnce(knownError('P2002'));
+    expect(await repository.addSeat(input)).toBe('taken');
+
+    withSeats(1);
     db.svoyakSeat.create.mockRejectedValueOnce(knownError('P2003'));
     await expect(repository.addSeat(input)).rejects.toThrow('refused');
   });

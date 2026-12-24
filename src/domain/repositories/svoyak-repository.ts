@@ -24,8 +24,16 @@ export type SeatRecord = {
   tested: boolean;
 };
 
-/** Two names with the same key are the same name in one game. */
-export const seatNameKey = (name: string): string => name.trim().toLowerCase();
+/**
+ * Two names with the same key are the same name in one game. Invisible
+ * characters don't count: the host could not tell the two seats apart.
+ */
+export const seatNameKey = (name: string): string =>
+  name
+    .normalize('NFKC')
+    .replace(/\p{Cf}/gu, '')
+    .trim()
+    .toLowerCase();
 
 export interface ISvoyakRepository {
   /** Null when the join code is taken. */
@@ -58,12 +66,15 @@ export interface ISvoyakRepository {
   undo(gameId: string, from: number): Promise<boolean>;
   /** In join order. */
   listSeats(gameId: string): Promise<SeatRecord[]>;
-  /** Null when the name is taken. */
+  /**
+   * `full` by `isGameFull`, and `taken` when the name is. Joins of one game
+   * wait for each other, so that many at once cannot pass the limit.
+   */
   addSeat(input: {
     gameId: string;
     name: string;
     tokenHash: string;
-  }): Promise<SeatRecord | null>;
+  }): Promise<SeatRecord | 'taken' | 'full'>;
   /** True only for the call that changed it. */
   markTested(seatId: string): Promise<boolean>;
   /** One statement: the game and this seat, or null when either is missing. */

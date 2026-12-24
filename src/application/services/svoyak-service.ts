@@ -16,7 +16,6 @@ import {
 import { SvoyakError } from '@domain/svoyak/error';
 import {
   initialState,
-  MAX_SEATS,
   mayPress,
   reduce,
   type GameState,
@@ -164,16 +163,15 @@ export class SvoyakService {
     if (!game) throw new SvoyakError('notFound', 'Game not found');
     if (game.state.phase === 'finished')
       throw new SvoyakError('gameOver', 'This game is over');
-    const seats = await this.repo.listSeats(game.id);
-    if (seats.length >= MAX_SEATS)
-      throw new SvoyakError('gameFull', 'This game is full');
     const token = this.deps.newToken();
     const seat = await this.repo.addSeat({
       gameId: game.id,
       name: PlayerNameSchema.parse(name),
       tokenHash: hashToken(token),
     });
-    if (!seat) throw new SvoyakError('nameTaken', 'That name is taken');
+    if (seat === 'full') throw new SvoyakError('gameFull', 'This game is full');
+    if (seat === 'taken')
+      throw new SvoyakError('nameTaken', 'That name is taken');
     return { gameId: game.id, seatId: seat.id, token };
   }
 

@@ -62,8 +62,9 @@ export function releasePress(c: BuzzerClock, openingId: string): BuzzerClock {
 }
 
 /**
- * The server answered. It stores nothing when the opening is over, and Undo can
- * bring the same opening back: this phone must be able to press then.
+ * The server answered. A press that came after the opening was over is not
+ * stored, and Undo can bring the same opening back: this phone must be able to
+ * press then. Repeating a stored one changes nothing.
  */
 export const afterPress = (
   c: BuzzerClock,
