@@ -1,0 +1,341 @@
+import { packProblems, type PackContent } from './pack';
+
+export type CellRef = { theme: number; cell: number };
+
+export type OpenQuestion = {
+  cell: CellRef;
+  price: number;
+  /** Seats that already answered this question wrongly. */
+  answered: string[];
+  /** The buzzer is open since `openedAt` (epoch ms, the database's clock). */
+  opening: { id: string; openedAt: number } | null;
+  /** The seat being judged. Its opening stays set until the host judges. */
+  winner: { seatId: string; reactionMs: number; openingId: string } | null;
+  revealed: boolean;
+};
+
+export type GamePhase =
+  | 'lobby'
+  | 'board'
+  | 'question'
+  | 'roundEnd'
+  | 'finished';
+
+export type GameState = {
+  phase: GamePhase;
+  /** Index of the current round. */
+  round: number;
+  /** Opened cells of the current round, as "theme.cell". */
+  used: string[];
+  /** A seat that is missing here has 0. */
+  scores: Record<string, number>;
+  removed: string[];
+  chooser: string | null;
+  question: OpenQuestion | null;
+};
+
+export type HostAction =
+  | { type: 'start'; chooser: string }
+  | { type: 'openCell'; theme: number; cell: number }
+  | { type: 'openBuzzer' }
+  | { type: 'judge'; correct: boolean }
+  | { type: 'nobodyKnows' }
+  | { type: 'backToBoard' }
+  | { type: 'setChooser'; seatId: string }
+  | { type: 'setScore'; seatId: string; score: number }
+  | { type: 'removeSeat'; seatId: string }
+  | { type: 'endRound' }
+  | { type: 'nextRound' }
+  | { type: 'finish' };
+
+export type SystemAction = {
+  type: 'pressWon';
+  openingId: string;
+  seatId: string;
+  reactionMs: number;
+};
+
+export type RuleContext = {
+  content: PackContent;
+  /** Every joined seat in join order, removed ones included. */
+  seatIds: string[];
+  /** The database's clock, epoch ms. */
+  now: number;
+  newId: () => string;
+};
+
+export const initialState: GameState = {
+  phase: 'lobby',
+  round: 0,
+  used: [],
+  scores: {},
+  removed: [],
+  chooser: null,
+  question: null,
+};
+
+export const cellKey = ({ theme, cell }: CellRef): string => `${theme}.${cell}`;
+
+export const scoreOf = (state: GameState, seatId: string): number =>
+  state.scores[seatId] ?? 0;
+
+export const mayPress = (state: GameState, seatId: string): boolean => {
+  const question = state.question;
+  return (
+    question !== null &&
+    question.opening !== null &&
+    question.winner === null &&
+    !question.answered.includes(seatId) &&
+    !state.removed.includes(seatId)
+  );
+};
+
+const activeSeats = (state: GameState, ctx: RuleContext): string[] =>
+  ctx.seatIds.filter((id) => !state.removed.includes(id));
+
+const requireActive = (
+  state: GameState,
+  ctx: RuleContext,
+  seatId: string
+): void => {
+  if (!activeSeats(state, ctx).includes(seatId)) {
+    throw new Error('That player is not in this game');
+  }
+};
+
+const requirePhase = (state: GameState, ...phases: GamePhase[]): void => {
+  if (!phases.includes(state.phase)) {
+    throw new Error(`Not possible now (the game is at: ${state.phase})`);
+  }
+};
+
+const requireQuestion = (state: GameState): OpenQuestion => {
+  if (state.phase !== 'question' || !state.question) {
+    throw new Error('No question is open');
+  }
+  return state.question;
+};
+
+/** The active seat with the lowest score; the first to join wins a tie. */
+const lowestSeat = (state: GameState, ctx: RuleContext): string | null =>
+  activeSeats(state, ctx).reduce<string | null>(
+    (lowest, id) =>
+      lowest === null || scoreOf(state, id) < scoreOf(state, lowest)
+        ? id
+        : lowest,
+    null
+  );
+
+const reveal = (question: OpenQuestion): OpenQuestion => ({
+  ...question,
+  opening: null,
+  winner: null,
+  revealed: true,
+});
+
+/** Opens the buzzer for whoever has not answered yet, or reveals the answer. */
+const reopenOrReveal = (
+  state: GameState,
+  question: OpenQuestion,
+  ctx: RuleContext
+): GameState => {
+  const anyoneLeft = activeSeats(state, ctx).some(
+    (id) => !question.answered.includes(id)
+  );
+  return {
+    ...state,
+    question: anyoneLeft
+      ? {
+          ...question,
+          winner: null,
+          opening: { id: ctx.newId(), openedAt: ctx.now },
+        }
+      : reveal(question),
+  };
+};
+
+const start = (
+  state: GameState,
+  chooser: string,
+  ctx: RuleContext
+): GameState => {
+  requirePhase(state, 'lobby');
+  requireActive(state, ctx, chooser);
+  const [problem] = packProblems(ctx.content);
+  if (problem) throw new Error(`${problem.path}: ${problem.message}`);
+  return { ...state, phase: 'board', chooser };
+};
+
+const openCell = (
+  state: GameState,
+  ref: CellRef,
+  ctx: RuleContext
+): GameState => {
+  requirePhase(state, 'board');
+  const cell =
+    ctx.content.rounds[state.round]?.themes[ref.theme]?.cells[ref.cell];
+  if (!cell) throw new Error('That cell is not on the board');
+  const key = cellKey(ref);
+  if (state.used.includes(key)) throw new Error('That cell was already played');
+  return {
+    ...state,
+    phase: 'question',
+    used: [...state.used, key],
+    question: {
+      cell: { theme: ref.theme, cell: ref.cell },
+      price: cell.price,
+      answered: [],
+      opening: null,
+      winner: null,
+      revealed: false,
+    },
+  };
+};
+
+const openBuzzer = (state: GameState, ctx: RuleContext): GameState => {
+  const question = requireQuestion(state);
+  if (question.opening || question.revealed) {
+    throw new Error('The buzzer cannot be opened now');
+  }
+  return reopenOrReveal(state, question, ctx);
+};
+
+const judge = (
+  state: GameState,
+  correct: boolean,
+  ctx: RuleContext
+): GameState => {
+  const question = requireQuestion(state);
+  if (!question.winner) throw new Error('Nobody is answering');
+  const { seatId } = question.winner;
+  const change = correct ? question.price : -question.price;
+  const scored: GameState = {
+    ...state,
+    scores: { ...state.scores, [seatId]: scoreOf(state, seatId) + change },
+  };
+  if (correct) {
+    return { ...scored, chooser: seatId, question: reveal(question) };
+  }
+  return reopenOrReveal(
+    scored,
+    { ...question, answered: [...question.answered, seatId] },
+    ctx
+  );
+};
+
+const backToBoard = (state: GameState, ctx: RuleContext): GameState => {
+  if (!requireQuestion(state).revealed) {
+    throw new Error('Show the answer first');
+  }
+  const cellCount = ctx.content.rounds[state.round].themes.reduce(
+    (sum, theme) => sum + theme.cells.length,
+    0
+  );
+  return {
+    ...state,
+    phase: state.used.length >= cellCount ? 'roundEnd' : 'board',
+    question: null,
+  };
+};
+
+const removeSeat = (
+  state: GameState,
+  seatId: string,
+  ctx: RuleContext
+): GameState => {
+  requireActive(state, ctx, seatId);
+  const removed: GameState = { ...state, removed: [...state.removed, seatId] };
+  const next: GameState = {
+    ...removed,
+    chooser:
+      state.chooser === seatId ? lowestSeat(removed, ctx) : state.chooser,
+  };
+  const question = next.question;
+  if (!question?.opening) return next;
+  if (question.winner?.seatId === seatId) {
+    return reopenOrReveal(next, question, ctx);
+  }
+  const anyoneLeft = activeSeats(next, ctx).some(
+    (id) => !question.answered.includes(id)
+  );
+  return anyoneLeft ? next : { ...next, question: reveal(question) };
+};
+
+const nextRound = (state: GameState, ctx: RuleContext): GameState => {
+  requirePhase(state, 'roundEnd');
+  if (state.round + 1 >= ctx.content.rounds.length) {
+    throw new Error('That was the last round');
+  }
+  return {
+    ...state,
+    phase: 'board',
+    round: state.round + 1,
+    used: [],
+    chooser: lowestSeat(state, ctx),
+  };
+};
+
+const pressWon = (state: GameState, action: SystemAction): GameState => {
+  const question = state.question;
+  if (
+    question?.opening?.id !== action.openingId ||
+    !mayPress(state, action.seatId)
+  ) {
+    return state;
+  }
+  const { openingId, seatId, reactionMs } = action;
+  return {
+    ...state,
+    question: { ...question, winner: { openingId, seatId, reactionMs } },
+  };
+};
+
+/**
+ * The rules of the game. Never changes `state`; throws a message the host can
+ * read when the action is not possible now. A winner for an opening that is
+ * already over returns the same state.
+ */
+export const reduce = (
+  state: GameState,
+  action: HostAction | SystemAction,
+  ctx: RuleContext
+): GameState => {
+  switch (action.type) {
+    case 'start':
+      return start(state, action.chooser, ctx);
+    case 'openCell':
+      return openCell(state, action, ctx);
+    case 'openBuzzer':
+      return openBuzzer(state, ctx);
+    case 'pressWon':
+      return pressWon(state, action);
+    case 'judge':
+      return judge(state, action.correct, ctx);
+    case 'nobodyKnows': {
+      const question = requireQuestion(state);
+      if (question.revealed) throw new Error('The answer is already shown');
+      return { ...state, question: reveal(question) };
+    }
+    case 'backToBoard':
+      return backToBoard(state, ctx);
+    case 'setChooser':
+      requireActive(state, ctx, action.seatId);
+      return { ...state, chooser: action.seatId };
+    case 'setScore':
+      requireActive(state, ctx, action.seatId);
+      return {
+        ...state,
+        scores: { ...state.scores, [action.seatId]: action.score },
+      };
+    case 'removeSeat':
+      return removeSeat(state, action.seatId, ctx);
+    case 'endRound':
+      requirePhase(state, 'board', 'question');
+      return { ...state, phase: 'roundEnd', question: null };
+    case 'nextRound':
+      return nextRound(state, ctx);
+    case 'finish':
+      requirePhase(state, 'board', 'question', 'roundEnd');
+      return { ...state, phase: 'finished', question: null };
+  }
+};
