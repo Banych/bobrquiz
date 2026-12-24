@@ -66,9 +66,37 @@ k6 run tests/load/presence-heartbeat-load.js
 - Connection status accuracy
 - No false disconnections
 
+### 4. Svoyak buzzer (`svoyak-buzz.ts`)
+Twelve phones on one svoyak game. Runs with Node, not k6: `yarn svoyak:buzz-test`, which loads
+`.env.local`; a variable set in the shell wins over the file. Each phone has its own Realtime
+connection, polls like the real one, and presses 200–700 ms after it saw the buzzer open.
+
+**Local**, against `yarn build && yarn start`: makes test games, plays 30 openings and finishes
+the games. Takes about 2 minutes. `HOST_COOKIE` as in "Host session" below, from an account in
+`SVOYAK_HOST_IDS`; the script refuses it for any `BASE_URL` that is not on this network.
+
+```bash
+read -rs HOST_COOKIE && export HOST_COOKIE && yarn svoyak:buzz-test
+```
+
+**Production**, where the host's session stays in the host's browser: make a game, then give the
+script its code and the public Supabase URL and anon key of the production project. It joins 12
+seats and presses; you open the buzzer 20 times from the remote. Ctrl+C ends it early with a
+report. Use a game made for this, because the seats stay in it.
+
+```bash
+BASE_URL=https://bobrquiz.com JOIN_CODE=ABCD NEXT_PUBLIC_SUPABASE_URL=… \
+  NEXT_PUBLIC_SUPABASE_ANON_KEY=… yarn svoyak:buzz-test
+```
+
+**Result:** exit 1 when a press got no answer or a winner is wrong, 2 when it could not run; time
+alone never fails it. The target is a P95 of 1 s from the first press to the winner. Presses are
+spread over 500 ms and compete for 400 ms, so about 1 in 8 is late by design: judge delivery by the
+late presses "sent within 400 ms of the first".
+
 ## Configuration
 
-All tests share configuration from `config.js`:
+All k6 tests share configuration from `config.js`:
 - `baseUrl` - API base URL (default: http://localhost:3000)
 - `quizId` - Quiz to test against (must exist in database)
 - `thresholds` - Performance targets for each operation
