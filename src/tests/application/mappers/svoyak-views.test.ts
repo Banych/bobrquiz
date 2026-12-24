@@ -1,0 +1,370 @@
+import { describe, expect, it } from 'vitest';
+import {
+  PublicViewSchema,
+  RemoteViewSchema,
+  TvViewSchema,
+} from '@application/dtos/svoyak.dto';
+import {
+  toPublicView,
+  toRemoteView,
+  toTvView,
+} from '@application/mappers/svoyak-views';
+import type {
+  GameRecord,
+  SeatRecord,
+} from '@domain/repositories/svoyak-repository';
+import type { Press } from '@domain/svoyak/buzzer';
+import type { CellType, PackContent } from '@domain/svoyak/pack';
+import {
+  initialState,
+  reduce,
+  type GameState,
+  type HostAction,
+  type SystemAction,
+} from '@domain/svoyak/state';
+import { makeCell, makePack } from '../../domain/svoyak/fixtures';
+
+const SPECIAL: CellType[] = ['cat', 'auction', 'safe', 'bonus'];
+
+/** Every hidden text is a marker that ends in "round-theme-cell". */
+const markedContent = (): PackContent => {
+  const pack = makePack(2);
+  return {
+    title: 'T-title',
+    rounds: pack.rounds.map((round, r) => ({
+      ...round,
+      themes: round.themes.map((theme, t) => ({
+        ...theme,
+        cells: theme.cells.map(({ price }, c) =>
+          makeCell(price, {
+            type: SPECIAL[(t * 2 + c) % SPECIAL.length],
+            question: `Q-${r}-${t}-${c}`,
+            answer: `A-${r}-${t}-${c}`,
+            note: `N-${r}-${t}-${c}`,
+            points: 777,
+            clipId: `C-${r}-${t}-${c}`,
+            answerClipId: `D-${r}-${t}-${c}`,
+            answerLink: { url: `L-${r}-${t}-${c}` },
+          })
+        ),
+      })),
+    })),
+    supergame: {
+      themes: [{ name: 'S-9-9-9', question: 'Q-9-9-9', answer: 'A-9-9-9' }],
+    },
+  };
+};
+
+const makeSeat = (id: string, name: string, tested = false): SeatRecord => ({
+  id,
+  gameId: 'g1',
+  name,
+  tokenHash: `secret-hash-${id}`,
+  moveOpen: false,
+  tested,
+});
+
+const SEATS = [
+  makeSeat('misha', 'Миша', true),
+  makeSeat('lena', 'Лена'),
+  makeSeat('anya', 'Аня'),
+];
+
+const makeGame = (
+  state: GameState,
+  over: Partial<GameRecord> = {}
+): GameRecord => ({
+  id: 'g1',
+  ownerId: 'secret-owner',
+  joinCode: 'ABCD',
+  content: markedContent(),
+  state,
+  version: 7,
+  canUndo: false,
+  now: 5000,
+  ...over,
+});
+
+/** Plays with a normal pack: the rules refuse special cells for now. */
+const play = (
+  from: GameState,
+  ...actions: (HostAction | SystemAction)[]
+): GameState =>
+  actions.reduce((state, action) => {
+    const { answered = [], winner: judged = null } = state.question ?? {};
+    const openings = answered.length + (judged ? 1 : 0);
+    return reduce(state, action, {
+      content: makePack(2),
+      seatIds: SEATS.map(({ id }) => id),
+      now: 1000,
+      newId: () => `opening-${openings + 1}`,
+    });
+  }, from);
+
+const lenaWins = (openingId: string): SystemAction => ({
+  type: 'pressWon',
+  openingId,
+  seatId: 'lena',
+  reactionMs: 310,
+});
+
+const lobby = initialState;
+const board = play(lobby, { type: 'start', chooser: 'misha' });
+const question = play(board, { type: 'openCell', theme: 0, cell: 1 });
+const buzzer = play(question, { type: 'openBuzzer' });
+const winner = play(buzzer, lenaWins('opening-1'));
+const reopened = play(winner, { type: 'judge', correct: false });
+const revealed = play(winner, { type: 'judge', correct: true });
+const roundEnd = play(revealed, { type: 'endRound' });
+const finished = play(roundEnd, { type: 'finish' });
+
+const PHASES: [name: string, state: GameState][] = [
+  ['lobby', lobby],
+  ['board', board],
+  ['open question', question],
+  ['open buzzer', buzzer],
+  ['winner', winner],
+  ['buzzer open again', reopened],
+  ['revealed', revealed],
+  ['round end', roundEnd],
+  ['finished', finished],
+];
+
+const press = (
+  seatId: string,
+  reactionMs: number,
+  arrivedAt: number
+): Press => ({
+  id: `press-${seatId}`,
+  seatId,
+  reactionMs,
+  arrivedAt,
+});
+
+/** Hidden texts of the pack that the view contains. */
+const markersIn = (view: object): string[] =>
+  JSON.stringify(view).match(/[A-Z]-(\d-\d-\d|title)/g) ?? [];
+
+describe.each(PHASES)('what each view leaves out: %s', (_, state) => {
+  const game = makeGame(state);
+  const isOpen = state.question !== null;
+  const isRevealed = state.question?.revealed === true;
+
+  it('the public view holds nothing of the pack but names and prices', () => {
+    expect(markersIn(toPublicView(game, SEATS))).toEqual([]);
+  });
+
+  it('the TV gets the open question, and its answer once revealed', () => {
+    expect(markersIn(toTvView(game, SEATS))).toEqual([
+      ...(isOpen ? ['Q-0-0-1'] : []),
+      ...(isRevealed ? ['A-0-0-1'] : []),
+    ]);
+  });
+
+  it('the remote gets all texts of the open question only', () => {
+    expect(markersIn(toRemoteView(game, SEATS, []))).toEqual(
+      isOpen ? ['Q-0-0-1', 'A-0-0-1', 'N-0-0-1'] : []
+    );
+  });
+
+  it('no view tells a cell type, its points, the owner or a token', () => {
+    const views = [
+      toPublicView(game, SEATS),
+      toTvView(game, SEATS),
+      toRemoteView(game, SEATS, []),
+    ];
+    for (const view of views) {
+      expect(JSON.stringify(view)).not.toMatch(
+        /"type"|"points"|777|cat|auction|safe|bonus|secret/
+      );
+    }
+  });
+
+  it('the schemas describe the views completely', () => {
+    const views = [
+      [PublicViewSchema, toPublicView(game, SEATS)],
+      [TvViewSchema, toTvView(game, SEATS)],
+      [RemoteViewSchema, toRemoteView(game, SEATS, [press('lena', 310, 1310)])],
+    ] as const;
+    for (const [schema, view] of views) {
+      expect(schema.parse(view)).toEqual(view);
+    }
+  });
+});
+
+describe('toPublicView', () => {
+  it('describes the lobby without a board', () => {
+    expect(toPublicView(makeGame(lobby), SEATS)).toEqual({
+      gameId: 'g1',
+      version: 7,
+      joinCode: 'ABCD',
+      phase: 'lobby',
+      roundName: 'Round 1',
+      roundNumber: 1,
+      roundCount: 2,
+      board: [],
+      seats: [
+        { id: 'misha', name: 'Миша', score: 0, tested: true },
+        { id: 'lena', name: 'Лена', score: 0, tested: false },
+        { id: 'anya', name: 'Аня', score: 0, tested: false },
+      ],
+      chooser: null,
+      question: null,
+    });
+  });
+
+  it('has no round name when the pack has no rounds yet', () => {
+    const content = { title: 'Empty', rounds: [] };
+    const view = toPublicView(makeGame(lobby, { content }), []);
+    expect(view).toMatchObject({ roundName: null, roundCount: 0, board: [] });
+  });
+
+  it.each(PHASES.slice(2))('shows the used cell on the board: %s', (_, state) =>
+    expect(toPublicView(makeGame(state), SEATS).board).toEqual([
+      {
+        theme: 'Бобры',
+        cells: [
+          { price: 100, used: false },
+          { price: 200, used: true },
+        ],
+      },
+      {
+        theme: 'Еда',
+        cells: [
+          { price: 100, used: false },
+          { price: 200, used: false },
+        ],
+      },
+    ])
+  );
+
+  it('shows the second round with a fresh board', () => {
+    const second = play(roundEnd, { type: 'nextRound' });
+    const view = toPublicView(makeGame(second), SEATS);
+    expect(view).toMatchObject({ roundName: 'Round 2', roundNumber: 2 });
+    expect(
+      view.board.flatMap(({ cells }) => cells).some(({ used }) => used)
+    ).toBe(false);
+  });
+
+  it('has no opening until the buzzer opens', () => {
+    expect(toPublicView(makeGame(question), SEATS).question).toEqual({
+      theme: 'Бобры',
+      price: 200,
+      openingId: null,
+      mayPress: [],
+      winner: null,
+      revealed: false,
+    });
+  });
+
+  it('lets every seat press when the buzzer opens', () => {
+    expect(toPublicView(makeGame(buzzer), SEATS).question).toMatchObject({
+      openingId: 'opening-1',
+      mayPress: ['misha', 'lena', 'anya'],
+    });
+  });
+
+  it('keeps the opening while its winner is judged, and nobody may press', () => {
+    expect(toPublicView(makeGame(winner), SEATS).question).toMatchObject({
+      openingId: 'opening-1',
+      mayPress: [],
+      winner: { seatId: 'lena', reactionMs: 310 },
+    });
+  });
+
+  it('leaves out the seat that answered wrongly when it opens again', () => {
+    const view = toPublicView(makeGame(reopened), SEATS);
+    expect(view.question).toMatchObject({
+      openingId: 'opening-2',
+      mayPress: ['misha', 'anya'],
+      winner: null,
+    });
+    expect(view.seats[1].score).toBe(-200);
+  });
+
+  it('closes the opening once revealed', () => {
+    expect(toPublicView(makeGame(revealed), SEATS)).toMatchObject({
+      chooser: 'lena',
+      question: { openingId: null, mayPress: [], winner: null, revealed: true },
+    });
+  });
+
+  it('leaves out removed seats', () => {
+    const state = play(buzzer, { type: 'removeSeat', seatId: 'lena' });
+    const view = toPublicView(makeGame(state), SEATS);
+    expect(view.seats.map(({ id }) => id)).toEqual(['misha', 'anya']);
+    expect(view.question?.mayPress).toEqual(['misha', 'anya']);
+  });
+
+  it('works when everyone was removed', () => {
+    const state = play(
+      board,
+      ...SEATS.map(({ id }) => ({ type: 'removeSeat' as const, seatId: id }))
+    );
+    expect(toPublicView(makeGame(state), SEATS)).toMatchObject({
+      phase: 'board',
+      seats: [],
+      chooser: null,
+    });
+  });
+});
+
+describe('toTvView', () => {
+  it('adds the open question to the public view', () => {
+    const game = makeGame(winner);
+    expect(toTvView(game, SEATS)).toEqual({
+      public: toPublicView(game, SEATS),
+      questionText: 'Q-0-0-1',
+      answer: null,
+    });
+  });
+});
+
+describe('toRemoteView', () => {
+  it('has no note when the cell has none', () => {
+    const game = makeGame(question, { content: makePack(2) });
+    expect(toRemoteView(game, SEATS, [])).toEqual({
+      public: toPublicView(game, SEATS),
+      questionText: 'Question for 200',
+      answer: 'Answer for 200',
+      note: null,
+      presses: [],
+      canUndo: false,
+    });
+  });
+
+  it('takes canUndo from the game', () => {
+    const game = makeGame(board, { canUndo: true });
+    expect(toRemoteView(game, SEATS, []).canUndo).toBe(true);
+  });
+
+  it('sorts presses by reaction, late ones last', () => {
+    const presses = [
+      press('anya', 250, 1800),
+      press('misha', 430, 1350),
+      press('lena', 310, 1360),
+    ];
+    expect(toRemoteView(makeGame(winner), SEATS, presses).presses).toEqual([
+      { seatId: 'lena', reactionMs: 310, late: false },
+      { seatId: 'misha', reactionMs: 430, late: false },
+      { seatId: 'anya', reactionMs: 250, late: true },
+    ]);
+  });
+
+  it('marks a press that would beat the winner already named as late', () => {
+    const presses = [press('anya', 250, 1500), press('lena', 310, 1360)];
+    expect(toRemoteView(makeGame(winner), SEATS, presses).presses).toEqual([
+      { seatId: 'lena', reactionMs: 310, late: false },
+      { seatId: 'anya', reactionMs: 250, late: true },
+    ]);
+  });
+
+  it('ignores the press of a removed seat, also for who is late', () => {
+    const state = play(buzzer, { type: 'removeSeat', seatId: 'misha' });
+    const presses = [press('misha', 200, 1000), press('lena', 310, 1450)];
+    expect(toRemoteView(makeGame(state), SEATS, presses).presses).toEqual([
+      { seatId: 'lena', reactionMs: 310, late: false },
+    ]);
+  });
+});

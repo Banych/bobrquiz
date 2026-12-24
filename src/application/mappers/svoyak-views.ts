@@ -1,0 +1,116 @@
+import type {
+  PublicView,
+  RemoteView,
+  TvView,
+} from '@application/dtos/svoyak.dto';
+import type {
+  GameRecord,
+  SeatRecord,
+} from '@domain/repositories/svoyak-repository';
+import { isLate, type Press } from '@domain/svoyak/buzzer';
+import type { PackCell } from '@domain/svoyak/pack';
+import { cellKey, mayPress, scoreOf } from '@domain/svoyak/state';
+
+const activeSeats = ({ state }: GameRecord, seats: SeatRecord[]) =>
+  seats.filter(({ id }) => !state.removed.includes(id));
+
+/** The cell being played, with everything the host prepared for it. */
+const openCell = ({ content, state }: GameRecord): PackCell | null => {
+  if (!state.question) return null;
+  const { theme, cell } = state.question.cell;
+  return content.rounds[state.round].themes[theme].cells[cell];
+};
+
+const toPublicBoard = ({ content, state }: GameRecord): PublicView['board'] =>
+  state.phase === 'lobby'
+    ? []
+    : content.rounds[state.round].themes.map(({ name, cells }, theme) => ({
+        theme: name,
+        cells: cells.map(({ price }, cell) => ({
+          price,
+          used: state.used.includes(cellKey({ theme, cell })),
+        })),
+      }));
+
+const toPublicQuestion = (
+  { content, state }: GameRecord,
+  seats: SeatRecord[]
+): PublicView['question'] => {
+  const { question } = state;
+  if (!question) return null;
+  const { winner } = question;
+  return {
+    theme: content.rounds[state.round].themes[question.cell.theme].name,
+    price: question.price,
+    openingId: question.opening?.id ?? null,
+    mayPress: seats.map(({ id }) => id).filter((id) => mayPress(state, id)),
+    winner: winner && { seatId: winner.seatId, reactionMs: winner.reactionMs },
+    revealed: question.revealed,
+  };
+};
+
+/**
+ * What everybody may see. Names every field it copies: a new field of a cell
+ * or a seat stays hidden until it is added here.
+ */
+export const toPublicView = (
+  game: GameRecord,
+  seats: SeatRecord[]
+): PublicView => {
+  const { content, state } = game;
+  return {
+    gameId: game.id,
+    version: game.version,
+    joinCode: game.joinCode,
+    phase: state.phase,
+    roundName: content.rounds[state.round]?.name ?? null,
+    roundNumber: state.round + 1,
+    roundCount: content.rounds.length,
+    board: toPublicBoard(game),
+    seats: activeSeats(game, seats).map(({ id, name, tested }) => ({
+      id,
+      name,
+      score: scoreOf(state, id),
+      tested,
+    })),
+    chooser: state.chooser,
+    question: toPublicQuestion(game, seats),
+  };
+};
+
+export const toTvView = (game: GameRecord, seats: SeatRecord[]): TvView => {
+  const cell = openCell(game);
+  return {
+    public: toPublicView(game, seats),
+    questionText: cell?.question ?? null,
+    answer: game.state.question?.revealed ? (cell?.answer ?? null) : null,
+  };
+};
+
+/** `presses` are those of the current opening. */
+export const toRemoteView = (
+  game: GameRecord,
+  seats: SeatRecord[],
+  presses: Press[]
+): RemoteView => {
+  const cell = openCell(game);
+  const { removed, question } = game.state;
+  // A removed seat's press doesn't count when the winner is picked either
+  const counted = presses.filter(({ seatId }) => !removed.includes(seatId));
+  return {
+    public: toPublicView(game, seats),
+    questionText: cell?.question ?? null,
+    answer: cell?.answer ?? null,
+    note: cell?.note ?? null,
+    presses: counted
+      .map((press) => ({
+        seatId: press.seatId,
+        reactionMs: press.reactionMs,
+        late: isLate(press, counted, question?.winner ?? null),
+      }))
+      .sort(
+        (a, b) => Number(a.late) - Number(b.late) || a.reactionMs - b.reactionMs
+      ),
+    canUndo: game.canUndo,
+  };
+};
