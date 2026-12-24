@@ -1,6 +1,6 @@
 # Svoyak step 1 (buzzer, board, judging) Implementation Plan
 
-Status: Draft, checked against the code, waiting for Vlad's approval
+Status: In progress
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`)
