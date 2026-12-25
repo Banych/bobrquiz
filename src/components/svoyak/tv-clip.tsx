@@ -11,6 +11,7 @@ import type { OpenClip } from '@application/dtos/svoyak.dto';
 import type { TvClips } from '@hooks/use-svoyak-tv-clips';
 import { cn } from '@/lib/utils';
 import type { SvoyakText } from '@lib/svoyak-text';
+import { stripRows } from '@lib/svoyak-tv-size';
 import { shouldPlay } from '@lib/svoyak-tv-clip';
 import { ClipStage, useClipPlayback } from './clip-player';
 
@@ -26,20 +27,23 @@ type TvClipProps = {
   isHeld: boolean;
   /** Lies on a player's colour. */
   isOnColor: boolean;
+  /** How many players the strip at the bottom shows. */
+  players: number;
   text: SvoyakText;
 };
 
 /**
  * The open clip, over the slides: it stays where it is while a player's colour
- * comes and goes behind it. The slides leave `CLIP_SPACE` free for it.
+ * comes and goes behind it. The slides leave a `ClipSpace` free for it.
  */
 export function TvClip(props: TvClipProps) {
-  const { clip, isOnColor, text } = props;
+  const { clip, isOnColor, players, text } = props;
   return (
     <div
       data-m="clip"
       className={cn(
-        'pointer-events-none absolute inset-x-[7vmin] top-[11vmin] z-[5] flex h-[48vmin] animate-in items-center justify-center duration-300 fade-in motion-reduce:animate-none',
+        'pointer-events-none absolute inset-x-[7vmin] top-[11vmin] z-[5] flex animate-in items-center justify-center duration-300 fade-in motion-reduce:animate-none',
+        clipHeight(players),
         isOnColor && 'text-pine-ink'
       )}
     >
@@ -55,11 +59,18 @@ export function TvClip(props: TvClipProps) {
   );
 }
 
-/** As high as the heading and the clip above need it. */
+/** One line, so that the clip below it is always in the same place. */
 export const CLIP_HEADING = 'h-[6vmin] truncate';
-export const ClipSpace = (): ReactNode => (
-  <div aria-hidden className="h-[48vmin] shrink-0" />
+export const ClipSpace = ({ players }: { players: number }): ReactNode => (
+  <div aria-hidden className={cn('shrink-0', clipHeight(players))} />
 );
+
+/** Smaller above two or three rows of players, so that the text still fits. */
+const clipHeight = (players: number): string => {
+  const rows = stripRows(players);
+  if (rows > 2) return 'h-[36vmin]';
+  return rows > 1 ? 'h-[42vmin]' : 'h-[48vmin]';
+};
 
 function OpenFile({
   clip: { startId, playing, from, to },
@@ -79,6 +90,7 @@ function OpenFile({
     spot: () => clips.spotOf(startId),
     onReady: () => setIsLoaded(true),
     onStarted: () => clips.onStarted(startId),
+    onStopped: () => clips.onStopped(startId),
     onMoved: (seconds) => clips.onMoved(startId, seconds),
   });
 
@@ -108,7 +120,11 @@ function OpenFile({
     <ClipStage
       clip={{ kind, url: address, name: names[kind] }}
       part={part}
-      playback={playback}
+      playback={{
+        ...playback,
+        // Nobody clicks on a TV: the host has to know
+        isBroken: playback.isBroken || playback.isRefused,
+      }}
       broken={text.tv.noClip}
     />
   );

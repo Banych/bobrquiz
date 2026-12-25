@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import type { HostAction, TvView } from '@application/dtos/svoyak.dto';
-import { gamePath, postSvoyak } from '@lib/svoyak-api';
+import type { TvView } from '@application/dtos/svoyak.dto';
+import { gamePath, postSvoyak, reportClipStarted } from '@lib/svoyak-api';
 import { createClipFiles } from '@lib/svoyak-clip-files';
 import { clipToPause, stillWaits } from '@lib/svoyak-tv-clip';
 
@@ -16,7 +16,12 @@ export type TvClips = {
   onMoved: (startId: string, seconds: number) => void;
   /** It can be heard or seen now. */
   onStarted: (startId: string) => void;
+  onStopped: (startId: string) => void;
 };
+
+/** The host still has "Open buzzer" and the keys of the clip. */
+const notSent = (error: unknown) =>
+  console.warn('[svoyak] the server was not told about a clip', error);
 
 /** What the TV remembers of the clips, and tells the server about them. */
 export function useSvoyakTvClips(gameId: string, view: TvView) {
@@ -27,17 +32,13 @@ export function useSvoyakTvClips(gameId: string, view: TvView) {
   const spots = useRef(new Map<string, number>());
   const started = useRef(new Set<string>());
 
-  // When it fails, the host still has "Open buzzer" and the keys of the clip
-  const tell = (action: HostAction) =>
-    void postSvoyak(gamePath(gameId, '/actions'), {
-      from: view.public.version,
-      action,
-    }).catch((error: unknown) =>
-      console.warn(`[svoyak] ${action.type} was not sent`, error)
-    );
+  const heard = useRef<string | null>(null);
+  const from = view.public.version;
 
   const pauseOpenOne = useEffectEvent(() => {
-    if (waiting !== null) tell({ type: 'pauseClip' });
+    if (waiting === null) return;
+    const action = { type: 'pauseClip' };
+    postSvoyak(gamePath(gameId, '/actions'), { from, action }).catch(notSent);
   });
   useEffect(() => pauseOpenOne(), []);
 
@@ -54,16 +55,20 @@ export function useSvoyakTvClips(gameId: string, view: TvView) {
     spotOf: (startId) => spots.current.get(startId),
     onMoved: (startId, seconds) => void spots.current.set(startId, seconds),
     onStarted: (startId) => {
+      heard.current = startId;
       if (started.current.has(startId)) return;
       started.current.add(startId);
       // Only a question's clip opens the buzzer
       if (!view.public.question?.revealed) {
-        tell({ type: 'clipStarted', startId });
+        reportClipStarted(gameId, from, startId).catch(notSent);
       }
+    },
+    onStopped: (startId) => {
+      if (heard.current === startId) heard.current = null;
     },
   };
   /** A signal would sound over it. */
   const isPlaying = (): boolean =>
-    !!clip?.playing && started.current.has(clip.startId);
+    clip !== null && heard.current === clip.startId;
   return { clips, isPlaying };
 }

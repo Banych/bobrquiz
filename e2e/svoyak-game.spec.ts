@@ -315,7 +315,7 @@ const addClip = async (
   pack: string,
   name: string,
   contentType: string
-): Promise<string> => {
+): Promise<{ id: string; url: string }> => {
   const file = readFileSync(`e2e/fixtures/${name}`);
   const path = `/api/svoyak/packs/${pack}/clips`;
   const reserved = await request.post(path, {
@@ -333,7 +333,7 @@ const addClip = async (
   expect(sent.ok(), await sent.text()).toBe(true);
   const ready = await request.post(`${path}/${clipId}/ready`, { data: {} });
   expect(ready.status(), await ready.text()).toBe(200);
-  return clipId;
+  return (await ready.json()) as { id: string; url: string };
 };
 
 const soundOn = (tv: Page) =>
@@ -348,7 +348,7 @@ const expectSound = (tv: Page, state: 'playing' | 'paused') =>
     .poll(async () => (await soundOn(tv)).paused, { message: state })
     .toBe(state === 'paused');
 
-test('questions with a sound, a picture and a deleted clip', async ({
+test('questions with a sound, a picture, a broken and a deleted clip', async ({
   browser,
   context,
   page: remote,
@@ -367,7 +367,7 @@ test('questions with a sound, a picture and a deleted clip', async ({
   };
   const { request } = remote;
   const saved = await request.post('/api/svoyak/packs', {
-    data: packWith({}, {}, {}),
+    data: packWith({}, {}, {}, {}),
   });
   expect(saved.status(), await saved.text()).toBe(200);
   const pack = ((await saved.json()) as { packId: string }).packId;
@@ -375,11 +375,13 @@ test('questions with a sound, a picture and a deleted clip', async ({
   const long = await addClip(remote, pack, 'melody-long.mp3', 'audio/mpeg');
   const short = await addClip(remote, pack, 'melody.mp3', 'audio/mpeg');
   const picture = await addClip(remote, pack, 'picture.png', 'image/png');
+  const broken = await addClip(remote, pack, 'melody.mp3', 'audio/mpeg');
   const replaced = await request.put(`/api/svoyak/packs/${pack}`, {
     data: packWith(
-      { clip: { id: long, from: 1 }, answerClip: { id: short } },
-      { clip: { id: picture } },
-      { clip: { id: long } }
+      { clip: { id: long.id, from: 1 }, answerClip: { id: short.id } },
+      { clip: { id: picture.id } },
+      { clip: { id: broken.id } },
+      { clip: { id: long.id } }
     ),
   });
   expect(replaced.status(), await replaced.text()).toBe(200);
@@ -391,6 +393,7 @@ test('questions with a sound, a picture and a deleted clip', async ({
 
   const tv = await context.newPage();
   await recordShow(tv);
+  await tv.route(broken.url, (route) => route.abort());
   const startShow = async () => {
     await untilInteractive(button(tv, 'Start the show'));
     await button(tv, 'Start the show').click();
@@ -483,13 +486,22 @@ test('questions with a sound, a picture and a deleted clip', async ({
   await expect(image).toHaveCount(0);
   await button(remote, 'Back to the board').click();
 
-  // Without its file, the question goes on
-  await request.delete(`/api/svoyak/packs/${pack}`);
-  packId = undefined;
+  // One that does not load: the question goes on
   await button(remote, 'Music, 300').click();
   await expect(tv.getByText('This clip cannot be played')).toBeVisible();
-  await expect(remote.getByText('This clip cannot be played')).toBeVisible();
   await expect(slide(tv, 'question')).toContainText('Question 3');
+  await button(remote, 'Open buzzer').click();
+  await expect(roundKey(bob)).toHaveText('Press');
+  await button(remote, 'Nobody knows').click();
+  await button(remote, 'Back to the board').click();
+
+  // The same without its file
+  await request.delete(`/api/svoyak/packs/${pack}`);
+  packId = undefined;
+  await button(remote, 'Music, 400').click();
+  await expect(tv.getByText('This clip cannot be played')).toBeVisible();
+  await expect(remote.getByText('This clip cannot be played')).toBeVisible();
+  await expect(slide(tv, 'question')).toContainText('Question 4');
   await button(remote, 'Open buzzer').click();
   await expect(roundKey(bob)).toHaveText('Press');
 

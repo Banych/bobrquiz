@@ -52,6 +52,19 @@ describe('the files of a round', () => {
     expect(requests).toHaveLength(2);
   });
 
+  it('go on after one that hangs', async () => {
+    vi.useFakeTimers();
+    try {
+      const files = makeFiles();
+      files.want(['a', 'bb']);
+      await vi.advanceTimersByTimeAsync(121_000);
+      expect(requests[0].signal.aborted).toBe(true);
+      expect(requests.map(({ url }) => url)).toEqual(['a', 'bb']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('of the round before are let go, and those needed again stay', async () => {
     const files = makeFiles();
     files.want(['a', 'bb', 'ccc']);

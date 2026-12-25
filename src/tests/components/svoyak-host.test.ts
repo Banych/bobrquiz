@@ -146,6 +146,13 @@ describe('the remote', () => {
         expect(keyOf(html, 'From the start')).toBe('');
     });
 
+    it('moves no key when the clip opens the buzzer', () => {
+      const html = remote(asked, { clip: clipOf() });
+      const before = remote(makeQuestionView(), { clip: clipOf() });
+      expect(keyOf(before, 'Open buzzer')).toContain('h-24');
+      expect(html).toMatch(/<p class="[^"]*h-24[^"]*">The buzzer is open</);
+    });
+
     it('says when the file was deleted', () => {
       const html = remote(asked, { clip: clipOf({ file: null }) });
       expect(html).toContain('This clip cannot be played');

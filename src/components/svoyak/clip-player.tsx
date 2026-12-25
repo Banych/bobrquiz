@@ -19,6 +19,7 @@ type PlaybackOptions = {
   onReady?: () => void;
   /** It really plays, after any loading. */
   onStarted?: () => void;
+  onStopped?: () => void;
   onMoved?: (seconds: number) => void;
 };
 
@@ -28,13 +29,21 @@ type PlaybackOptions = {
  */
 export function useClipPlayback(
   { from = 0, to }: { from?: number; to?: number },
-  { autoPlay = false, spot, onReady, onStarted, onMoved }: PlaybackOptions = {}
+  {
+    autoPlay = false,
+    spot,
+    onReady,
+    onStarted,
+    onStopped,
+    onMoved,
+  }: PlaybackOptions = {}
 ) {
   const media = useRef<HTMLMediaElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [position, setPosition] = useState(from);
   const [duration, setDuration] = useState<number | null>(null);
   const [isBroken, setIsBroken] = useState(false);
+  const [isRefused, setIsRefused] = useState(false);
 
   // Often enough to stop at the tenth: `timeupdate` comes 4 times a second
   useEffect(() => {
@@ -62,6 +71,11 @@ export function useClipPlayback(
   const tellMoved = () => {
     if (media.current) onMoved?.(media.current.currentTime);
   };
+  const onStop = () => {
+    setIsPlaying(false);
+    tellMoved();
+    onStopped?.();
+  };
   const play = async () => {
     const element = media.current;
     if (!element) return;
@@ -71,10 +85,10 @@ export function useClipPlayback(
     try {
       await element.play();
     } catch (error) {
-      // Others only say that it did not start: a pause, or a rule of the browser
-      if (error instanceof DOMException && error.name === 'NotSupportedError') {
-        setIsBroken(true);
-      }
+      // Another one only says that a pause came first
+      if (!(error instanceof DOMException)) return;
+      if (error.name === 'NotSupportedError') setIsBroken(true);
+      if (error.name === 'NotAllowedError') setIsRefused(true);
     }
   };
 
@@ -84,6 +98,8 @@ export function useClipPlayback(
     /** Null until known; infinite when the file does not tell. */
     duration,
     isBroken,
+    /** The browser wants a click first. */
+    isRefused,
     seek,
     play,
     pause: () => media.current?.pause(),
@@ -95,16 +111,13 @@ export function useClipPlayback(
     onBroken: () => setIsBroken(true),
     media: {
       ref: media,
-      onPlay: () => setIsPlaying(true),
+      onPlay: () => {
+        setIsPlaying(true);
+        setIsRefused(false);
+      },
       onPlaying: () => onStarted?.(),
-      onPause: () => {
-        setIsPlaying(false);
-        tellMoved();
-      },
-      onEnded: () => {
-        setIsPlaying(false);
-        tellMoved();
-      },
+      onPause: onStop,
+      onEnded: onStop,
       // Frames stop in a hidden tab, and the sound goes on
       onTimeUpdate: () => {
         stopAtEnd(media.current, to);

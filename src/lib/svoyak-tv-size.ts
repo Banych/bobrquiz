@@ -52,3 +52,6 @@ export const stripColumns = (seats: number): number => {
   if (seats <= 12) return Math.max(1, seats);
   return Math.ceil(seats / (seats <= 24 ? 2 : 3));
 };
+
+export const stripRows = (seats: number): number =>
+  Math.max(1, Math.ceil(seats / stripColumns(seats)));

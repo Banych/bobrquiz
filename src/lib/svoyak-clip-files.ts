@@ -4,6 +4,9 @@ const loadFile = async (url: string, signal: AbortSignal): Promise<Blob> => {
   return response.blob();
 };
 
+/** One that hangs must not hold up the others. */
+const MAX_LOAD_MS = 120_000;
+
 type Browser = {
   load: (url: string, signal: AbortSignal) => Promise<Blob>;
   keep: (file: Blob) => string;
@@ -30,11 +33,23 @@ export function createClipFiles({ load, keep, revoke }: Browser = BROWSER) {
     if (url === undefined) return;
     const mine = { url, controller: new AbortController() };
     current = mine;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tooLong = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error('It took too long'));
+        mine.controller.abort();
+      }, MAX_LOAD_MS);
+    });
     try {
-      const file = await load(url, mine.controller.signal);
+      const file = await Promise.race([
+        load(url, mine.controller.signal),
+        tooLong,
+      ]);
       if (current === mine) kept.set(url, keep(file));
     } catch (error) {
       if (current === mine) console.warn('[svoyak] a clip did not load', error);
+    } finally {
+      clearTimeout(timer);
     }
     if (current !== mine) return;
     current = null;

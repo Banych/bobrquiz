@@ -68,7 +68,7 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
           <Slide
             name="question"
             heading={headingOf(game, text)}
-            hasClip={hasClip}
+            clipPlayers={hasClip ? game.seats.length : null}
             isHidden={held !== undefined}
           >
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-[4vmin] text-center text-balance break-words">
@@ -129,6 +129,7 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
           isAnswer={hasAnswer}
           isHeld={question.winner !== null || (question.revealed && !hasAnswer)}
           isOnColor={held !== undefined}
+          players={game.seats.length}
           text={text}
         />
       ) : null}
@@ -145,7 +146,7 @@ function Slide({
   name,
   heading,
   seat,
-  hasClip,
+  clipPlayers,
   isHidden = false,
   className,
   children,
@@ -154,8 +155,8 @@ function Slide({
   heading: string;
   /** Whose colour fills it. */
   seat?: PublicSeat;
-  /** Leaves room for it under the heading. */
-  hasClip: boolean;
+  /** With a clip, which needs room under the heading: how many players. */
+  clipPlayers: number | null;
   isHidden?: boolean;
   className?: string;
   children: ReactNode;
@@ -174,12 +175,12 @@ function Slide({
       <p
         className={cn(
           'mb-[2vmin] shrink-0 text-[4.6vmin] leading-tight font-black break-words',
-          hasClip && CLIP_HEADING
+          clipPlayers !== null && CLIP_HEADING
         )}
       >
         {heading}
       </p>
-      {hasClip ? <ClipSpace /> : null}
+      {clipPlayers === null ? null : <ClipSpace players={clipPlayers} />}
       {children}
     </div>
   );
@@ -208,7 +209,7 @@ function PressSlide({
       name={name}
       heading={headingOf(game, text)}
       seat={seat}
-      hasClip={hasClip}
+      clipPlayers={hasClip ? game.seats.length : null}
       isHidden={isDrain}
       // Gone already; only its motion shows it once more
       className={isDrain ? '[clip-path:circle(0)]' : undefined}
@@ -291,7 +292,7 @@ function AnswerSlide({
       name="answer-slide"
       heading={headingOf(game, text)}
       seat={seat}
-      hasClip={hasClip}
+      clipPlayers={hasClip ? game.seats.length : null}
     >
       <div
         className={cn(

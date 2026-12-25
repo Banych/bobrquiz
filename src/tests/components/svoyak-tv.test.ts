@@ -43,6 +43,7 @@ const render = (
         spotOf: () => undefined,
         onMoved: vi.fn(),
         onStarted: vi.fn(),
+        onStopped: vi.fn(),
       },
       show: rest.reduce(nextShow, firstShow(first)),
       text: svoyakText[language],
@@ -204,6 +205,15 @@ describe('the TV', () => {
       expect(html).toContain('alt="Picture for the answer"');
       expect(html).toContain('Плотины');
       expect(html).toContain('Лена +200');
+    });
+
+    it('is smaller above many players', () => {
+      const heights = [12, 24, 30].map((players) => {
+        const view = { ...open, seats: crowd(players) };
+        const html = render([view], null, 'en', clipOf('image'));
+        return layer(html, 'clip')?.match(/ h-\[(\d+)vmin\]/)?.[1];
+      });
+      expect(heights).toEqual(['48', '42', '36']);
     });
 
     it('says when the file was deleted, and the question goes on', () => {

@@ -573,7 +573,9 @@ function Question({
       ) : (
         <>
           {question.openingId ? (
-            <p className="text-center text-lg font-semibold">
+            // As high as the key it replaces: a clip opens the buzzer by itself,
+            // and "Nobody knows" must not move under a finger
+            <p className="flex h-24 items-center justify-center text-lg font-semibold">
               {text.remote.buzzerOpen}
             </p>
           ) : (
