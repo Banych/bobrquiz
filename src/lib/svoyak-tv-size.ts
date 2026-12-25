@@ -16,11 +16,14 @@ export const fitText = (
   return `min(${maxVmin}vmin, ${round(widthVw / (letters * LETTER))}vw)`;
 };
 
-/** The largest size at which no word of a phone's message has to break. */
+/**
+ * The size at which no word of a phone's message has to break, but never too
+ * small to read: a very long name breaks instead.
+ */
 export const messageSize = (text: string): string => {
   const words = text.split(/[\s-]+/);
   const longest = words.reduce((a, b) => (b.length > a.length ? b : a), '');
-  return `min(4.5rem, ${fitText(longest, 15, 88)})`;
+  return `max(1.5rem, min(4.5rem, ${fitText(longest, 15, 88)}))`;
 };
 
 /** What the keys of the board share, in vw, and the gap at each of them. */

@@ -58,6 +58,9 @@ describe('stripColumns', () => {
 });
 
 describe('messageSize', () => {
+  it('stays readable with a name of 40 letters and no space', () =>
+    expect(messageSize('М'.repeat(40))).toMatch(/^max\(1\.5rem, /));
+
   it('follows the longest word, not the whole message', () => {
     expect(messageSize('Лена was first')).toBe(messageSize('first'));
     expect(vwOf(messageSize('Константинопольская was first'))).toBeCloseTo(

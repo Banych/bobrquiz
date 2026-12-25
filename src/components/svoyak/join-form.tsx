@@ -26,7 +26,7 @@ import { LanguageSwitch } from './language-switch';
 const KEY =
   'h-14 w-full rounded-2xl text-lg font-extrabold shadow-[0_5px_0_var(--pine-edge)] hover:bg-primary active:translate-y-1 active:shadow-[0_1px_0_var(--pine-edge)] motion-reduce:transition-none';
 const FIELD =
-  'h-14 rounded-2xl border-0 bg-white font-bold text-pine-ink focus-visible:ring-4';
+  'h-14 rounded-2xl border-0 bg-white font-bold text-pine-ink selection:bg-pine-ink selection:text-white focus-visible:ring-4';
 
 type JoinFormProps = {
   initialCode: string;
