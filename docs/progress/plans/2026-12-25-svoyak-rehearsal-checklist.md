@@ -3,8 +3,8 @@
 For the full rehearsal on production, due 2026-12-30. The spec's bar: a whole game without touching
 the database. Button names are the English ones; the remote and the TV can also be in Russian.
 
-Only normal text questions can be played today. The editor lists any other cell type as "Cannot be
-played yet".
+Only normal questions can be played today, with or without a sound, video or picture. The editor lists
+any other cell type as "Cannot be played yet".
 
 ## The day before
 
@@ -28,8 +28,12 @@ played yet".
 - [ ] An early press blocks that phone for 2 seconds.
 - [ ] Two people press together: the room agrees with who the TV names.
 - [ ] A wrong answer, then another player answers the same question.
+- [ ] A question with a sound or video: everyone hears it from the TV, and the buzzer opens by itself when it starts.
+      A press stops it, and after "Wrong" it goes on from the same place.
+- [ ] The remote's "Pause", "Play" and "From the start" work on that clip.
+- [ ] A question with a picture: it can be seen from the sofa, and the host taps "Open buzzer".
 - [ ] "Nobody knows" shows the answer and waits there; the host then taps "Back to the board". (Only after
-      "Correct" does the board come back by itself.)
+      "Correct" does the board come back by itself, and not when the answer has a clip.)
 - [ ] "Undo" after a wrong tap on "Correct": the score goes back. Once the board has come back, it takes
       two taps: the first only reopens the answer.
 - [ ] A guest reloads the page in the middle of a question: same name, same score, can press.

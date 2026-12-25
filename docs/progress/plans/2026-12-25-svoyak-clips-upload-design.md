@@ -1,6 +1,6 @@
 # Svoyak clips, first half: upload, trim and preview in the editor
 
-Status: In progress (approved by Vlad, 2026-12-25; both PRs are built, a real upload on production is still to do)
+Status: ✅ Complete — PR #197, PR #198
 
 This is step C2 of `2026-12-24-svoyak-buzzer-plan.md`. The rules come from "Clips on the question" in
 `2026-12-24-svoyak-mode-design.md`, approved on 2026-12-24. "Decided" marks what stands there or on the
@@ -116,8 +116,8 @@ read. Someone else's pack or clip is the same 404 as a missing one.
   `from` and `to` are seconds with one decimal, and `to` is later than `from` (my call: a whole second is too
   coarse for a melody). A picture has neither.
 - **A cell with a clip counted as "Cannot be played yet" until C3 (my call; C3's screens lifted it on 2026-12-25),** the rule for everything that is
-  not built. A pack with clips can be saved and previewed, but no game can start from it. Without this,
-  its sound questions would be silent.
+  not built. A pack with clips could be saved and previewed, but no game could start from it. Without
+  this, its sound questions would have been silent.
 - "Show the pack as text" leaves clips out, like the ticks. A pasted pack keeps a clip where question and
   answer are the same as before; all other files stay in the list below (decided).
 - The prompt for Claude does not mention clips.
@@ -186,9 +186,11 @@ alone.
 2. PR 1: reviews, Vlad's OK on its text.
 3. The bucket on production, after a separate OK and **before** PR 1 is merged. Also check there that the
    project's own file limit is at least 25 MB.
-4. Merge PR 1, then PR 2 the same way. Then one real upload on production.
+4. Merge PR 1, then PR 2 the same way. Then one real upload on production. Done 2026-12-25: Vlad uploaded a
+   23.5 MB file there and played it in the editor. The exact file limit of the project was not read.
 
-Undoing it: revert the PR. The bucket and rows can stay; no game reads them yet.
+Undoing it: revert the PRs, latest first (#200, #199, #198, #197), because games now play these clips. The
+bucket and rows can stay.
 
 ## Left to the builder
 
