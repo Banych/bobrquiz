@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateJoinCode, generateShortCode } from '@lib/join-code';
-import { svoyakJoinPath } from '@lib/svoyak-code';
+import { quizJoinPath, svoyakJoinPath } from '@lib/svoyak-code';
 
 describe('svoyakJoinPath', () => {
   it.each([
@@ -19,4 +19,14 @@ describe('svoyakJoinPath', () => {
     expect(svoyakJoinPath(generateShortCode(), 'Аня')).not.toBeNull();
     expect(svoyakJoinPath(generateJoinCode(), 'Аня')).toBeNull();
   });
+});
+
+describe('quizJoinPath', () => {
+  it.each([
+    ['kytx', '/join?code=JOIN-KYTX'],
+    [' join-kytx ', '/join?code=JOIN-KYTX'],
+    ['A&B', '/join?code=A%26B'],
+  ])('%j goes back to the quiz', (code, path) =>
+    expect(quizJoinPath(code)).toBe(path)
+  );
 });

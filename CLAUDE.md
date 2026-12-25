@@ -106,8 +106,8 @@ the end of a session). Paths below are under `src/`.
   use case with no database constraint behind it. The response's `players` list comes from
   `list-quiz-players.use-case.ts` and `player-mapper.ts` and gives every joiner the `id` of each
   non-removed player, the only thing the play and answer routes check. The form first asks
-  `svoyakJoinPath` (`lib/svoyak-code.ts`): a four-character code goes on to `/svoyak` with the name. `api/player/add` has no
-  UI caller; the k6 scripts in `tests/load/` and the route test below use it.
+  `svoyakJoinPath` (`lib/svoyak-code.ts`): a four-character code goes on to `/svoyak` with the name.
+  `api/player/add` has no UI caller; the k6 scripts in `tests/load/` and the route test below use it.
 - Input caps (issue 157): the name (40) and the answer (200), both trimmed, are
   `PlayerNameSchema` and `PlayerAnswerSchema` in `application/dtos/player.dto.ts`, used by
   `api/session/join`, `api/player/add` and `api/player/answer`; the numbers are in the zod-free

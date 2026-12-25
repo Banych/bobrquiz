@@ -136,9 +136,9 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
         <h2 className="text-2xl font-bold">{text.remote.gameOver}</h2>
       ) : null}
 
-      {!isStarted ? null : (
-        <Section title={text.scores}>
-          {game.phase === 'finished' ? null : (
+      {game.phase === 'lobby' ? null : (
+        <Section title={isWarmUp ? text.remote.players : text.scores}>
+          {!isStarted || game.phase === 'finished' ? null : (
             <ChooserSelect
               {...controls}
               value={game.chooser}
@@ -278,7 +278,7 @@ function SeatRow({
         text={text}
         busy={busy}
         isMoving={isMoving}
-        hasScore={game.phase !== 'lobby'}
+        hasScore={game.phase !== 'lobby' && !game.question?.warmUp}
         onScore={(score) => run({ type: 'setScore', seatId, score })}
         onChange={(change) => changeSeat(seatId, change)}
         onRemove={() => run({ type: 'removeSeat', seatId })}

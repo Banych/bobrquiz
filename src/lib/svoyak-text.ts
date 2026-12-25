@@ -51,6 +51,7 @@ const en = {
     back: 'Back to my button',
     someoneElse: 'Or join as someone else',
     unknownCode: 'Check the code. Quiz codes start with JOIN-',
+    toQuiz: 'Join a quiz instead',
   },
 
   phone: {
@@ -292,6 +293,7 @@ const ru: SvoyakText = {
     back: 'Вернуться к моей кнопке',
     someoneElse: 'Или войти под другим именем',
     unknownCode: 'Проверь код. Коды квиза начинаются с JOIN-',
+    toQuiz: 'Войти в квиз',
   },
 
   phone: {

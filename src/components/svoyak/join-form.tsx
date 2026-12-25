@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { PLAYER_NAME_MAX_LENGTH } from '@application/dtos/player-input-limits';
 import type { Language } from '@application/dtos/svoyak.dto';
@@ -15,6 +16,7 @@ import {
   requestCode,
   type Joined,
 } from '@lib/svoyak-api';
+import { quizJoinPath } from '@lib/svoyak-code';
 import { findSeatGame, saveSeat } from '@lib/svoyak-seat-store';
 import { errorText, svoyakText } from '@lib/svoyak-text';
 import { LanguageSwitch } from './language-switch';
@@ -151,6 +153,11 @@ export function JoinForm({
               ? text.join.unknownCode
               : errorCode && errorText(language, errorCode)}
           </p>
+          {errorCode === 'notFound' ? (
+            <Button asChild variant="outline" className="h-12 w-full text-base">
+              <Link href={quizJoinPath(code)}>{text.join.toQuiz}</Link>
+            </Button>
+          ) : null}
         </form>
       </div>
     </main>
