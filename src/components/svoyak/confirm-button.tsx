@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ComponentProps } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -14,12 +14,13 @@ type ConfirmButtonProps = Omit<
   ComponentProps<typeof Button>,
   'onClick' | 'children' | 'title'
 > & {
-  label: string;
+  /** An icon needs an `aria-label`, a `title` and a `confirm` too. */
+  label: ReactNode;
   /** The question; the button's own label when it says enough. */
-  title?: string;
+  title?: ReactNode;
   detail: string;
   /** On the button that does it. */
-  confirm?: string;
+  confirm?: ReactNode;
   cancel: string;
   onConfirm: () => void;
 };

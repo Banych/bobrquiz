@@ -16,6 +16,7 @@ import { requestCode } from '@lib/svoyak-api';
 import { rankSeats, scoreText } from '@lib/svoyak-board';
 import { playTestSound } from '@lib/svoyak-sound';
 import { errorText, svoyakText, type SvoyakText } from '@lib/svoyak-text';
+import { QuestionText } from './question-text';
 
 type TvScreenProps = { gameId: string; initialLanguage: Language };
 
@@ -290,15 +291,8 @@ function Question({ view, text }: { view: TvView; text: SvoyakText }) {
             </h1>
           </>
         ) : (
-          <h1
-            className={cn(
-              'max-w-full leading-tight font-semibold',
-              (questionText?.length ?? 0) > 200
-                ? 'text-[4.5vmin]'
-                : 'text-[7vmin]'
-            )}
-          >
-            {questionText}
+          <h1 className="max-w-full">
+            <QuestionText>{questionText ?? ''}</QuestionText>
           </h1>
         )}
       </div>

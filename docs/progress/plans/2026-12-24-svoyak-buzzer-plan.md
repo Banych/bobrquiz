@@ -34,7 +34,9 @@ kept as they were built; where they differ from Task 5, Task 5 wins.
 | Phone test | | Dec 26 | 3–5 real phones, about 20 minutes |
 | B: paste a pack, fix things during a game | 8–10 | Dec 26 | The merge; then the questions can be written |
 | Visual design pass (no plan; design skills) | | Dec 27 | Choose the look |
-| C: editor grid, clips, checked ticks, answer links | own plan | Dec 27 | Upload the clips |
+| C1: editor grid, checked ticks (split from C on 2026-12-25) | plan in chat | Dec 25 | The merge |
+| C2: upload, trim and preview clips | own plan | Dec 27 | OK for the storage bucket; upload the clips |
+| C3: clips and answer links during a game | own plan | Dec 27 | After the look is chosen: both change the TV |
 | D: special cells (with `swap` and `flip`, added after Task 5), No Minus, Random Surprises | own plan | Dec 28 | |
 | E: Everyone Writes, supergame, final table | own plan | Dec 28 | |
 | F: player cards | own plan | Dec 29 | |
@@ -872,6 +874,6 @@ export function svoyakJoinPath(code: string, name: string): string | null; // sv
   The slowed phone shows "You start 0.2 s later". Run. Expected: PASS.
 - [x] Run `yarn test:e2e` on the join specs, because the quiz's form changed. Expected: PASS.
 - [x] Commit: `feat(svoyak): add the warm-up, one door and a slower last winner`
-- [ ] Verify, review, draft the PR and wait, as in Task 7. No migration. Then a two-round game on production from a pasted pack.
-- [ ] Update the spec's status line and the "Work index" in `docs/progress/PROGRESS.md`. Add an ADR: the mode has its own
+- [x] Verify, review, draft the PR and wait, as in Task 7. No migration. Then a two-round game on production from a pasted pack.
+- [x] Update the spec's status line and the "Work index" in `docs/progress/PROGRESS.md`. Add an ADR: the mode has its own
   tables and one state per game, separate from the quiz.

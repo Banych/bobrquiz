@@ -92,6 +92,17 @@ describe('readPack', () => {
     expect(readPack(JSON.stringify(content, null, 2)).content).toEqual(content);
   });
 
+  it('keeps the tick of a checked question, and refuses another value', () => {
+    const { content, problems } = readValue(
+      withCells({ ...cell, checked: true })
+    );
+    expect(content?.rounds[0].themes[0].cells[0].checked).toBe(true);
+    expect(problems).toEqual([]);
+    expect(linesOf(withCells({ ...cell, checked: 'yes' }))).toEqual([
+      'Round 1, Бобры, 100: wrongType checked',
+    ]);
+  });
+
   it('names the line of a typo', () => {
     expect(readPack('{\n"title": "Pack",\n}')).toEqual({
       content: null,
@@ -297,6 +308,12 @@ describe('packText', () => {
     if (!content) throw new Error('no content');
     expect(packText(content)).toContain('\n  "title"');
     expect(readPack(packText(content)).content).toEqual(content);
+  });
+
+  it('leaves the ticks out', () => {
+    const { content } = readValue(withCells({ ...cell, checked: true }));
+    if (!content) throw new Error('no content');
+    expect(packText(content)).not.toContain('checked');
   });
 
   it('drops the line breaks when they would make it too long to save', () => {

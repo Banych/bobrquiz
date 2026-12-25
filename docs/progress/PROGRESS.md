@@ -23,6 +23,7 @@ here. Entries before 2026-10-11 are the older, longer format and are kept as wri
 Find work by date:
 
 ### 2026-12-25: Svoyak Party Mode, Part 2 ✅
+- **2026-12-25** — a svoyak game opens with a warm-up question that gives no points, a party code typed on `/join` leads to the party, and the host can make the last winner start 0.2 s later — [PR #189](https://github.com/Banych/bobrquiz/pull/189) — [spec](plans/2026-12-24-svoyak-mode-design.md) — [plan](plans/2026-12-24-svoyak-buzzer-plan.md)
 - **2026-12-25** — a host plays their own questions, pasted as text that an AI chat writes from a copied prompt, with every mistake named by its place, and repairs a game from the remote: scores, names, removing a player, moving a seat to another phone, ending a round, finishing. A late guest starts with the lowest score. Only normal cells can be played — [PR #188](https://github.com/Banych/bobrquiz/pull/188) — [spec](plans/2026-12-24-svoyak-mode-design.md) — [plan](plans/2026-12-24-svoyak-buzzer-plan.md)
 
 ### 2026-12-24: Svoyak Party Mode, Part 1 ✅

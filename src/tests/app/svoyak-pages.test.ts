@@ -34,7 +34,7 @@ vi.mock('next/headers', () => ({
 }));
 // The pages only hand data to these client components
 vi.mock('@components/svoyak/games-screen', () => ({ GamesScreen: () => null }));
-vi.mock('@components/svoyak/pack-import', () => ({ PackImport: () => null }));
+vi.mock('@components/svoyak/pack-editor', () => ({ PackEditor: () => null }));
 vi.mock('@components/svoyak/tv-screen', () => ({ TvScreen: () => null }));
 vi.mock('@components/svoyak/remote-screen', () => ({
   RemoteScreen: () => null,
@@ -48,7 +48,6 @@ import RemotePage from '@/app/(host)/host/svoyak/[gameId]/remote/page';
 import TvPage from '@/app/(host)/host/svoyak/[gameId]/tv/page';
 import PhonePage from '@/app/(player)/svoyak/[gameId]/page';
 import JoinPage from '@/app/(player)/svoyak/page';
-import { readPack } from '@application/dtos/svoyak-pack.dto';
 import { SVOYAK_TEST_PACK } from '@application/services/svoyak-test-pack';
 import { SvoyakError } from '@domain/svoyak/error';
 import { initialState } from '@domain/svoyak/state';
@@ -124,19 +123,17 @@ describe('the page of a pack', () => {
   const open = (packId: string) =>
     PackPage({ params: Promise.resolve({ packId }) });
 
-  it('gives its owner the pack as text that can be imported', async () => {
-    const { packId, savedJson } = await propsOf(open('p1'));
-    expect(packId).toBe('p1');
-    expect(readPack(savedJson as string)).toMatchObject({
-      content: SVOYAK_TEST_PACK,
-      problems: [],
+  it('gives its owner the stored pack', async () => {
+    expect(await propsOf(open('p1'))).toMatchObject({
+      packId: 'p1',
+      savedContent: SVOYAK_TEST_PACK,
     });
   });
 
   it('is empty for a new pack', async () => {
     expect(await propsOf(open('new'))).toEqual({
       packId: null,
-      savedJson: '',
+      savedContent: null,
       initialLanguage: 'ru',
     });
     expect(mocks.svoyakPackService.get).not.toHaveBeenCalled();

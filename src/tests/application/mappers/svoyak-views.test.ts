@@ -52,8 +52,9 @@ const markedCell = (
   answer: `A-${place}`,
   note: `N-${place}`,
   points: 777,
-  clipId: `C-${place}`,
-  answerClipId: `D-${place}`,
+  checked: true,
+  clip: { id: `C-${place}` },
+  answerClip: { id: `D-${place}` },
   answerLink: { url: `L-${place}` },
 });
 
@@ -61,8 +62,8 @@ const MARKED_SUPERGAME_THEME: Required<SupergameTheme> = {
   name: 'S-9-9-9',
   question: 'Q-9-9-9',
   answer: 'A-9-9-9',
-  clipId: 'C-9-9-9',
-  answerClipId: 'D-9-9-9',
+  clip: { id: 'C-9-9-9' },
+  answerClip: { id: 'D-9-9-9' },
   answerLink: { url: 'L-9-9-9' },
 };
 
