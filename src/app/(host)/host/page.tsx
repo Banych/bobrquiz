@@ -13,6 +13,8 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import type { QuizListItemDTO } from '@application/dtos/quiz-admin.dto';
+import { requestLanguage } from '@lib/svoyak-request-language';
+import { svoyakText } from '@lib/svoyak-text';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,12 +31,25 @@ export default async function HostPage() {
     redirect('/login?redirect=%2Fhost');
   }
 
-  const { quizService } = getServices();
+  const { quizService, svoyakService } = getServices();
   const quizzes = await quizService.listQuizzesByOwner(userId);
+  // Everyone else gets "not found" there, so they see no link
+  const svoyakLanguage = svoyakService.mayHost(userId)
+    ? await requestLanguage()
+    : null;
 
   return (
     <div className="container mx-auto px-4 py-8">
-      <h1 className="mb-6 text-3xl font-bold">Select a Quiz to Host</h1>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold">Select a Quiz to Host</h1>
+        {svoyakLanguage && (
+          <Button asChild variant="outline">
+            <Link href="/host/svoyak" lang={svoyakLanguage}>
+              {svoyakText[svoyakLanguage].games.title}
+            </Link>
+          </Button>
+        )}
+      </div>
       {quizzes.length === 0 ? (
         <p className="text-muted-foreground">
           No quizzes found. Create one in the admin area.
