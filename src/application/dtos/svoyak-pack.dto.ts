@@ -39,6 +39,8 @@ const CELL_TYPES = [
   'thief',
   'all',
   'melt',
+  'swap',
+  'flip',
 ] as const satisfies readonly PackCell['type'][];
 
 /** Postgres stores neither a NUL nor half of an emoji. */

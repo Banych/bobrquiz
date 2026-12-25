@@ -74,6 +74,19 @@ describe('readPack', () => {
     ]);
   });
 
+  it.each(['cat', 'bonus', 'double', 'thief', 'all', 'melt', 'swap', 'flip'])(
+    'keeps a %s cell, which cannot be played yet',
+    (type) => {
+      const value = withCells({ ...cell, type });
+      expect(readValue(value).content?.rounds[0].themes[0].cells[0].type).toBe(
+        type
+      );
+      expect(linesOf(value)).toEqual([
+        `Round 1, Бобры, 100: notSupportedYet ${type}`,
+      ]);
+    }
+  );
+
   it('reads back what it has read', () => {
     const { content } = readValue(makeSample());
     expect(readPack(JSON.stringify(content, null, 2)).content).toEqual(content);

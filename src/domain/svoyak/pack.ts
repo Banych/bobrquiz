@@ -10,7 +10,9 @@ export type CellType =
   | 'double'
   | 'thief'
   | 'all'
-  | 'melt';
+  | 'melt'
+  | 'swap'
+  | 'flip';
 
 /** Shown with the right answer; `from` and `to` are seconds of a video. */
 export type AnswerLink = { url: string; from?: number; to?: number };

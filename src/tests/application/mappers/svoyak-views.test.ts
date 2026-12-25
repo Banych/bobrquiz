@@ -29,7 +29,16 @@ import {
 } from '@domain/svoyak/state';
 import { makePack } from '../../domain/svoyak/fixtures';
 
-const SPECIAL: CellType[] = ['cat', 'bonus', 'double', 'thief', 'all', 'melt'];
+const SPECIAL: CellType[] = [
+  'cat',
+  'bonus',
+  'double',
+  'thief',
+  'all',
+  'melt',
+  'swap',
+  'flip',
+];
 
 /** `Required`: a field added to the pack later must be marked here too. */
 const markedCell = (
@@ -201,7 +210,7 @@ describe.each(PHASES)('what each view leaves out: %s', (_, state) => {
     ];
     for (const view of views) {
       expect(JSON.stringify(view)).not.toMatch(
-        /"type"|"points"|777|"(cat|bonus|double|thief|all|melt)"|secret/
+        /"type"|"points"|777|"(cat|bonus|double|thief|all|melt|swap|flip)"|secret/
       );
     }
   });
