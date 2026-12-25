@@ -22,6 +22,9 @@ here. Entries before 2026-10-11 are the older, longer format and are kept as wri
 
 Find work by date:
 
+### 2026-12-25: Svoyak Party Mode, Part 2 ✅
+- **2026-12-25** — a host plays their own questions, pasted as text that an AI chat writes from a copied prompt, with every mistake named by its place, and repairs a game from the remote: scores, names, removing a player, moving a seat to another phone, ending a round, finishing. A late guest starts with the lowest score. Only normal cells can be played — [PR #188](https://github.com/Banych/bobrquiz/pull/188) — [spec](plans/2026-12-24-svoyak-mode-design.md) — [plan](plans/2026-12-24-svoyak-buzzer-plan.md)
+
 ### 2026-12-24: Svoyak Party Mode, Part 1 ✅
 - **2026-12-24** — «Своя игра» with a phone buzzer: a board on the TV, a button on every guest's phone and a remote for the host, one round on a built-in test board; only accounts in `SVOYAK_HOST_IDS` host. All server functions moved from Washington to Dublin, next to the database. On production with 12 scripted phones the winner is on the TV in 605 ms (P95), with no press lost — [PR #187](https://github.com/Banych/bobrquiz/pull/187) — [spec](plans/2026-12-24-svoyak-mode-design.md) — [plan](plans/2026-12-24-svoyak-buzzer-plan.md) — [timing](findings/2026-12-24-svoyak-buzzer-timing.md)
 
