@@ -3,6 +3,7 @@ import type { PublicView } from '@application/dtos/svoyak.dto';
 import {
   firstShow,
   isAnswerShown,
+  isReadyToPlay,
   nextShow,
   type Show,
 } from '@lib/svoyak-show';
@@ -53,11 +54,19 @@ describe('nextShow', () => {
     expect(again.before).toBe(open);
   });
 
-  it('ignores an older state, and does not play the newer one twice', () => {
-    const show = play(open, pressed);
-    const old = nextShow(show, open);
-    expect(old).toEqual({ ...show, given: open });
-    expect(nextShow(old, { ...pressed }).moment).toBe(show.moment);
+  it('starts again from a lower version, as after a forged state', () => {
+    const forged = makeView({ version: 1e9 });
+    const back = play(open, forged, open);
+    expect(back).toEqual(firstShow(open));
+    const show = nextShow(back, pressed);
+    expect(show.moment).toEqual({ kind: 'press', seatId: 'lena' });
+    expect(show.held).toEqual({ seatId: 'lena', gain: null });
+  });
+
+  it('forgets the winner of a forged state', () => {
+    const forged = { ...pressed, version: 1e9 };
+    expect(play(open, forged, open).held).toBeNull();
+    expect(play(forged, { ...open, version: 1e9 }).held).toBeNull();
   });
 
   it('keeps the colour of a right answer while the answer shows', () => {
@@ -107,5 +116,17 @@ describe('isAnswerShown', () => {
   it('does not wait in the warm-up, whose texts are built in', () => {
     const warmUp = makeQuestionView({ revealed: true, warmUp: true });
     expect(isAnswerShown({ ...view, public: warmUp })).toBe(true);
+  });
+});
+
+describe('isReadyToPlay', () => {
+  it('makes only what moves the answer wait for its text', () => {
+    const score = { seatId: 'lena', from: 100, to: 300 };
+    expect(isReadyToPlay({ kind: 'right', ...score }, false)).toBe(false);
+    expect(isReadyToPlay({ kind: 'reveal' }, false)).toBe(false);
+    expect(isReadyToPlay({ kind: 'right', ...score }, true)).toBe(true);
+    // The same before and after, so the text does not start it again
+    expect(isReadyToPlay({ kind: 'wrong', ...score }, false)).toBe(true);
+    expect(isReadyToPlay({ kind: 'wrong', ...score }, true)).toBe(true);
   });
 });

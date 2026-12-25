@@ -117,6 +117,9 @@ describe('the TV', () => {
   it('keeps the colour until the answer arrives, and under it', () => {
     const waiting = render([open, pressed, right]);
     expect(layer(waiting, 'press')).toContain(LENA);
+    // Still as it was at the press: the new score comes with the answer
+    expect(waiting.split('data-m="press"')[1]).toContain('>100<');
+    expect(waiting).toContain('0.31 s');
     const html = render([open, pressed, right], 'Плотины');
     expect(layer(html, 'answer-slide')).toContain(LENA);
     expect(html).toContain('Плотины');
@@ -139,6 +142,17 @@ describe('the TV', () => {
     expect(layer(html, 'drain')).toContain('aria-hidden="true"');
     expect(layer(html, 'drain')).toContain('circle(0)');
     expect(html).toContain('Press!');
+  });
+
+  it('drains also over the answer that the last wrong one reveals', () => {
+    const last = makeQuestionView(
+      { revealed: true },
+      { version: 4, seats: lenaAt(-100) }
+    );
+    expect(layer(render([open, pressed, last]), 'drain')).toContain(LENA);
+    const html = render([open, pressed, last], 'Плотины');
+    expect(layer(html, 'drain')).toContain(LENA);
+    expect(layer(html, 'answer-slide')).not.toContain(LENA);
   });
 
   it('uses its own texts in the warm-up', () => {

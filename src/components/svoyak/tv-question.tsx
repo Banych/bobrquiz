@@ -29,66 +29,71 @@ export function TvQuestion({ view, show, text }: TvQuestionProps) {
   const held = seatOf(show.held?.seatId);
   const common = { text, questionText: shown.question ?? '' };
 
-  if (isAnswerShown(view)) {
-    return (
-      <AnswerSlide
-        {...common}
-        game={game}
-        seat={held}
-        answer={shown.answer ?? ''}
-        gain={show.held?.gain ?? null}
-      />
-    );
-  }
-
+  const hasAnswer = isAnswerShown(view);
   const { moment, before } = show;
-  const left = before?.question?.winner;
+  const past = before?.question?.winner;
   const leaving =
-    moment?.kind === 'wrong' && left?.seatId === moment.seatId
-      ? seatOf(left.seatId)
+    moment?.kind === 'wrong' && past?.seatId === moment.seatId
+      ? seatOf(past.seatId)
       : undefined;
+  // Until the answer's text arrives, a right answer looks as it did: the score
+  // counts up only then
+  const pressed = question.revealed && before ? before : game;
   let status = '';
   if (held) status = text.tv.answers(held.name);
   else if (question.openingId) status = text.tv.pressNow;
   return (
     <>
-      <p role="status" className="sr-only">
-        {status}
-      </p>
-      <Slide
-        name="question"
-        heading={headingOf(game, text)}
-        isHidden={held !== undefined}
-      >
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-[4vmin] text-center text-balance break-words">
-          <h1 className="max-w-full">
-            <QuestionText>{common.questionText}</QuestionText>
-          </h1>
-        </div>
-        <p
-          aria-hidden
-          className="my-[2vmin] flex h-[13vmin] shrink-0 items-center justify-center text-[7vmin] leading-tight font-black"
-        >
-          {question.openingId && !held ? text.tv.pressNow : null}
-        </p>
-        <SeatStrip seats={game.seats} label={text.scores} />
-      </Slide>
-      {held ? (
+      {hasAnswer ? (
+        <AnswerSlide
+          {...common}
+          game={game}
+          seat={held}
+          answer={shown.answer ?? ''}
+          gain={show.held?.gain ?? null}
+        />
+      ) : (
+        <>
+          <p role="status" className="sr-only">
+            {status}
+          </p>
+          <Slide
+            name="question"
+            heading={headingOf(game, text)}
+            isHidden={held !== undefined}
+          >
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-[4vmin] text-center text-balance break-words">
+              <h1 className="max-w-full">
+                <QuestionText>{common.questionText}</QuestionText>
+              </h1>
+            </div>
+            <p
+              aria-hidden
+              className="my-[2vmin] flex h-[13vmin] shrink-0 items-center justify-center text-[7vmin] leading-tight font-black"
+            >
+              {question.openingId && !held ? text.tv.pressNow : null}
+            </p>
+            <SeatStrip seats={game.seats} label={text.scores} />
+          </Slide>
+        </>
+      )}
+      {held && !hasAnswer ? (
         <PressSlide
           {...common}
           name="press"
-          game={game}
+          game={pressed}
           seat={held}
-          reactionMs={question.winner?.reactionMs ?? null}
+          reactionMs={pressed.question?.winner?.reactionMs ?? null}
         />
       ) : null}
-      {leaving && left && before ? (
+      {/* Also over an answer: the last wrong one reveals it */}
+      {leaving && past && before ? (
         <PressSlide
           {...common}
           name="drain"
           game={before}
           seat={leaving}
-          reactionMs={left.reactionMs}
+          reactionMs={past.reactionMs}
         />
       ) : null}
     </>
@@ -195,7 +200,7 @@ const smallQuestionSize = ({ length }: string): string => {
 
 /** Answers have up to 200 letters. */
 const answerSize = ({ length }: string): string => {
-  if (length > 100) return 'text-[5.5vmin]';
+  if (length > 100) return 'text-[4.5vmin]';
   if (length > 40) return 'text-[8vmin]';
   return length > 14 ? 'text-[11vmin]' : 'text-[17vmin]';
 };
@@ -221,25 +226,25 @@ function AnswerSlide({
         <p
           className={cn(
             smallQuestionSize(questionText),
-            'max-h-[30vmin] max-w-full shrink-0 overflow-hidden leading-tight font-semibold whitespace-pre-line'
+            'max-h-[30vmin] min-h-0 max-w-full overflow-hidden leading-tight font-semibold whitespace-pre-line'
           )}
         >
           {questionText}
         </p>
-        <p className="text-[3.5vmin] leading-tight opacity-80">
+        <p className="shrink-0 text-[3.5vmin] leading-tight opacity-80">
           {text.tv.rightAnswer}
         </p>
         <h1
           data-m="answer"
           className={cn(
             answerSize(answer),
-            'max-w-full leading-[1.05] font-black tracking-tight'
+            'max-w-full shrink-0 leading-[1.05] font-black tracking-tight'
           )}
         >
           {answer}
         </h1>
         {seat && gain !== null ? (
-          <p className="max-w-full truncate text-[4.6vmin] leading-tight font-bold">
+          <p className="max-w-full shrink-0 truncate text-[4.6vmin] leading-tight font-bold">
             {seat.name} +{gain}
           </p>
         ) : null}

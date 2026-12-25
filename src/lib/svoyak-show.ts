@@ -6,8 +6,7 @@ export type Held = { seatId: string; gain: number | null };
 
 /** What the TV knows beyond the current state of the game. */
 export type Show = {
-  /** The last state it was given, also when that was an old one. */
-  given: PublicView;
+  /** The state on the screen. */
   latest: PublicView;
   /** The state before the moment. */
   before: PublicView | null;
@@ -39,7 +38,6 @@ const heldIn = (
 };
 
 export const firstShow = (game: PublicView): Show => ({
-  given: game,
   latest: game,
   before: null,
   moment: null,
@@ -47,14 +45,15 @@ export const firstShow = (game: PublicView): Show => ({
 });
 
 export const nextShow = (show: Show, given: PublicView): Show => {
-  if (given.version < show.latest.version) return { ...show, given };
+  // A lower version is the real game after a forged state, which anybody can
+  // broadcast: start again from it, or the TV would wait for that version
+  if (given.version < show.latest.version) return firstShow(given);
   const moment = momentBetween(show.latest, given);
   // The same state read again must not end what is being played
   if (given.version === show.latest.version && !moment) {
-    return { ...show, given, latest: given };
+    return { ...show, latest: given, held: heldIn(show, given, null) };
   }
   return {
-    given,
     latest: given,
     before: show.latest,
     moment,
@@ -65,3 +64,7 @@ export const nextShow = (show: Show, given: PublicView): Show => {
 /** The answer's text comes a little later than the state that reveals it. */
 export const isAnswerShown = ({ public: game, answer }: TvView): boolean =>
   !!game.question?.revealed && (game.question.warmUp || answer !== null);
+
+/** A wrong answer that reveals drains at once, whenever the text arrives. */
+export const isReadyToPlay = (moment: Moment, hasAnswer: boolean): boolean =>
+  hasAnswer || (moment.kind !== 'right' && moment.kind !== 'reveal');

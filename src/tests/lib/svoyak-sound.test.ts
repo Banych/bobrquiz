@@ -68,6 +68,19 @@ describe('svoyak sounds', () => {
     expect(warn).toHaveBeenCalledOnce();
   });
 
+  it('are dropped when the browser held them back for long', async () => {
+    const { startSound, playSound } = await load();
+    await startSound();
+    pitches.length = 0;
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    resume.mockImplementation(() => {
+      now.mockReturnValue(5000);
+      return Promise.resolve();
+    });
+    await playSound('press');
+    expect(pitches).toEqual([]);
+  });
+
   it('belong to the moments that are heard', async () => {
     const { soundOf } = await load();
     const press: Moment = { kind: 'press', seatId: 'lena' };

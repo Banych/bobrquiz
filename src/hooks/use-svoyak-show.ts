@@ -6,6 +6,7 @@ import { isMotionReduced, playMotion, PODIUM_MS } from '@lib/svoyak-motion';
 import {
   firstShow,
   isAnswerShown,
+  isReadyToPlay,
   nextShow,
   type Show,
 } from '@lib/svoyak-show';
@@ -19,19 +20,17 @@ export function useSvoyakShow(
   const [stored, setStored] = useState(() => firstShow(view.public));
   let show = stored;
   // While rendering, so that no state is ever painted without its motion
-  if (stored.given !== view.public) {
+  if (stored.latest !== view.public) {
     show = nextShow(stored, view.public);
     setStored(show);
   }
   const { moment } = show;
-  const hasAnswer = isAnswerShown(view);
+  const isReady = moment !== null && isReadyToPlay(moment, isAnswerShown(view));
 
   useLayoutEffect(() => {
-    if (!moment || !screen.current) return;
-    const needsAnswer = moment.kind === 'right' || moment.kind === 'reveal';
-    if (needsAnswer && !hasAnswer) return;
+    if (!moment || !isReady || !screen.current) return;
     return playMotion(screen.current, moment);
-  }, [moment, hasAnswer, screen]);
+  }, [moment, isReady, screen]);
 
   useEffect(() => {
     const sound = moment && soundOf(moment);

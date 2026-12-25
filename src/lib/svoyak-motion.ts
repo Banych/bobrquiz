@@ -44,7 +44,11 @@ const seatIn = (root: ParentNode | null, id: string): HTMLElement | null =>
   ) ?? null;
 
 /** Counts to the score that is already shown, unless a newer one replaces it. */
-const countScore = (seat: HTMLElement | null, from: number, to: number) => {
+export const countScore = (
+  seat: HTMLElement | null,
+  from: number,
+  to: number
+) => {
   const score = seat && part(seat, 'score');
   if (!score || score.textContent !== scoreText(to)) return;
   const start = performance.now();
@@ -114,9 +118,11 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
   };
 
   const screen = root.getBoundingClientRect();
-  /** The player's place on the question that lies under the colour. */
+  /** The slide under a player's colour. */
+  const under = part(root, 'question') ?? part(root, 'answer-slide');
+  /** The player's place on it. */
   const circle = (seatId: string, percent: number): string => {
-    const seat = seatIn(part(root, 'question'), seatId);
+    const seat = seatIn(under, seatId);
     return circleAt(screen, seat?.getBoundingClientRect() ?? screen, percent);
   };
 
@@ -240,11 +246,7 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
         ],
         { duration: 380, delay: 280, easing: 'cubic-bezier(.5,0,.8,.4)' }
       );
-      countScore(
-        seatIn(part(root, 'question'), moment.seatId),
-        moment.from,
-        moment.to
-      );
+      countScore(seatIn(under, moment.seatId), moment.from, moment.to);
       break;
     case 'reveal':
       enter(

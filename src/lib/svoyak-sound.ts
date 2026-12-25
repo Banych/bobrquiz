@@ -47,6 +47,9 @@ const MOMENT_SOUNDS: Partial<Record<Moment['kind'], SoundName>> = {
 export const soundOf = ({ kind }: Moment): SoundName | null =>
   MOMENT_SOUNDS[kind] ?? null;
 
+/** A sound that had to wait longer than this belongs to the past. */
+const TOO_LATE_MS = 1000;
+
 let context: AudioContext | null = null;
 
 const playNote = (audio: AudioContext, pitch: number, start: number): void => {
@@ -70,7 +73,11 @@ export async function playSound(name: SoundName): Promise<void> {
   if (!context) return;
   try {
     // A TV that slept may have stopped it
-    if (context.state !== 'running') await context.resume();
+    if (context.state !== 'running') {
+      const asked = performance.now();
+      await context.resume();
+      if (performance.now() - asked > TOO_LATE_MS) return;
+    }
     const start = context.currentTime + 0.02;
     for (const [pitch, at] of SOUNDS[name])
       playNote(context, pitch, start + at);
