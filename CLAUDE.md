@@ -154,7 +154,7 @@ browser and server Realtime clients. Spec and plan:
   `use-svoyak-changes.ts`, which the phone uses too): named by
   `lib/svoyak-moment.ts`, remembered by `svoyak-show.ts` (the winner's colour), moved by
   `svoyak-motion.ts` (finds parts by `data-m`), heard through `svoyak-sound.ts`. Only users in `SVOYAK_HOST_IDS` may host (unset: nobody); everyone
-  else gets "not found".
+  else gets "not found", and only they see the link to it on `/host`.
 - Phone: `app/(player)/svoyak/page.tsx` (join) and `svoyak/[gameId]/page.tsx` →
   `phone-screen.tsx` (its look: `phone-face.tsx`) → `hooks/use-svoyak-public.ts` (broadcast plus
   polling) and `use-svoyak-buzzer.ts` (reaction time and early presses: `lib/svoyak-buzzer-clock.ts`;

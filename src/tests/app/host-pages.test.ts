@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 const mocks = vi.hoisted(() => ({
   quizService: {
@@ -7,6 +8,8 @@ const mocks = vi.hoisted(() => ({
     assertQuizOwner: vi.fn(),
     getQuizState: vi.fn(),
   },
+  svoyakService: { mayHost: vi.fn() },
+  headers: vi.fn(),
   notFound: vi.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
   }),
@@ -16,7 +19,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@application/services/factories', () => ({
-  getServices: () => ({ quizService: mocks.quizService }),
+  getServices: () => ({
+    quizService: mocks.quizService,
+    svoyakService: mocks.svoyakService,
+  }),
 }));
 vi.mock('@infrastructure/auth/get-current-user', () => ({
   getCurrentUserId: vi.fn(),
@@ -25,6 +31,7 @@ vi.mock('next/navigation', () => ({
   notFound: mocks.notFound,
   redirect: mocks.redirect,
 }));
+vi.mock('next/headers', () => ({ headers: mocks.headers }));
 // The pages only hand data to these client components; their behaviour is not under test
 vi.mock('@/components/host/host-quiz-dashboard', () => ({
   HostQuizDashboard: () => null,
@@ -62,6 +69,8 @@ describe('Host pages ownership', () => {
     );
     mocks.quizService.getQuizState.mockResolvedValue(quizState);
     mocks.quizService.listQuizzesByOwner.mockResolvedValue([]);
+    mocks.svoyakService.mayHost.mockReturnValue(false);
+    mocks.headers.mockResolvedValue(new Headers());
     vi.mocked(getCurrentUserId).mockResolvedValue(HOST_A);
   });
 
@@ -79,6 +88,34 @@ describe('Host pages ownership', () => {
         'NEXT_REDIRECT /login?redirect=%2Fhost'
       );
       expect(mocks.quizService.listQuizzesByOwner).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['en-US,en;q=0.9', 'Svoyak games'],
+      ['ru-RU,ru;q=0.9', 'Своя игра'],
+    ])(
+      'links a svoyak host to their games (%s)',
+      async (acceptLanguage, label) => {
+        mocks.svoyakService.mayHost.mockImplementation(
+          (userId: string) => userId === HOST_A
+        );
+        mocks.headers.mockResolvedValue(
+          new Headers({ 'accept-language': acceptLanguage })
+        );
+
+        const html = renderToStaticMarkup(await HostPage());
+
+        expect(html).toContain('href="/host/svoyak"');
+        expect(html).toContain(label);
+      }
+    );
+
+    it('shows no svoyak link to a user who may not host that mode', async () => {
+      const html = renderToStaticMarkup(await HostPage());
+
+      expect(mocks.svoyakService.mayHost).toHaveBeenCalledWith(HOST_A);
+      expect(html).toContain('Select a Quiz to Host');
+      expect(html).not.toContain('/host/svoyak');
     });
   });
 
