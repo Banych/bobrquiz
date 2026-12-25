@@ -184,6 +184,16 @@ describe('uploadClip', () => {
     expect(calls().at(-1)).toBe(`DELETE ${CLIPS}/c1`);
   });
 
+  it('can be cancelled while the server checks the file', async () => {
+    const { result, request } = await start();
+    fetchMock.mockReturnValueOnce(new Promise(() => undefined));
+    request.answer(200);
+    await vi.waitFor(() => expect(calls().at(-1)).toMatch(/ready$/));
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ code: 'cancelled' });
+    expect(calls().at(-1)).toBe(`DELETE ${CLIPS}/c1`);
+  });
+
   it('asks for the check once more when no answer came', async () => {
     const { result, request } = await start();
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
@@ -200,6 +210,7 @@ describe('uploadClip', () => {
     fetchMock.mockResolvedValueOnce(answer(status, { code: sent }));
     request.answer(200);
     await expect(result).rejects.toMatchObject({ code });
+    expect(calls().at(-1)).toBe(`DELETE ${CLIPS}/c1`);
   });
 });
 

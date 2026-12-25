@@ -50,6 +50,8 @@ export function usePackClips(
   const [usedBytes, setUsedBytes] = useState(saved.usedBytes);
   const [upload, setUpload] = useState<Upload | null>(null);
   const [notice, setNotice] = useState<UploadNotice | null>(null);
+  /** Being deleted, so no longer to be chosen. */
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const running = useRef<Running | null>(null);
   // The editor as it is when the file has arrived, not when it was chosen
   const uploaded = useRef(onUploaded);
@@ -93,6 +95,7 @@ export function usePackClips(
     usedBytes,
     upload,
     notice,
+    removingId,
     start,
     cancel: () => {
       running.current?.controller.abort();
@@ -108,9 +111,14 @@ export function usePackClips(
     /** Throws when the server refuses. */
     remove: async ({ id, bytes }: ClipView): Promise<void> => {
       if (!packId) return;
-      await deleteClip(packId, id);
-      setClips((list) => list.filter((clip) => clip.id !== id));
-      setUsedBytes((used) => used - bytes);
+      setRemovingId(id);
+      try {
+        await deleteClip(packId, id);
+        setClips((list) => list.filter((clip) => clip.id !== id));
+        setUsedBytes((used) => used - bytes);
+      } finally {
+        setRemovingId(null);
+      }
     },
   };
 }

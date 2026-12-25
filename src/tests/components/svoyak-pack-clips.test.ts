@@ -31,6 +31,7 @@ const apiOf = (over: Partial<PackClipsApi> = {}): PackClipsApi => ({
   usedBytes: 6 * 1024 * 1024,
   upload: null,
   notice: null,
+  removingId: null,
   start: vi.fn(),
   cancel: vi.fn(),
   dismiss: vi.fn(),

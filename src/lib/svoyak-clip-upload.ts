@@ -123,9 +123,17 @@ const finish = async (packId: string, clipId: string): Promise<ClipView> => {
   }
 };
 
+/** Rejects when the host cancels, whatever is still going on. */
+const cancelled = (signal: AbortSignal): Promise<never> =>
+  new Promise((_, reject) => {
+    const stop = () => reject(failure(CANCELLED));
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
+  });
+
 /**
  * Checks the file, takes its place on the server, sends it to storage and has it
- * checked there. Whatever goes wrong, its place is given back.
+ * checked there. When something goes wrong after that, gives its place back.
  */
 export async function uploadClip(
   packId: string,
@@ -146,11 +154,14 @@ export async function uploadClip(
   try {
     stopIfCancelled();
     await sendFile(uploadUrl, file, contentType, sending);
-    const clip = await finish(packId, clipId);
-    stopIfCancelled();
-    return clip;
+    // The check may take long on a bad connection, and must not hold a cancel up
+    return await Promise.race([
+      finish(packId, clipId),
+      cancelled(sending.signal),
+    ]);
   } catch (error) {
-    // When this fails too, the server removes it at a later upload
+    // When this fails too, the server removes an unfinished one at a later
+    // upload, and a finished one shows in the list after a reload
     await deleteClip(packId, clipId).catch(() => undefined);
     throw error;
   }

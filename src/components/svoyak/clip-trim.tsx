@@ -85,18 +85,17 @@ export function ClipTrim({
           <input
             type="range"
             aria-label={texts.moveStart}
-            aria-valuetext={clock(from)}
             min={0}
             max={length}
             step={0.1}
             value={from}
             onChange={({ target }) => setStart(Number(target.value))}
-            className={HANDLE}
+            // Where both meet, the one that can still move lies on top
+            className={cn(HANDLE, from > length / 2 && 'z-10')}
           />
           <input
             type="range"
             aria-label={texts.moveEnd}
-            aria-valuetext={clock(to)}
             min={0}
             max={length}
             step={0.1}

@@ -199,6 +199,38 @@ test('an upload goes on in another cell, can be cancelled, and is not lost', asy
   ).toBeVisible();
 });
 
+test('an upload for a deleted question does not land in the next one', async ({
+  page,
+}) => {
+  await pasteBox(page).fill(packOf(FIRST, SECOND));
+  await button(page, 'Put it into the editor').click();
+  await saveNew(page);
+  const cell = button(page, 'Beavers, 100');
+  await untilInteractive(cell);
+  await cell.click();
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(/\/storage\/v1\/object\/upload\/sign\//, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByLabel('Add a sound, video or picture').setInputFiles(MELODY);
+  await expect(page.getByText(/Uploading melody.mp3/)).toBeVisible();
+
+  await button(page, 'Delete the question').click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+  // Now it has the place of the deleted one
+  await button(page, 'Beavers, 200').click();
+  letGo();
+  await expect(
+    page.getByText('Uploaded: melody.mp3. It is in the list of clips')
+  ).toBeVisible(SLOW);
+  await expect(button(page, 'Beavers, 200')).toBeVisible();
+});
+
 test('pasted text that is not in the editor cannot be lost', async ({
   page,
 }) => {

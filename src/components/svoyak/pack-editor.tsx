@@ -89,6 +89,8 @@ export function PackEditor({
   const [isBusy, setIsBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const packClips = usePackClips(packId, savedClips, (clip, target) => {
+    // Coming back to this page must not show the clips as they were
+    router.refresh();
     // Changing a cell that is out of sight would go unnoticed
     if (!target || !isSamePosition(selected, target.position)) return false;
     setContent((now) =>

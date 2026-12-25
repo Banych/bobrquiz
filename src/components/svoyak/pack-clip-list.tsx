@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import type { Language } from '@application/dtos/svoyak.dto';
 import {
   MAX_CLIP_BYTES_PER_OWNER,
@@ -19,7 +20,7 @@ import { ALERT, LIGHT_CARD } from './key-button';
 export function PackClipList({
   content,
   saved,
-  packClips: { clips, usedBytes, remove },
+  packClips: { clips, usedBytes, removingId, remove },
   onSelect,
   language,
 }: {
@@ -31,20 +32,20 @@ export function PackClipList({
   language: Language;
 }) {
   const { packs, cancel } = svoyakText[language];
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const router = useRouter();
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const uses = clipUses(content);
   const savedUses = clipUses(saved);
 
   const removeClip = async (clip: ClipView) => {
-    setDeletingId(clip.id);
     setErrorCode(null);
     try {
       await remove(clip);
+      // Coming back to this page must not offer it again
+      router.refresh();
     } catch (error) {
       setErrorCode(requestCode(error));
     }
-    setDeletingId(null);
   };
   const cellName = ({ round, theme, cell }: CellPosition): string => {
     const { name, cells } = content.rounds[round].themes[theme];
@@ -104,7 +105,7 @@ export function PackClipList({
                     detail={packs.clips.removeDetail}
                     confirm={packs.confirmRemove}
                     cancel={cancel}
-                    disabled={deletingId !== null}
+                    disabled={removingId !== null}
                     onConfirm={() => void removeClip(clip)}
                     className="h-11 rounded-xl text-base font-bold text-destructive"
                   />

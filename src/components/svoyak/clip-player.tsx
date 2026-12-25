@@ -147,7 +147,7 @@ export function ClipMedia({
       onLoadedMetadata={({ currentTarget }) => {
         // Sound without a picture: the browser does not know the codec
         if (currentTarget.videoWidth === 0) onBroken();
-        onLoadedMetadata();
+        else onLoadedMetadata();
       }}
       {...events}
       className={cn('object-contain', className)}

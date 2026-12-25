@@ -56,7 +56,8 @@ export function PackClipBox({
       label={label}
       packClips={packClips}
       onFile={(file) => void packClips.start(file, target)}
-      onPick={({ id }) => onChange({ id })}
+      // The same one again keeps its start and end
+      onPick={({ id }) => id !== clipRef?.id && onChange({ id })}
       language={language}
     />
   );
@@ -158,7 +159,7 @@ function ClipPlayer({
 /** A new file, or one that this pack has already. */
 function ClipPicker({
   label,
-  packClips: { clips, upload },
+  packClips: { clips: all, upload, removingId },
   onFile,
   onPick,
   language,
@@ -172,6 +173,7 @@ function ClipPicker({
   const { packs, cancel } = svoyakText[language];
   const input = useRef<HTMLInputElement>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const clips = all.filter(({ id }) => id !== removingId);
   const isEmpty = clips.length === 0;
   const chooseFile = () => input.current?.click();
   return (
