@@ -63,7 +63,7 @@ const isListOf = (
 const isQuestion = (value: unknown): boolean =>
   value === null ||
   (isObject(value) &&
-    isText(value.theme) &&
+    isTextOrNull(value.theme) &&
     Number.isFinite(value.price) &&
     isTextOrNull(value.openingId) &&
     Array.isArray(value.mayPress) &&

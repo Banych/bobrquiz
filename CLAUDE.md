@@ -105,8 +105,9 @@ the end of a session). Paths below are under `src/`.
   the name must not match (case-insensitive) a non-removed player's in that quiz, a check in the
   use case with no database constraint behind it. The response's `players` list comes from
   `list-quiz-players.use-case.ts` and `player-mapper.ts` and gives every joiner the `id` of each
-  non-removed player, the only thing the play and answer routes check. `api/player/add` has no
-  UI caller; the k6 scripts in `tests/load/` and the route test below use it.
+  non-removed player, the only thing the play and answer routes check. The form first asks
+  `svoyakJoinPath` (`lib/svoyak-code.ts`): a four-character code goes on to `/svoyak` with the name.
+  `api/player/add` has no UI caller; the k6 scripts in `tests/load/` and the route test below use it.
 - Input caps (issue 157): the name (40) and the answer (200), both trimmed, are
   `PlayerNameSchema` and `PlayerAnswerSchema` in `application/dtos/player.dto.ts`, used by
   `api/session/join`, `api/player/add` and `api/player/answer`; the numbers are in the zod-free
@@ -163,8 +164,11 @@ browser and server Realtime clients. Spec and plan:
   `application/services/svoyak-service.ts` → `prisma-svoyak.repository.ts`, broadcasts through
   `broadcast-svoyak.ts`. The rules are the pure `reduce` in `domain/svoyak/state.ts`; who wins a
   press is `domain/svoyak/buzzer.ts`. Every save raises `version`, and an action based on an older
-  one is refused, except `setScore`, `setChooser`, `removeSeat` and `setTvLanguage`, which apply to
-  the newest state.
+  one is refused, except `setScore`, `setChooser`, `removeSeat`, `setTvLanguage` and
+  `setSlowLastWinner`, which apply to the newest state. A field added to `GameState` is missing in saved
+  games: make it optional and handle that (ADR-030).
+- Warm-up: a question whose `cell` is null, opened from the lobby. Ask `isBeforeStart`, not
+  `phase === 'lobby'`, whether the game has started.
 - Views: `application/mappers/svoyak-views.ts` decides what each screen may know. The public view is
   broadcast to everybody, so it never holds a question, an answer or a cell's type.
 - Every visible text is in `lib/svoyak-text.ts`, English and Russian; errors carry a code that

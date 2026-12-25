@@ -33,6 +33,13 @@ const en = {
   scores: 'Scores',
   cancel: 'Cancel',
 
+  /** The built-in question, on the TV and the remote. */
+  warmUp: {
+    title: 'Warm-up, no points',
+    question: 'Which animal builds dams across rivers?',
+    answer: 'The beaver',
+  },
+
   join: {
     title: 'Join the game',
     code: 'Game code',
@@ -43,6 +50,8 @@ const en = {
     already: 'This phone is already in the game',
     back: 'Back to my button',
     someoneElse: 'Or join as someone else',
+    unknownCode: 'Check the code. Quiz codes start with JOIN-',
+    toQuiz: 'Join a quiz instead',
   },
 
   phone: {
@@ -61,6 +70,8 @@ const en = {
     pressedDetail: 'Finding out who was first',
     answerAloud: 'Answer aloud',
     forPrice: (price: number) => `for ${price}`,
+    warmUp: 'Warm-up, no points',
+    slowed: 'You start 0.2 s later',
     wasFirst: (name: string) => `${name} was first`,
     faster: (ms: number) => `${inSeconds(ms)} s faster than you`,
     late: 'Your press arrived too late',
@@ -102,6 +113,8 @@ const en = {
     chooser: 'Who chooses',
     pickChooser: 'Pick a player',
     start: 'Start the game',
+    warmUp: 'Warm-up question',
+    slowLastWinner: 'The last winner starts 0.2 s later',
     noPlayers: 'Nobody has joined yet',
     players: 'Players',
     tested: 'button works',
@@ -123,6 +136,8 @@ const en = {
     undo: 'Undo',
     backToBoard: 'Back to the board',
     returning: (seconds: number) => `Back to the board in ${seconds} s`,
+    backToLobby: 'Back to the lobby',
+    returningToLobby: (seconds: number) => `Back to the lobby in ${seconds} s`,
     stay: 'Stay',
     signIn: 'Sign in',
     roundOver: 'The round is over',
@@ -261,6 +276,12 @@ const ru: SvoyakText = {
   scores: 'Счёт',
   cancel: 'Отмена',
 
+  warmUp: {
+    title: 'Разминка, без очков',
+    question: 'Какой зверь строит плотины на реках?',
+    answer: 'Бобр',
+  },
+
   join: {
     title: 'Войти в игру',
     code: 'Код игры',
@@ -271,6 +292,8 @@ const ru: SvoyakText = {
     already: 'Этот телефон уже в игре',
     back: 'Вернуться к моей кнопке',
     someoneElse: 'Или войти под другим именем',
+    unknownCode: 'Проверь код. Коды квиза начинаются с JOIN-',
+    toQuiz: 'Войти в квиз',
   },
 
   phone: {
@@ -289,6 +312,8 @@ const ru: SvoyakText = {
     pressedDetail: 'Смотрим, кто был первым',
     answerAloud: 'Отвечай вслух',
     forPrice: (price) => `за ${price}`,
+    warmUp: 'Разминка, без очков',
+    slowed: 'Ты стартуешь на 0,2 с позже',
     wasFirst: (name) => `Быстрее всех: ${name}`,
     faster: (ms) => `на ${inSecondsRu(ms)} с быстрее тебя`,
     late: 'Нажатие пришло слишком поздно',
@@ -330,6 +355,8 @@ const ru: SvoyakText = {
     chooser: 'Кто выбирает',
     pickChooser: 'Выбери игрока',
     start: 'Начать игру',
+    warmUp: 'Вопрос для разминки',
+    slowLastWinner: 'Последний победитель стартует на 0,2 с позже',
     noPlayers: 'Пока никто не вошёл',
     players: 'Игроки',
     tested: 'кнопка работает',
@@ -351,6 +378,8 @@ const ru: SvoyakText = {
     undo: 'Отменить',
     backToBoard: 'К табло',
     returning: (seconds) => `К табло через ${seconds} с`,
+    backToLobby: 'К списку игроков',
+    returningToLobby: (seconds) => `К списку игроков через ${seconds} с`,
     stay: 'Остаться',
     signIn: 'Войти в аккаунт',
     roundOver: 'Раунд окончен',

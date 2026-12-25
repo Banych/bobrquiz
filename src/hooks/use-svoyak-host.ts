@@ -67,6 +67,7 @@ export const remoteWithPublic = (
     presses: sameOpening ? shown.presses : [],
     canUndo: shown.canUndo,
     moving: shown.moving,
+    slowLastWinner: shown.slowLastWinner,
   };
 };
 

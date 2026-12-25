@@ -25,6 +25,7 @@ const remote = (view = makeQuestionView(open)): RemoteView => ({
   presses: [{ seatId: 'lena', reactionMs: 300, late: false }],
   canUndo: true,
   moving: ['misha'],
+  slowLastWinner: true,
 });
 
 describe('tvWithPublic', () => {
@@ -78,6 +79,7 @@ describe('remoteWithPublic', () => {
       presses: [],
       canUndo: true,
       moving: ['misha'],
+      slowLastWinner: true,
     });
   });
 });

@@ -4,6 +4,7 @@ import {
   initialState,
   mayPress,
   reduce,
+  slowedSeat,
   type GameState,
   type HostAction,
   type SystemAction,
@@ -330,6 +331,123 @@ describe('the language of the TV', () => {
   it('is the same state when already set', () => {
     const state = play([russian]);
     expect(reduce(state, russian, makeContext())).toBe(state);
+  });
+});
+
+describe('the warm-up', () => {
+  const warmUp: Action = { type: 'warmUp' };
+  const wonWarmUp = [warmUp, openBuzzer, won('b')];
+
+  it('opens one question for nothing, with a closed buzzer', () => {
+    const state = play([warmUp]);
+    expect(state.phase).toBe('question');
+    expect(state.question).toEqual({
+      cell: null,
+      price: 0,
+      answered: [],
+      opening: null,
+      winner: null,
+      revealed: false,
+    });
+    expect(state.used).toEqual([]);
+  });
+
+  it.each([true, false])(
+    'judged %s, changes no score, chooser or last winner',
+    (correct) => {
+      const state = play([...wonWarmUp, judge(correct)]);
+      expect(state).toMatchObject({
+        scores: {},
+        chooser: null,
+        lastCorrect: null,
+      });
+    }
+  );
+
+  it('wrong opens the buzzer again for the others', () => {
+    const state = play([...wonWarmUp, judge(false)]);
+    expect(['a', 'b', 'c'].map((seat) => mayPress(state, seat))).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  it('returns to the lobby as it was, and the game can start', () => {
+    const over = [...wonWarmUp, judge(true), backToBoard];
+    expect(play(over)).toEqual(initialState);
+    expect(play([...over, warmUp]).phase).toBe('question');
+    expect(play([...over, start('a')])).toMatchObject({
+      phase: 'board',
+      chooser: 'a',
+      used: [],
+      scores: { a: 0, b: 0, c: 0 },
+    });
+  });
+
+  it('keeps the chooser empty when a player is removed', () => {
+    const state = play([...wonWarmUp, { type: 'removeSeat', seatId: 'b' }]);
+    expect(state.chooser).toBeNull();
+    expect(state.question?.opening?.id).toBe('o2');
+  });
+
+  it.each<[string, Action[]]>([
+    ['after the start', [start('a'), warmUp]],
+    ['during the warm-up', [warmUp, warmUp]],
+    ['and then a start before the lobby', [warmUp, start('a')]],
+    ['and then the end of a round', [warmUp, { type: 'endRound' }]],
+    ['and then the end of the game', [warmUp, { type: 'finish' }]],
+    ['and then the lobby before the answer', [warmUp, backToBoard]],
+  ])('is refused %s', (_name, actions) =>
+    expect(() => play(actions)).toThrow(
+      expect.objectContaining({ code: 'notNow' })
+    )
+  );
+});
+
+describe('the last winner', () => {
+  const slow = (on: boolean): Action => ({ type: 'setSlowLastWinner', on });
+  const bWasRight = [...open100, won('b'), judge(true)];
+
+  it('is who gave the last right answer', () => {
+    expect(play(bWasRight).lastCorrect).toBe('b');
+    const next = [...bWasRight, backToBoard, open(0, 1), openBuzzer];
+    expect(play([...next, won('c', 'o2'), judge(false)]).lastCorrect).toBe('b');
+    expect(play([...next, nobodyKnows]).lastCorrect).toBe('b');
+    expect(play([...next, won('c', 'o2'), judge(true)]).lastCorrect).toBe('c');
+  });
+
+  it('is not changed by a new chooser', () =>
+    expect(
+      play([...bWasRight, { type: 'setChooser', seatId: 'a' }]).lastCorrect
+    ).toBe('b'));
+
+  it('is slowed only while the switch is on', () => {
+    expect(slowedSeat(play(bWasRight))).toBeNull();
+    expect(slowedSeat(play([...bWasRight, slow(true)]))).toBe('b');
+    expect(
+      slowedSeat(play([...bWasRight, slow(true), slow(false)]))
+    ).toBeNull();
+    expect(slowedSeat(play([slow(true), start('a')]))).toBeNull();
+  });
+
+  it('is the same state when the switch is already so', () => {
+    const on = play([slow(true)]);
+    expect(reduce(on, slow(true), makeContext())).toBe(on);
+    expect(reduce(initialState, slow(false), makeContext())).toBe(initialState);
+  });
+
+  it('nobody is slowed in a game saved before the switch existed', () => {
+    const { slowLastWinner, lastCorrect, ...old } = play(open100);
+    expect([slowLastWinner, lastCorrect]).toEqual([false, null]);
+    expect(slowedSeat(old)).toBeNull();
+    expect(reduce(old, slow(false), makeContext())).toBe(old);
+    const on = reduce(old, slow(true), makeContext());
+    const judged = [won('b'), judge(true)].reduce(
+      (state, action) => reduce(state, action, makeContext()),
+      on
+    );
+    expect(slowedSeat(judged)).toBe('b');
   });
 });
 

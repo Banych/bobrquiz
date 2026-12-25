@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PLAYER_NAME_MAX_LENGTH } from '@application/dtos/player-input-limits';
 import { Button } from '@/components/ui/button';
+import { svoyakJoinPath } from '@lib/svoyak-code';
 import { ScoringInfoBadge } from './scoring-info-badge';
 import { BeaverMascot } from '@components/brand/beaver-mascot';
 
@@ -86,6 +87,12 @@ export function PlayerJoinForm() {
 
     if (!trimmedCode || !trimmedName) {
       setError('Enter both a join code and your name.');
+      return;
+    }
+
+    const partyPath = svoyakJoinPath(trimmedCode, trimmedName);
+    if (partyPath) {
+      router.push(partyPath);
       return;
     }
 

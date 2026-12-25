@@ -264,14 +264,19 @@ function RankedList({ game }: { game: PublicView }) {
 }
 
 function Question({ view, text }: { view: TvView; text: SvoyakText }) {
-  const { public: game, questionText, answer } = view;
+  const { public: game } = view;
   const { question } = game;
   if (!question) return null;
+  const { question: questionText, answer } = question.warmUp
+    ? text.warmUp
+    : { question: view.questionText, answer: view.answer };
   const winner = game.seats.find(({ id }) => id === question.winner?.seatId);
   return (
     <>
       <p className="text-center text-[3.5vmin] text-muted-foreground">
-        {question.theme} · {question.price}
+        {question.warmUp
+          ? text.warmUp.title
+          : `${question.theme} · ${question.price}`}
       </p>
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[4vmin] overflow-hidden px-[4vmin] text-center text-balance break-words">
         {question.revealed && answer !== null ? (

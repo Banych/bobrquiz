@@ -858,20 +858,20 @@ export const LAST_WINNER_DELAY_MS = 200;                    // buzzer.ts
 export function svoyakJoinPath(code: string, name: string): string | null; // svoyak-code.ts; null for a quiz code
 ```
 
-- [ ] Rules tests: `warmUp` works only in the lobby; a correct or wrong warm-up changes no score, `chooser` stays null and
+- [x] Rules tests: `warmUp` works only in the lobby; a correct or wrong warm-up changes no score, `chooser` stays null and
   `lastCorrect` too; `backToBoard` returns to the lobby; `endRound` and `finish` are refused during it; `start` works after it.
   View test: during a warm-up the public view has no theme name and no price of round 1.
   `lastCorrect` follows correct buzzer answers only.
-- [ ] Service tests: with the switch on, the last winner's 300 ms is stored as 500, so another seat's 450 wins. The delay is added after
+- [x] Service tests: with the switch on, the last winner's 300 ms is stored as 500, so another seat's 450 wins. The delay is added after
   the clamp (`clampReaction(…) + LAST_WINNER_DELAY_MS`): a 300 ms press arriving 320 ms after the opening is stored as 500 too; `behindMs`
   agrees; with it off, nothing is added; `setSlowLastWinner` is applied to the newest state.
-- [ ] `svoyakJoinPath('abcd', 'Аня')` gives `/svoyak?code=ABCD&name=%D0%90%D0%BD%D1%8F`; `JOIN-ABCD`, `ABC` and `''` give null. The quiz's join form
+- [x] `svoyakJoinPath('abcd', 'Аня')` gives `/svoyak?code=ABCD&name=%D0%90%D0%BD%D1%8F`; `JOIN-ABCD`, `ABC` and `''` give null. The quiz's join form
   asks it before calling its own route, and changes nothing else. A code this mode does not know gives
   "Check the code. Quiz codes start with JOIN-".
-- [ ] Run. Expected: FAIL. Implement. The warm-up's question and answer are dictionary texts, so the TV view sends null for both.
+- [x] Run. Expected: FAIL. Implement. The warm-up's question and answer are dictionary texts, so the TV view sends null for both.
   The slowed phone shows "You start 0.2 s later". Run. Expected: PASS.
-- [ ] Run `yarn test:e2e` on the join specs, because the quiz's form changed. Expected: PASS.
-- [ ] Commit: `feat(svoyak): add the warm-up, one door and a slower last winner`
+- [x] Run `yarn test:e2e` on the join specs, because the quiz's form changed. Expected: PASS.
+- [x] Commit: `feat(svoyak): add the warm-up, one door and a slower last winner`
 - [ ] Verify, review, draft the PR and wait, as in Task 7. No migration. Then a two-round game on production from a pasted pack.
 - [ ] Update the spec's status line and the "Work index" in `docs/progress/PROGRESS.md`. Add an ADR: the mode has its own
   tables and one state per game, separate from the quiz.

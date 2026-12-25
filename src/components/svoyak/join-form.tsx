@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { PLAYER_NAME_MAX_LENGTH } from '@application/dtos/player-input-limits';
 import type { Language } from '@application/dtos/svoyak.dto';
@@ -15,12 +16,15 @@ import {
   requestCode,
   type Joined,
 } from '@lib/svoyak-api';
+import { quizJoinPath } from '@lib/svoyak-code';
 import { findSeatGame, saveSeat } from '@lib/svoyak-seat-store';
 import { errorText, svoyakText } from '@lib/svoyak-text';
 import { LanguageSwitch } from './language-switch';
 
 type JoinFormProps = {
   initialCode: string;
+  /** Typed already, on the quiz's join page. */
+  initialName?: string;
   language: Language;
   setLanguage: (language: Language) => void;
   /** Why the form shows again, when it does. */
@@ -32,6 +36,7 @@ type JoinFormProps = {
 
 export function JoinForm({
   initialCode,
+  initialName = '',
   language,
   setLanguage,
   notice,
@@ -42,7 +47,7 @@ export function JoinForm({
   // Until something is typed, a code that arrives late still shows
   const [typedCode, setCode] = useState<string | null>(null);
   const code = typedCode ?? initialCode;
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [isJoining, setIsJoining] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   /** Read after mount: the server has no phone storage. */
@@ -144,8 +149,15 @@ export function JoinForm({
             {isJoining ? text.join.joining : text.join.button}
           </Button>
           <p role="alert" className="min-h-6 text-center text-destructive">
-            {errorCode ? errorText(language, errorCode) : null}
+            {errorCode === 'notFound'
+              ? text.join.unknownCode
+              : errorCode && errorText(language, errorCode)}
           </p>
+          {errorCode === 'notFound' ? (
+            <Button asChild variant="outline" className="h-12 w-full text-base">
+              <Link href={quizJoinPath(code)}>{text.join.toQuiz}</Link>
+            </Button>
+          ) : null}
         </form>
       </div>
     </main>
@@ -155,9 +167,11 @@ export function JoinForm({
 /** The page behind the QR code. */
 export function JoinScreen({
   initialCode,
+  initialName,
   initialLanguage,
 }: {
   initialCode: string;
+  initialName: string;
   initialLanguage: Language;
 }) {
   const router = useRouter();
@@ -165,6 +179,7 @@ export function JoinScreen({
   return (
     <JoinForm
       initialCode={initialCode}
+      initialName={initialName}
       language={language}
       setLanguage={setLanguage}
       onJoined={({ gameId }) => router.push(`/svoyak/${gameId}`)}

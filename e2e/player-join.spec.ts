@@ -51,6 +51,17 @@ test.describe('Player Join Flow', () => {
     await expect(page).toHaveURL('/join');
   });
 
+  test('should hand a party code over with the name', async ({ page }) => {
+    await page.goto('/join');
+    await page.getByRole('textbox', { name: /join code/i }).fill('abcd');
+    await page.getByRole('textbox', { name: /your name/i }).fill('Аня');
+    await page.getByRole('button', { name: /join quiz/i }).click();
+
+    await expect(page).toHaveURL(/\/svoyak\?code=ABCD&name=/);
+    await expect(page.getByLabel('Game code')).toHaveValue('ABCD');
+    await expect(page.getByLabel('Your name')).toHaveValue('Аня');
+  });
+
   test('should show resume session when localStorage exists', async ({
     page,
   }) => {

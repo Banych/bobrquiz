@@ -213,6 +213,16 @@ describe('the phone pages', () => {
   ])('the join page fills in ?code=%s', async (code, initialCode) =>
     expect(
       await propsOf(JoinPage({ searchParams: Promise.resolve({ code }) }))
-    ).toEqual({ initialCode, initialLanguage: 'ru' })
+    ).toEqual({ initialCode, initialName: '', initialLanguage: 'ru' })
+  );
+
+  it.each([
+    ['Аня', 'Аня'],
+    [['Аня', 'Лена'], ''],
+    ['x'.repeat(99), 'x'.repeat(40)],
+  ])('the join page fills in ?name=%s', async (name, initialName) =>
+    expect(
+      await propsOf(JoinPage({ searchParams: Promise.resolve({ name }) }))
+    ).toEqual({ initialCode: '', initialName, initialLanguage: 'ru' })
   );
 });

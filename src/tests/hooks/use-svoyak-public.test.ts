@@ -89,6 +89,8 @@ describe('isViewOf', () => {
     expect(isViewOf('g1', makeQuestionView())).toBe(true);
     const winner = { seatId: 'lena', reactionMs: 300 };
     expect(isViewOf('g1', makeQuestionView({ winner }))).toBe(true);
+    const warmUp = makeQuestionView({ theme: null, price: 0, warmUp: true });
+    expect(isViewOf('g1', warmUp)).toBe(true);
   });
 
   // A forged broadcast must not break the page: a poll replaces only its data

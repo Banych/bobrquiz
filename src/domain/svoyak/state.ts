@@ -7,7 +7,9 @@ export type Language = 'en' | 'ru';
 export type CellRef = { theme: number; cell: number };
 
 export type OpenQuestion = {
-  cell: CellRef;
+  /** Null for the warm-up, which belongs to no board. */
+  cell: CellRef | null;
+  /** 0 for the warm-up. */
   price: number;
   /** Seats that already answered this question wrongly. */
   answered: string[];
@@ -38,9 +40,15 @@ export type GameState = {
   question: OpenQuestion | null;
   /** Phones and the remote choose their own. */
   tvLanguage: Language;
+  // These two are missing in games saved before they existed
+  /** The last seat that was right starts later: `LAST_WINNER_DELAY_MS`. */
+  slowLastWinner?: boolean;
+  /** The seat of the last right answer. */
+  lastCorrect?: string | null;
 };
 
 export type HostAction =
+  | { type: 'warmUp' }
   | { type: 'start'; chooser: string }
   | { type: 'openCell'; theme: number; cell: number }
   | { type: 'openBuzzer' }
@@ -51,6 +59,7 @@ export type HostAction =
   | { type: 'setScore'; seatId: string; score: number }
   | { type: 'removeSeat'; seatId: string }
   | { type: 'setTvLanguage'; language: Language }
+  | { type: 'setSlowLastWinner'; on: boolean }
   | { type: 'endRound' }
   | { type: 'nextRound' }
   | { type: 'finish' };
@@ -90,12 +99,24 @@ export const initialState: GameState = {
   chooser: null,
   question: null,
   tvLanguage: 'en',
+  slowLastWinner: false,
+  lastCorrect: null,
 };
 
 export const cellKey = ({ theme, cell }: CellRef): string => `${theme}.${cell}`;
 
 export const scoreOf = (state: GameState, seatId: string): number =>
   state.scores[seatId] ?? 0;
+
+const isWarmUp = (state: GameState): boolean => state.question?.cell === null;
+
+/** In the lobby or its warm-up: nothing counts yet. */
+export const isBeforeStart = (state: GameState): boolean =>
+  state.phase === 'lobby' || isWarmUp(state);
+
+/** The seat whose reaction gets a delay, if any. */
+export const slowedSeat = (state: GameState): string | null =>
+  state.slowLastWinner ? (state.lastCorrect ?? null) : null;
 
 export const mayPress = (state: GameState, seatId: string): boolean => {
   const question = state.question;
@@ -128,6 +149,13 @@ const requirePhase = (state: GameState, ...phases: GamePhase[]): void => {
       `Not possible now (the game is at: ${state.phase})`
     );
   }
+};
+
+/** Ends a round or the game: not before one has started. */
+const requireStarted = (state: GameState, ...phases: GamePhase[]): void => {
+  requirePhase(state, ...phases);
+  if (isWarmUp(state))
+    throw new SvoyakError('notNow', 'The game has not started');
 };
 
 const requireQuestion = (state: GameState): OpenQuestion => {
@@ -172,6 +200,22 @@ const reopenOrReveal = (
           opening: { id: ctx.newId(), openedAt: ctx.now },
         }
       : reveal(question),
+  };
+};
+
+const warmUp = (state: GameState): GameState => {
+  requirePhase(state, 'lobby');
+  return {
+    ...state,
+    phase: 'question',
+    question: {
+      cell: null,
+      price: 0,
+      answered: [],
+      opening: null,
+      winner: null,
+      revealed: false,
+    },
   };
 };
 
@@ -239,13 +283,20 @@ const judge = (
   const question = requireQuestion(state);
   if (!question.winner) throw new SvoyakError('notNow', 'Nobody is answering');
   const { seatId } = question.winner;
+  const counts = !isWarmUp(state);
   const change = correct ? question.price : -question.price;
-  const scored: GameState = {
-    ...state,
-    scores: { ...state.scores, [seatId]: scoreOf(state, seatId) + change },
-  };
+  const scored: GameState = counts
+    ? {
+        ...state,
+        scores: { ...state.scores, [seatId]: scoreOf(state, seatId) + change },
+      }
+    : state;
   if (correct) {
-    return { ...scored, chooser: seatId, question: reveal(question) };
+    return {
+      ...scored,
+      ...(counts && { chooser: seatId, lastCorrect: seatId }),
+      question: reveal(question),
+    };
   }
   return reopenOrReveal(
     scored,
@@ -258,6 +309,7 @@ const backToBoard = (state: GameState, ctx: RuleContext): GameState => {
   if (!requireQuestion(state).revealed) {
     throw new SvoyakError('notNow', 'Show the answer first');
   }
+  if (isWarmUp(state)) return { ...state, phase: 'lobby', question: null };
   const cellCount = ctx.content.rounds[state.round].themes.reduce(
     (sum, theme) => sum + theme.cells.length,
     0
@@ -324,7 +376,7 @@ const pressWon = (state: GameState, action: SystemAction): GameState => {
 /**
  * The rules of the game. Never changes `state`; throws a `SvoyakError` when
  * the action is not possible now. A winner for an opening that is already over,
- * or a score, chooser or language that is already set, returns the same state.
+ * or a score, chooser, language or switch that is already set, returns the same state.
  */
 export const reduce = (
   state: GameState,
@@ -332,6 +384,8 @@ export const reduce = (
   ctx: RuleContext
 ): GameState => {
   switch (action.type) {
+    case 'warmUp':
+      return warmUp(state);
     case 'start':
       return start(state, action.chooser, ctx);
     case 'openCell':
@@ -366,13 +420,16 @@ export const reduce = (
     case 'setTvLanguage':
       if (state.tvLanguage === action.language) return state;
       return { ...state, tvLanguage: action.language };
+    case 'setSlowLastWinner':
+      if (Boolean(state.slowLastWinner) === action.on) return state;
+      return { ...state, slowLastWinner: action.on };
     case 'endRound':
-      requirePhase(state, 'board', 'question');
+      requireStarted(state, 'board', 'question');
       return { ...state, phase: 'roundEnd', question: null };
     case 'nextRound':
       return nextRound(state, ctx);
     case 'finish':
-      requirePhase(state, 'board', 'question', 'roundEnd');
+      requireStarted(state, 'board', 'question', 'roundEnd');
       return { ...state, phase: 'finished', question: null };
   }
 };

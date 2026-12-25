@@ -9,20 +9,26 @@ import type {
 } from '@domain/repositories/svoyak-repository';
 import { isLate, type Press } from '@domain/svoyak/buzzer';
 import type { PackCell } from '@domain/svoyak/pack';
-import { cellKey, mayPress, scoreOf } from '@domain/svoyak/state';
+import {
+  cellKey,
+  isBeforeStart,
+  mayPress,
+  scoreOf,
+  slowedSeat,
+} from '@domain/svoyak/state';
 
 const activeSeats = ({ state }: GameRecord, seats: SeatRecord[]) =>
   seats.filter(({ id }) => !state.removed.includes(id));
 
-/** The cell being played, with everything the host prepared for it. */
+/** The cell being played, with everything prepared for it; none in the warm-up. */
 const openCell = ({ content, state }: GameRecord): PackCell | null => {
-  if (!state.question) return null;
+  if (!state.question?.cell) return null;
   const { theme, cell } = state.question.cell;
   return content.rounds[state.round].themes[theme].cells[cell];
 };
 
 const toPublicBoard = ({ content, state }: GameRecord): PublicView['board'] =>
-  state.phase === 'lobby'
+  isBeforeStart(state)
     ? []
     : content.rounds[state.round].themes.map(({ name, cells }, theme) => ({
         theme: name,
@@ -38,14 +44,16 @@ const toPublicQuestion = (
 ): PublicView['question'] => {
   const { question } = state;
   if (!question) return null;
-  const { winner } = question;
+  const { winner, cell } = question;
   return {
-    theme: content.rounds[state.round].themes[question.cell.theme].name,
+    theme: cell && content.rounds[state.round].themes[cell.theme].name,
     price: question.price,
     openingId: question.opening?.id ?? null,
     mayPress: seats.map(({ id }) => id).filter((id) => mayPress(state, id)),
     winner: winner && { seatId: winner.seatId, reactionMs: winner.reactionMs },
     revealed: question.revealed,
+    warmUp: cell === null,
+    slowed: slowedSeat(state),
   };
 };
 
@@ -116,5 +124,6 @@ export const toRemoteView = (
     moving: activeSeats(game, seats)
       .filter(({ moveOpen }) => moveOpen)
       .map(({ id }) => id),
+    slowLastWinner: game.state.slowLastWinner ?? false,
   };
 };

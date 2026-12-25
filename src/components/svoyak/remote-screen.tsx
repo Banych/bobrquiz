@@ -10,6 +10,8 @@ import type {
   SeatChange,
 } from '@application/dtos/svoyak.dto';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -70,6 +72,8 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
 
   const game = view.public;
   const from = game.version;
+  const isWarmUp = game.question?.warmUp ?? false;
+  const isStarted = game.phase !== 'lobby' && !isWarmUp;
   const run = async (action: HostAction) => {
     autoReturn.stop();
     const done = await act(from, action);
@@ -105,7 +109,11 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
         <Question {...controls} view={view}>
           {autoReturn.secondsLeft !== null ? (
             <div className="space-y-2 rounded-md border p-3">
-              <p>{text.remote.returning(autoReturn.secondsLeft)}</p>
+              <p>
+                {isWarmUp
+                  ? text.remote.returningToLobby(autoReturn.secondsLeft)
+                  : text.remote.returning(autoReturn.secondsLeft)}
+              </p>
               <div className="h-2 overflow-hidden rounded-full bg-muted">
                 <div
                   className="h-full bg-primary transition-[width] duration-1000 ease-linear motion-reduce:transition-none"
@@ -129,8 +137,8 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
       ) : null}
 
       {game.phase === 'lobby' ? null : (
-        <Section title={text.scores}>
-          {game.phase === 'finished' ? null : (
+        <Section title={isWarmUp ? text.remote.players : text.scores}>
+          {!isStarted || game.phase === 'finished' ? null : (
             <ChooserSelect
               {...controls}
               value={game.chooser}
@@ -149,7 +157,7 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
         </Section>
       )}
 
-      {game.phase === 'board' || game.phase === 'question' ? (
+      {isStarted && (game.phase === 'board' || game.phase === 'question') ? (
         <div className="grid grid-cols-2 gap-3">
           <ConfirmButton
             label={text.remote.endRound}
@@ -162,6 +170,20 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
           <FinishButton {...controls} />
         </div>
       ) : null}
+
+      {game.phase === 'finished' ? null : (
+        <Label className="min-h-11 justify-between gap-3 text-base font-normal">
+          {text.remote.slowLastWinner}
+          <Checkbox
+            checked={view.slowLastWinner}
+            disabled={busy}
+            onCheckedChange={(checked) =>
+              void run({ type: 'setSlowLastWinner', on: checked === true })
+            }
+            className="size-6"
+          />
+        </Label>
+      )}
 
       <div className="flex items-center justify-between gap-3">
         <span>{text.remote.tvLanguage}</span>
@@ -256,7 +278,7 @@ function SeatRow({
         text={text}
         busy={busy}
         isMoving={isMoving}
-        hasScore={game.phase !== 'lobby'}
+        hasScore={game.phase !== 'lobby' && !game.question?.warmUp}
         onScore={(score) => run({ type: 'setScore', seatId, score })}
         onChange={(change) => changeSeat(seatId, change)}
         onRemove={() => run({ type: 'removeSeat', seatId })}
@@ -354,6 +376,14 @@ function Lobby(controls: Controls) {
           </SeatRow>
         ))}
       </ul>
+      <Button
+        variant="secondary"
+        disabled={busy || game.seats.length === 0}
+        onClick={() => void run({ type: 'warmUp' })}
+        className="h-12 w-full text-base"
+      >
+        {text.remote.warmUp}
+      </Button>
       <ChooserSelect {...controls} value={chooser} onChange={setPicked} />
       <Button
         variant="secondary"
@@ -436,14 +466,22 @@ function Question({
   const nameOf = (seatId: string) =>
     game.seats.find(({ id }) => id === seatId)?.name;
   const winner = question.winner && nameOf(question.winner.seatId);
+  const { warmUp } = question;
+  const shown = warmUp
+    ? text.warmUp
+    : {
+        title: `${question.theme} · ${question.price}`,
+        question: view.questionText,
+        answer: view.answer,
+      };
 
   return (
     <div className="space-y-4">
-      <Section title={`${question.theme} · ${question.price}`}>
-        <p className="text-lg break-words">{view.questionText}</p>
+      <Section title={shown.title}>
+        <p className="text-lg break-words">{shown.question}</p>
         <div className="rounded-md bg-accent p-3">
           <p className="text-sm">{text.remote.rightAnswer}</p>
-          <p className="text-2xl font-bold break-words">{view.answer}</p>
+          <p className="text-2xl font-bold break-words">{shown.answer}</p>
         </div>
         {view.note ? (
           <p className="break-words">
@@ -492,7 +530,7 @@ function Question({
             onClick={() => void run({ type: 'backToBoard' })}
             className="h-16 w-full text-lg"
           >
-            {text.remote.backToBoard}
+            {warmUp ? text.remote.backToLobby : text.remote.backToBoard}
           </Button>
         </>
       ) : (

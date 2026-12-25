@@ -4,6 +4,8 @@ export const PRESS_WINDOW_MS = 400;
 export const PRESS_GRACE_MS = 50;
 /** Nobody reacts faster than this. */
 export const MIN_REACTION_MS = 80;
+/** Added to the reaction of the last winner while the host's switch is on. */
+export const LAST_WINNER_DELAY_MS = 200;
 
 /** `arrivedAt` is the database's clock, epoch ms. */
 export type Press = {
