@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     load: vi.fn(),
   },
   packs: { get: vi.fn(), create: vi.fn(), replace: vi.fn(), remove: vi.fn() },
+  clips: { reserve: vi.fn(), finish: vi.fn(), remove: vi.fn() },
   broadcastState: vi.fn(),
   broadcastRefresh: vi.fn(),
 }));
@@ -24,6 +25,7 @@ vi.mock('@application/services/factories', () => ({
   getServices: () => ({
     svoyakService: mocks.service,
     svoyakPackService: mocks.packs,
+    svoyakClipService: mocks.clips,
   }),
 }));
 vi.mock('@infrastructure/auth/get-current-user', () => ({
@@ -40,6 +42,9 @@ import {
   DELETE as deletePack,
   PUT as replacePack,
 } from '@/app/api/svoyak/packs/[packId]/route';
+import { POST as reserveClip } from '@/app/api/svoyak/packs/[packId]/clips/route';
+import { DELETE as deleteClip } from '@/app/api/svoyak/packs/[packId]/clips/[clipId]/route';
+import { POST as finishClip } from '@/app/api/svoyak/packs/[packId]/clips/[clipId]/ready/route';
 import { PATCH as changeSeat } from '@/app/api/svoyak/games/[gameId]/seats/[seatId]/route';
 import { POST as join } from '@/app/api/svoyak/join/route';
 import { GET as publicView } from '@/app/api/svoyak/games/[gameId]/route';
@@ -452,6 +457,104 @@ describe('packs', () => {
   it('an id that cannot exist is 404', async () => {
     expect((await deletePack(get(), packCtx('p\x00'))).status).toBe(404);
     expect(mocks.packs.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('clips', () => {
+  const body = { name: ' a.mp3 ', bytes: 5, contentType: 'audio/mpeg' };
+  const input = { ...body, name: 'a.mp3' };
+  const clipCtx = (packId = 'p1', clipId = 'c1') => ({
+    params: Promise.resolve({ packId, clipId }),
+  });
+  const reserve = (sent: unknown = body, packId?: string) =>
+    reserveClip(post(sent), clipCtx(packId));
+  const routes = [
+    {
+      name: 'POST',
+      call: (packId?: string) => reserve(body, packId),
+      action: mocks.clips.reserve,
+      args: [HOST_A, 'p1', input],
+      answer: { clipId: 'c1', uploadUrl: 'https://upload' },
+    },
+    {
+      name: 'POST ready',
+      call: (packId?: string) => finishClip(get(), clipCtx(packId)),
+      action: mocks.clips.finish,
+      args: [HOST_A, 'p1', 'c1'],
+      answer: { id: 'c1', name: 'a.mp3', kind: 'sound', bytes: 5, url: 'u' },
+    },
+    {
+      name: 'DELETE',
+      call: (packId?: string) => deleteClip(get(), clipCtx(packId)),
+      action: mocks.clips.remove,
+      args: [HOST_A, 'p1', 'c1'],
+      answer: { ok: true },
+    },
+  ];
+
+  beforeEach(() => {
+    mocks.clips.reserve.mockResolvedValue(routes[0].answer);
+    mocks.clips.finish.mockResolvedValue(routes[1].answer);
+  });
+
+  it.each(routes)('$name: acts for the signed-in host', async (route) => {
+    const response = await route.call();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(route.answer);
+    expect(route.action).toHaveBeenCalledExactlyOnceWith(...route.args);
+  });
+
+  it.each(routes)('$name: 401 signed out, 404 for no host', async (route) => {
+    vi.mocked(getCurrentUserId).mockResolvedValue(null);
+    expect((await route.call()).status).toBe(401);
+    vi.mocked(getCurrentUserId).mockResolvedValue(HOST_B);
+    expect((await route.call()).status).toBe(404);
+    expect(route.action).not.toHaveBeenCalled();
+  });
+
+  it.each(routes)('$name: an id that cannot exist is 404', async (route) => {
+    expect((await route.call('p\x00')).status).toBe(404);
+    expect(route.action).not.toHaveBeenCalled();
+  });
+
+  it.each(routes)('$name: passes a refusal on', async ({ call, action }) => {
+    action.mockRejectedValue(new SvoyakError('clipType', 'For the log'));
+    const response = await call();
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'clipType' });
+  });
+
+  it("POST: another host's pack is 404 whatever the body", async () => {
+    mocks.packs.get.mockRejectedValue(
+      new SvoyakError('notFound', 'Pack not found')
+    );
+    const response = await reserveClip(postRaw('{nope'), clipCtx());
+    expect(response.status).toBe(404);
+  });
+
+  it.each([
+    {},
+    { ...body, name: ' ' },
+    { ...body, name: 'x'.repeat(256) },
+    { ...body, name: 'a\x00.mp3' },
+    { ...body, bytes: 0 },
+    { ...body, bytes: 1.5 },
+    { ...body, bytes: '5' },
+    { ...body, contentType: undefined },
+  ])('POST: 400 for %j', async (sent) => {
+    const response = await reserve(sent);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual(BAD_INPUT);
+    expect(mocks.clips.reserve).not.toHaveBeenCalled();
+  });
+
+  it('POST: stops the 31st upload of a host in a minute', async () => {
+    for (let n = 1; n <= 30; n += 1) {
+      expect((await reserve()).status).toBe(200);
+    }
+    const response = await reserve();
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual(TOO_MANY);
   });
 });
 

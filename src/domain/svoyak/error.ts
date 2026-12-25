@@ -10,6 +10,11 @@ export const SVOYAK_ERROR_CODES = [
   'packIncomplete',
   'packInvalid',
   'tooManyPacks',
+  'clipType',
+  'clipTooBig',
+  'clipsFull',
+  'clipMissing',
+  'clipInUse',
 ] as const;
 
 export type SvoyakErrorCode = (typeof SVOYAK_ERROR_CODES)[number];

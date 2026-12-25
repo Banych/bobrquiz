@@ -14,7 +14,7 @@ import {
   removeRound,
   removeTheme,
   uncheckedCells,
-  withKeptChecks,
+  withKeptExtras,
 } from '@lib/svoyak-pack-edit';
 import { makeCell, makePack } from '../domain/svoyak/fixtures';
 
@@ -199,7 +199,7 @@ describe('uncheckedCells', () => {
   });
 });
 
-describe('withKeptChecks', () => {
+describe('withKeptExtras', () => {
   const [first, second] = [100, 200].map((price) =>
     makeCell(price, { question: `Q${price}`, answer: `A${price}` })
   );
@@ -215,7 +215,7 @@ describe('withKeptChecks', () => {
   it('finds the same question and answer wherever they moved', () => {
     const before = packWith({ ...first, checked: true }, second);
     const pasted = packWith(second, { ...first, price: 900 });
-    expect(checksOf(withKeptChecks([before], pasted))).toEqual([false, true]);
+    expect(checksOf(withKeptExtras([before], pasted))).toEqual([false, true]);
   });
 
   it('drops the tick when the question or the answer changed', () => {
@@ -227,26 +227,26 @@ describe('withKeptChecks', () => {
       { ...first, question: 'Other' },
       { ...second, answer: 'Other' }
     );
-    expect(checksOf(withKeptChecks([before], pasted))).toEqual([false, false]);
+    expect(checksOf(withKeptExtras([before], pasted))).toEqual([false, false]);
   });
 
   it('ignores ticks that come with the pasted text', () => {
     const pasted = packWith({ ...first, checked: true });
-    expect(checksOf(withKeptChecks([packWith(first)], pasted))).toEqual([
+    expect(checksOf(withKeptExtras([packWith(first)], pasted))).toEqual([
       false,
     ]);
   });
 
   it('ignores spaces at the ends, which are not stored', () => {
     const before = packWith({ ...first, question: ' Q100 ', checked: true });
-    expect(checksOf(withKeptChecks([before], packWith(first)))).toEqual([true]);
+    expect(checksOf(withKeptExtras([before], packWith(first)))).toEqual([true]);
   });
 
   it('finds a tick in the stored pack after a paste without the question', () => {
     const stored = packWith({ ...first, checked: true });
     const inEditor = packWith(second);
     expect(
-      checksOf(withKeptChecks([inEditor, stored], packWith(first, second)))
+      checksOf(withKeptExtras([inEditor, stored], packWith(first, second)))
     ).toEqual([true, false]);
   });
 
@@ -254,7 +254,50 @@ describe('withKeptChecks', () => {
     const stored = packWith({ ...first, checked: true });
     const inEditor = packWith({ ...first, checked: false });
     expect(
-      checksOf(withKeptChecks([inEditor, stored], packWith(first)))
+      checksOf(withKeptExtras([inEditor, stored], packWith(first)))
     ).toEqual([false]);
+  });
+
+  it('keeps the clips of the same question, never those in the pasted text', () => {
+    const clip = { id: 'mine', from: 1.5 };
+    const answerClip = { id: 'answer' };
+    const before = packWith({ ...first, clip, answerClip }, second);
+    const pasted = packWith(
+      { ...first, clip: { id: 'theirs' } },
+      { ...second, clip: { id: 'theirs' } },
+      makeCell(300, { answerClip: { id: 'theirs' } })
+    );
+    const [kept, plain, added] = withKeptExtras([before], pasted).rounds[0]
+      .themes[0].cells;
+    expect(kept).toMatchObject({ clip, answerClip });
+    for (const cell of [plain, added]) {
+      expect(cell.clip).toBeUndefined();
+      expect(cell.answerClip).toBeUndefined();
+    }
+  });
+
+  it('gives clips of repeated text in order, and none to empty cells', () => {
+    const empty = makeCell(300, { question: '', answer: ' ' });
+    const [x, y, z] = ['x', 'y', 'z'].map((id) => ({ id }));
+    const before = packWith(
+      { ...first, clip: x },
+      { ...first, clip: y },
+      { ...empty, clip: z }
+    );
+    const pasted = packWith(first, first, first, empty, empty);
+    const { cells } = withKeptExtras([before], pasted).rounds[0].themes[0];
+    expect(cells.map(({ clip }) => clip)).toEqual([
+      x,
+      y,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('a clip taken off in the editor does not come back', () => {
+    const stored = packWith({ ...first, clip: { id: 'c' } });
+    const after = withKeptExtras([packWith(first), stored], packWith(first));
+    expect(after.rounds[0].themes[0].cells[0].clip).toBeUndefined();
   });
 });

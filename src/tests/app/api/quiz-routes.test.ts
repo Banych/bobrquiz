@@ -51,6 +51,7 @@ describe('Quiz API routes', () => {
       mediaService: {} as ServiceContainer['mediaService'],
       svoyakService: {} as ServiceContainer['svoyakService'],
       svoyakPackService: {} as ServiceContainer['svoyakPackService'],
+      svoyakClipService: {} as ServiceContainer['svoyakClipService'],
       lockQuestionUseCase: {} as ServiceContainer['lockQuestionUseCase'],
       getPlayerConnectionStatusUseCase:
         {} as ServiceContainer['getPlayerConnectionStatusUseCase'],

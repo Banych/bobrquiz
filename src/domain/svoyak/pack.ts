@@ -17,7 +17,7 @@ export type CellType =
 /** Shown with the right answer; `from` and `to` are seconds of a video. */
 export type AnswerLink = { url: string; from?: number; to?: number };
 
-/** An uploaded file; `from` and `to` are the seconds to play. */
+/** An uploaded file; `from` and `to` are the seconds to play, with one decimal. */
 export type ClipRef = { id: string; from?: number; to?: number };
 
 export type PackCell = {
@@ -140,6 +140,10 @@ const cellProblems = (place: PackPlace, cell: PackCell): PackProblem[] => {
   }
   if (cell.type !== 'normal') {
     problems.push({ place, code: 'notSupportedYet', detail: cell.type });
+  }
+  // Its question would be silent in the game
+  for (const detail of ['clip', 'answerClip'] as const) {
+    if (cell[detail]) problems.push({ place, code: 'notSupportedYet', detail });
   }
   if (!cell.question.trim()) problems.push({ place, code: 'questionMissing' });
   if (!cell.answer.trim() && cell.type !== 'bonus') {

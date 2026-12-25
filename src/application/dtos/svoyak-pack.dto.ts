@@ -56,9 +56,10 @@ const isStorable = (value: string): boolean =>
   !/[\p{Cs}\p{Cc}]/u.test(value.replace(/[\n\r\t]/g, ''));
 
 const text = (max: number) => z.string().trim().max(max).refine(isStorable);
-const line = (max: number) =>
+/** One line of text that the database can store. */
+export const storableLine = (max: number) =>
   text(max).refine((value) => !/[\n\r\t]/.test(value));
-const name = line(MAX_NAME).min(1);
+const name = storableLine(MAX_NAME).min(1);
 
 const isHttps = (value: string): boolean => {
   try {
@@ -69,11 +70,21 @@ const isHttps = (value: string): boolean => {
 };
 
 const seconds = z.int().min(0).max(MAX_SECONDS).optional();
+const endsAfterStart = ({ from = 0, to }: { from?: number; to?: number }) =>
+  to === undefined || to > from;
 const AnswerLinkSchema = z
-  .strictObject({ url: line(500).refine(isHttps), from: seconds, to: seconds })
-  .refine(({ from = 0, to }) => to === undefined || to > from, {
-    path: ['to'],
-  });
+  .strictObject({
+    url: storableLine(500).refine(isHttps),
+    from: seconds,
+    to: seconds,
+  })
+  .refine(endsAfterStart, { path: ['to'] });
+
+/** A whole second is too coarse for a melody. */
+const tenths = z.number().min(0).max(MAX_SECONDS).multipleOf(0.1).optional();
+const ClipRefSchema = z
+  .strictObject({ id: IdSchema, from: tenths, to: tenths })
+  .refine(endsAfterStart, { path: ['to'] });
 
 const questionFields = {
   // Missing ones are stored empty; `packProblems` names them
@@ -88,6 +99,8 @@ const CellSchema = z.strictObject({
   ...questionFields,
   note: text(MAX_NOTE).optional(),
   points: z.int().min(-MAX_POINTS).max(MAX_POINTS).optional(),
+  clip: ClipRefSchema.optional(),
+  answerClip: ClipRefSchema.optional(),
   checked: z.boolean().optional(),
 });
 const ThemeSchema = z.strictObject({
@@ -230,16 +243,19 @@ const withoutRepeats = (problems: PackProblem[]): PackProblem[] => {
 const withoutFence = (pasted: string): string =>
   pasted.replace(/^\s*```\w*[ \t]*(?=\r?\n)/, '').replace(/\n```\s*$/, '\n');
 
+const HIDDEN_IN_TEXT = ['checked', 'clip', 'answerClip'];
+
 /**
- * A pack as text to read, copy and paste again, without the host's ticks.
+ * A pack as text to read, copy and paste again, without the host's ticks and
+ * clips: `withKeptExtras` puts them back.
  * Without the line breaks when they would make it longer than what can be read.
  */
 export const packText = (content: PackContent): string => {
-  const hideTicks = (key: string, value: unknown) =>
-    key === 'checked' ? undefined : value;
-  const indented = JSON.stringify(content, hideTicks, 2);
+  const hideExtras = (key: string, value: unknown) =>
+    HIDDEN_IN_TEXT.includes(key) ? undefined : value;
+  const indented = JSON.stringify(content, hideExtras, 2);
   return indented.length > PACK_JSON_MAX_LENGTH
-    ? JSON.stringify(content, hideTicks)
+    ? JSON.stringify(content, hideExtras)
     : indented;
 };
 
@@ -288,7 +304,7 @@ export const CreateGameRequestSchema = z.object({
   tvLanguage: LanguageSchema,
 });
 
-/** The pack in the import format, ticks included: the server reads it again. */
+/** The pack in the import format, ticks and clips included: the server reads it again. */
 export const SavePackRequestSchema = z.object({
   json: z.string().max(PACK_JSON_MAX_LENGTH),
 });

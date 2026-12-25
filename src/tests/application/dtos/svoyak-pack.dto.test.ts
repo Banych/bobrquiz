@@ -103,6 +103,37 @@ describe('readPack', () => {
     ]);
   });
 
+  it.each([
+    { id: 'c1' },
+    { id: 'c1', from: 0.3 },
+    { id: 'c1', to: 38 },
+    { id: 'c1', from: 12.3, to: 12.4 },
+    { id: 'c1', from: 86_399.9, to: 86_400 },
+  ])('keeps the clip %o of a question and of an answer', (clip) => {
+    const { content } = readValue(
+      withCells({ ...cell, clip, answerClip: clip })
+    );
+    expect(content?.rounds[0].themes[0].cells[0]).toMatchObject({
+      clip,
+      answerClip: clip,
+    });
+  });
+
+  it.each([
+    {},
+    'c1',
+    { id: '' },
+    { id: 'c\x00' },
+    { id: 'c1', from: 1.25 },
+    { id: 'c1', from: -1 },
+    { id: 'c1', to: 86_401 },
+    { id: 'c1', from: 5, to: 5 },
+    { id: 'c1', to: 0 },
+    { id: 'c1', url: 'https://example.com/x.mp3' },
+  ])('refuses the clip %o', (clip) => {
+    expect(readValue(withCells({ ...cell, clip })).content).toBeNull();
+  });
+
   it('names the line of a typo', () => {
     expect(readPack('{\n"title": "Pack",\n}')).toEqual({
       content: null,
@@ -310,10 +341,17 @@ describe('packText', () => {
     expect(readPack(packText(content)).content).toEqual(content);
   });
 
-  it('leaves the ticks out', () => {
-    const { content } = readValue(withCells({ ...cell, checked: true }));
+  it('leaves the ticks and clips out', () => {
+    const { content } = readValue(
+      withCells({
+        ...cell,
+        checked: true,
+        clip: { id: 'c1' },
+        answerClip: { id: 'c2' },
+      })
+    );
     if (!content) throw new Error('no content');
-    expect(packText(content)).not.toContain('checked');
+    expect(packText(content)).not.toMatch(/checked|clip/i);
   });
 
   it('drops the line breaks when they would make it too long to save', () => {

@@ -7,6 +7,7 @@ import { PrismaLeaderboardSnapshotRepository } from '@infrastructure/repositorie
 import { PrismaAuditLogRepository } from '@infrastructure/repositories/prisma-audit-log.repository';
 import { PrismaDatabaseHealthRepository } from '@infrastructure/repositories/prisma-database-health.repository';
 import { PrismaSvoyakRepository } from '@infrastructure/repositories/prisma-svoyak.repository';
+import { SupabaseClipStorage } from '@infrastructure/storage/supabase-clip-storage';
 import { SupabaseMediaStorage } from '@infrastructure/storage/supabase-media-storage';
 import { UploadQuizMediaUseCase } from '@application/use-cases/quiz-media/upload-quiz-media.use-case';
 import { DeleteQuizMediaUseCase } from '@application/use-cases/quiz-media/delete-quiz-media.use-case';
@@ -26,6 +27,7 @@ import { FindQuizByIdUseCase } from '@application/use-cases/find-quiz-by-id.use-
 import { GetQuizStateUseCase } from '@application/use-cases/get-quiz-state.use-case';
 import { AdvanceQuestionUseCase } from '@application/use-cases/advance-question.use-case';
 import { QuizService } from '@application/services/quiz-service';
+import { SvoyakClipService } from '@application/services/svoyak-clip-service';
 import { SvoyakPackService } from '@application/services/svoyak-pack-service';
 import { SvoyakService } from '@application/services/svoyak-service';
 import { SubmitAnswerUseCase } from '@application/use-cases/submit-answer.use-case';
@@ -115,6 +117,7 @@ type ServiceContainer = {
   mediaService: MediaService;
   svoyakService: SvoyakService;
   svoyakPackService: SvoyakPackService;
+  svoyakClipService: SvoyakClipService;
   joinSessionUseCase: JoinSessionUseCase;
   lockQuestionUseCase: LockQuestionUseCase;
   getPlayerConnectionStatusUseCase: GetPlayerConnectionStatusUseCase;
@@ -337,8 +340,17 @@ export const getServices = (): ServiceContainer => {
       .map((id) => id.trim())
       .filter(Boolean),
   });
-  const svoyakPackService = new SvoyakPackService(svoyakRepository, (userId) =>
-    svoyakService.mayHost(userId)
+  const mayHostSvoyak = (userId: string) => svoyakService.mayHost(userId);
+  const clipStorage = new SupabaseClipStorage();
+  const svoyakPackService = new SvoyakPackService(
+    svoyakRepository,
+    clipStorage,
+    mayHostSvoyak
+  );
+  const svoyakClipService = new SvoyakClipService(
+    svoyakRepository,
+    clipStorage,
+    { mayHost: mayHostSvoyak, newId: randomUUID, now: Date.now }
   );
 
   container = {
@@ -350,6 +362,7 @@ export const getServices = (): ServiceContainer => {
     mediaService,
     svoyakService,
     svoyakPackService,
+    svoyakClipService,
     joinSessionUseCase,
     lockQuestionUseCase,
     getPlayerConnectionStatusUseCase,

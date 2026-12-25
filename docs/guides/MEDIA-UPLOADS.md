@@ -93,6 +93,33 @@ Checking the files is the point: a delete the policies refuse still returns no e
 objects removed. The script probes the writes the app could be exposed to; the `pg_policies`
 query above is the full check.
 
+## Svoyak clips
+
+The sounds, videos and pictures of a svoyak pack are in a bucket of their own, `svoyak-clips`, and take
+another way (ADR-031): the browser asks `POST /api/svoyak/packs/[packId]/clips` for an address, sends the
+file there with `PUT`, and reports it to `…/clips/[clipId]/ready`, where the server checks what arrived.
+
+- Limits and types: `src/domain/svoyak/clip.ts`. The bucket repeats the 25 MB and the list of types.
+- The browser sends the headers `content-type` (the announced type, or the file is refused) and
+  `cache-control: max-age=31536000` (a path never gets a second file).
+- The bucket has **no storage policies**, so the expected state above does not change: still one policy.
+
+Creating it, once per Supabase project (done in both on 2026-12-25). The project's own file size
+limit, under Storage settings, must be at least 25 MB.
+
+```sql
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'svoyak-clips', 'svoyak-clips', true, 26214400,
+  ARRAY['image/jpeg', 'image/png', 'image/gif', 'image/webp',
+        'video/mp4', 'video/webm', 'audio/mpeg', 'audio/mp4']
+);
+```
+
+`yarn svoyak:check-clips` (dev; needs the service-role key and `TEST_ADMIN_EMAIL` in `.env.local`) uploads as
+the editor does, then tries to write and list as a visitor and as a signed-in host. Exit 0 means that
+every write and list was refused and that 25 MB went through in one piece.
+
 ## Displaying images
 
 Questions show `mediaUrl` through `next/image`; `next.config.ts` allows

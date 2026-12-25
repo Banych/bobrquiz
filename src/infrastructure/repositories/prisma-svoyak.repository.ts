@@ -1,16 +1,19 @@
 import {
   seatNameKey,
+  type ClipRecord,
   type GameRecord,
   type ISvoyakRepository,
   type PackRecord,
   type SeatRecord,
 } from '@domain/repositories/svoyak-repository';
 import type { Press } from '@domain/svoyak/buzzer';
+import type { ClipContentType } from '@domain/svoyak/clip';
 import type { PackContent } from '@domain/svoyak/pack';
 import { isGameFull, type GameState } from '@domain/svoyak/state';
 import { prisma } from '@infrastructure/database/prisma/client';
 import {
   Prisma,
+  type SvoyakClip,
   type SvoyakPack,
   type SvoyakSeat,
 } from '@infrastructure/database/prisma/generated-client';
@@ -68,6 +71,17 @@ const toPack = (row: SvoyakPack): PackRecord => ({
   content: row.content as PackContent,
 });
 
+const toClip = (row: SvoyakClip): ClipRecord => ({
+  id: row.id,
+  packId: row.packId,
+  path: row.path,
+  // Written by this repository only
+  contentType: row.contentType as ClipContentType,
+  bytes: row.bytes,
+  name: row.originalName,
+  ready: row.ready,
+});
+
 export class PrismaSvoyakRepository implements ISvoyakRepository {
   async createPack({
     limit,
@@ -120,6 +134,71 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
       where: { id: packId, ownerId },
     });
     return count > 0;
+  }
+
+  async addClip({
+    ownerId,
+    maxClips,
+    maxBytes,
+    name,
+    ...data
+  }: Omit<ClipRecord, 'id' | 'ready'> & {
+    ownerId: string;
+    maxClips: number;
+    maxBytes: number;
+  }): Promise<ClipRecord | null> {
+    return prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(hashtext(${`svoyak-clips:${ownerId}`}))`;
+      const { _count, _sum } = await tx.svoyakClip.aggregate({
+        where: { pack: { ownerId } },
+        _count: true,
+        _sum: { bytes: true },
+      });
+      const isFull =
+        _count >= maxClips || (_sum.bytes ?? 0) + data.bytes > maxBytes;
+      if (isFull) return null;
+      return toClip(
+        await tx.svoyakClip.create({ data: { ...data, originalName: name } })
+      );
+    }, TRANSACTION);
+  }
+
+  async findClip(packId: string, clipId: string): Promise<ClipRecord | null> {
+    const clip = await prisma.svoyakClip.findFirst({
+      where: { id: clipId, packId },
+    });
+    return clip && toClip(clip);
+  }
+
+  async listReadyClips(packId: string): Promise<ClipRecord[]> {
+    const clips = await prisma.svoyakClip.findMany({
+      where: { packId, ready: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return clips.map(toClip);
+  }
+
+  async listUnfinishedClips(
+    ownerId: string,
+    before: Date
+  ): Promise<ClipRecord[]> {
+    const clips = await prisma.svoyakClip.findMany({
+      where: { pack: { ownerId }, ready: false, createdAt: { lt: before } },
+    });
+    return clips.map(toClip);
+  }
+
+  async finishClip(clipId: string, bytes: number): Promise<boolean> {
+    const { count } = await prisma.svoyakClip.updateMany({
+      where: { id: clipId },
+      data: { ready: true, bytes },
+    });
+    return count > 0;
+  }
+
+  async deleteClips(clipIds: string[]): Promise<void> {
+    await prisma.svoyakClip.deleteMany({ where: { id: { in: clipIds } } });
   }
 
   async createGame(input: {

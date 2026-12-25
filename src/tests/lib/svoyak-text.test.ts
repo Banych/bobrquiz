@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { SVOYAK_ERROR_CODES } from '@application/dtos/svoyak.dto';
+import {
+  MAX_CLIP_BYTES,
+  MAX_CLIP_BYTES_PER_OWNER,
+  MAX_CLIPS_PER_OWNER,
+} from '@domain/svoyak/clip';
 import { LAST_WINNER_DELAY_MS } from '@domain/svoyak/buzzer';
 import { errorText, languageOf, svoyakText } from '@lib/svoyak-text';
 
 /** The same in every language. */
 const WITHOUT_CYRILLIC = ['languages.en', 'languages.ru'];
 /** It names how the quiz's codes begin. */
-const WITH_LATIN = ['join.unknownCode', ...WITHOUT_CYRILLIC];
+const WITH_LATIN = ['errors.clipType', 'join.unknownCode', ...WITHOUT_CYRILLIC];
 
 /** Every text of a dictionary with its key; functions get sample values. */
 const textsOf = (value: unknown, key = ''): [string, string][] => {
@@ -90,6 +95,16 @@ describe('errorText', () => {
     'gives the general text for the unknown code "%s"',
     (code) => expect(errorText('en', code)).toBe(errorText('en', 'unknown'))
   );
+
+  it.each(['en', 'ru'] as const)('names the real limits in %s', (language) => {
+    const MB = 1024 * 1024;
+    expect(errorText(language, 'clipTooBig')).toContain(
+      String(MAX_CLIP_BYTES / MB)
+    );
+    const full = errorText(language, 'clipsFull');
+    expect(full).toContain(String(MAX_CLIP_BYTES_PER_OWNER / MB));
+    expect(full).toContain(String(MAX_CLIPS_PER_OWNER));
+  });
 
   it('says what to do after a stale tap', () =>
     expect(errorText('en', 'stale')).toBe(

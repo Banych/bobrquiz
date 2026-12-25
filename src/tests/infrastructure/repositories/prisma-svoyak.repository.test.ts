@@ -16,6 +16,14 @@ const db = vi.hoisted(() => ({
     updateMany: vi.fn(),
     deleteMany: vi.fn(),
   },
+  svoyakClip: {
+    aggregate: vi.fn(),
+    create: vi.fn(),
+    findFirst: vi.fn(),
+    findMany: vi.fn(),
+    updateMany: vi.fn(),
+    deleteMany: vi.fn(),
+  },
   svoyakGame: { create: vi.fn(), updateMany: vi.fn() },
   svoyakHistory: { create: vi.fn(), findFirst: vi.fn(), delete: vi.fn() },
   svoyakSeat: {
@@ -477,6 +485,110 @@ describe('markTested', () => {
     expect(db.svoyakSeat.updateMany).toHaveBeenCalledWith({
       where: { id: 'seat-1', testedAt: null },
       data: { testedAt: expect.any(Date) },
+    });
+  });
+});
+
+describe('clips', () => {
+  const data = {
+    packId: 'p1',
+    path: 'p1/a.mp3',
+    contentType: 'audio/mpeg' as const,
+    bytes: 100,
+  };
+  const row = {
+    ...data,
+    id: 'c1',
+    originalName: 'melody.mp3',
+    ready: false,
+    createdAt: new Date(),
+  };
+  const clip = { ...data, id: 'c1', name: 'melody.mp3', ready: false };
+  const input = {
+    ...data,
+    name: 'melody.mp3',
+    ownerId: 'owner-1',
+    maxClips: 200,
+    maxBytes: 1000,
+  };
+  const used = (count: number, bytes: number | null) =>
+    db.svoyakClip.aggregate.mockResolvedValueOnce({
+      _count: count,
+      _sum: { bytes },
+    });
+
+  it('addClip counts all clips of the owner under a lock', async () => {
+    used(0, null);
+    db.svoyakClip.create.mockResolvedValue(row);
+    expect(await repository.addClip(input)).toEqual(clip);
+    expect(db.svoyakClip.create).toHaveBeenCalledWith({
+      data: { ...data, originalName: 'melody.mp3' },
+    });
+    expect(db.svoyakClip.aggregate.mock.calls[0][0].where).toEqual({
+      pack: { ownerId: 'owner-1' },
+    });
+    const [sql, key] = db.$executeRaw.mock.calls[0];
+    expect(sql.join('?')).toContain('pg_advisory_xact_lock');
+    expect(key).toBe('svoyak-clips:owner-1');
+    expect(db.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      db.svoyakClip.aggregate.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('addClip fills the space to the last byte, and no further', async () => {
+    db.svoyakClip.create.mockResolvedValue(row);
+    used(199, 900);
+    expect(await repository.addClip(input)).toEqual(clip);
+    used(199, 901);
+    expect(await repository.addClip(input)).toBeNull();
+    used(200, 0);
+    expect(await repository.addClip(input)).toBeNull();
+    expect(db.svoyakClip.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('findClip looks in one pack only', async () => {
+    db.svoyakClip.findFirst.mockResolvedValueOnce(row);
+    expect(await repository.findClip('p1', 'c1')).toEqual(clip);
+    expect(db.svoyakClip.findFirst).toHaveBeenCalledWith({
+      where: { id: 'c1', packId: 'p1' },
+    });
+    db.svoyakClip.findFirst.mockResolvedValueOnce(null);
+    expect(await repository.findClip('p2', 'c1')).toBeNull();
+  });
+
+  it('lists the finished ones of a pack, and the old others of an owner', async () => {
+    db.svoyakClip.findMany.mockResolvedValue([row]);
+    expect(await repository.listReadyClips('p1')).toEqual([clip]);
+    expect(db.svoyakClip.findMany.mock.calls[0][0].where).toEqual({
+      packId: 'p1',
+      ready: true,
+    });
+    const before = new Date();
+    expect(await repository.listUnfinishedClips('owner-1', before)).toEqual([
+      clip,
+    ]);
+    expect(db.svoyakClip.findMany.mock.calls[1][0].where).toEqual({
+      pack: { ownerId: 'owner-1' },
+      ready: false,
+      createdAt: { lt: before },
+    });
+  });
+
+  it('finishClip stores the real size, and is false for a deleted clip', async () => {
+    db.svoyakClip.updateMany.mockResolvedValueOnce({ count: 1 });
+    expect(await repository.finishClip('c1', 90)).toBe(true);
+    expect(db.svoyakClip.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1' },
+      data: { ready: true, bytes: 90 },
+    });
+    db.svoyakClip.updateMany.mockResolvedValueOnce({ count: 0 });
+    expect(await repository.finishClip('c1', 90)).toBe(false);
+  });
+
+  it('deleteClips deletes by id', async () => {
+    await repository.deleteClips(['c1', 'c2']);
+    expect(db.svoyakClip.deleteMany).toHaveBeenCalledWith({
+      where: { id: { in: ['c1', 'c2'] } },
     });
   });
 });
