@@ -123,7 +123,7 @@ describe('a question', () => {
   it('nobody knows reveals without changing scores or the chooser', () => {
     const state = play([...open100, nobodyKnows]);
     expect(state.question).toMatchObject({ revealed: true, opening: null });
-    expect(state.scores).toEqual({});
+    expect(state.scores).toEqual({ a: 0, b: 0, c: 0 });
     expect(state.chooser).toBe('a');
   });
 

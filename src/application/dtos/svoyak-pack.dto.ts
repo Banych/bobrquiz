@@ -219,6 +219,17 @@ const withoutRepeats = (problems: PackProblem[]): PackProblem[] => {
 const withoutFence = (pasted: string): string =>
   pasted.replace(/^\s*```\w*[ \t]*(?=\r?\n)/, '').replace(/\n```\s*$/, '\n');
 
+/**
+ * A stored pack as text to edit. Without the line breaks when they would make
+ * it longer than what can be saved again.
+ */
+export const packText = (content: PackContent): string => {
+  const indented = JSON.stringify(content, null, 2);
+  return indented.length > PACK_JSON_MAX_LENGTH
+    ? JSON.stringify(content)
+    : indented;
+};
+
 export type ReadPack = {
   /** Null when the file must be corrected before it can be stored. */
   content: PackContent | null;

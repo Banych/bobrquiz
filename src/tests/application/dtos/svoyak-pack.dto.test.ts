@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PACK_JSON_MAX_LENGTH,
   PACK_PROBLEM_CODES,
+  packText,
   readPack,
   SavePackRequestSchema,
 } from '@application/dtos/svoyak-pack.dto';
@@ -274,6 +275,32 @@ describe('the texts of problems', () => {
     expect(placeText('en', place)).toBe('Бобры, cell 2');
     expect(placeText('ru', place)).toBe('Бобры, вопрос 2');
     expect(placeText('ru', {})).toBe('Набор');
+  });
+});
+
+describe('packText', () => {
+  it('is indented, and reads back as the same pack', () => {
+    const { content } = readPack(JSON.stringify(makeSample()));
+    if (!content) throw new Error('no content');
+    expect(packText(content)).toContain('\n  "title"');
+    expect(readPack(packText(content)).content).toEqual(content);
+  });
+
+  it('drops the line breaks when they would make it too long to save', () => {
+    const question = 'x'.repeat(300);
+    const cells = Array.from({ length: 8 }, (_, at) => ({
+      price: at + 1,
+      question,
+      answer: 'A',
+    }));
+    const themes = Array.from({ length: 8 }, () => ({ name: 'T', cells }));
+    const rounds = Array.from({ length: 20 }, () => ({ name: 'R', themes }));
+    const { content } = readPack(JSON.stringify({ title: 'Big', rounds }));
+    if (!content) throw new Error('no content');
+    expect(JSON.stringify(content, null, 2).length).toBeGreaterThan(
+      PACK_JSON_MAX_LENGTH
+    );
+    expect(readPack(packText(content)).content).toEqual(content);
   });
 });
 

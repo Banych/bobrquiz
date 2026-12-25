@@ -632,7 +632,7 @@ describe('act', () => {
 
     expect((await game()).version).toBe(version);
     await service.undo(gameId, version);
-    expect((await game()).state.scores).toEqual({});
+    expect(Object.values((await game()).state.scores)).toEqual([0, 0, 0, 0]);
   });
 
   it('saves setScore although a winner is saved in the same moment', async () => {
@@ -707,7 +707,7 @@ describe('undo', () => {
 
       const { state } = await game();
       expect(state.question?.winner).toEqual(found);
-      expect(state.scores).toEqual({});
+      expect(Object.values(state.scores)).toEqual([0, 0, 0, 0]);
       expect(state.chooser).toBe(misha.seatId);
       await act({ type: 'judge', correct: true });
     }
@@ -739,7 +739,7 @@ describe('undo', () => {
       service.undo(gameId, (await game()).version)
     ).resolves.toBeUndefined();
 
-    expect((await game()).state.scores).toEqual({});
+    expect(Object.values((await game()).state.scores)).toEqual([0, 0, 0, 0]);
     expect(log).toHaveBeenCalledWith(expect.any(String), failure);
     log.mockRestore();
   });
@@ -880,6 +880,21 @@ describe('a late arrival', () => {
     expect(await scoresOf()).toMatchObject({ Поздний: 400 });
   });
 
+  it('starts with 0 like everybody after an undo to the lobby', async () => {
+    const misha = await join('Миша');
+    await act({ type: 'start', chooser: misha.seatId });
+    await setScore(misha.seatId, -500);
+    await join('Поздний');
+    // The score, then the start
+    await service.undo(gameId, (await game()).version);
+    await service.undo(gameId, (await game()).version);
+    expect((await game()).state.phase).toBe('lobby');
+    expect(await scoresOf()).toEqual({ Миша: 0, Поздний: 0 });
+
+    await act({ type: 'start', chooser: misha.seatId });
+    expect(await scoresOf()).toEqual({ Миша: 0, Поздний: 0 });
+  });
+
   it('setting the score it already has saves nothing', async () => {
     await openGameAt300();
     const late = await join('Поздний');
@@ -894,10 +909,12 @@ describe('a late arrival', () => {
   it('withStartScores returns the same state when nothing is missing', async () => {
     await join('Миша');
     const seats = await repo.listSeats(gameId);
-    expect(withStartScores(initialState, seats)).toBe(initialState);
+    const board = { ...initialState, phase: 'board' as const };
+    expect(withStartScores(board, seats)).toBe(board);
     const [seat] = seats;
     const late = [{ ...seat, startScore: 200 }];
-    const filled = withStartScores(initialState, late);
+    expect(withStartScores(initialState, late)).toBe(initialState);
+    const filled = withStartScores(board, late);
     expect(filled.scores).toEqual({ [seat.id]: 200 });
     expect(withStartScores(filled, late)).toBe(filled);
   });
@@ -923,6 +940,14 @@ describe('moving a seat to another phone', () => {
     await expect(check(misha)).rejects.toThrow('Seat not found');
     expect(await scoresOf()).toMatchObject({ Миша: 700 });
     await expect(join('Миша')).rejects.toThrow('That name is taken');
+  });
+
+  it('asks the new phone to test its button', async () => {
+    const misha = await join('Миша');
+    await repo.markTested(misha.seatId);
+    expect((await check(misha)).tested).toBe(true);
+    await setMove(misha, true);
+    expect((await check(await join('Миша'))).tested).toBe(false);
   });
 
   it('gives the seat to one of two phones', async () => {

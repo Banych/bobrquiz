@@ -18,6 +18,10 @@ const POLL_MS = 3000;
 export const svoyakPublicKey = (gameId: string) =>
   ['svoyak', gameId, 'public'] as const;
 
+/** Whether this phone's seat is still its own. */
+export const svoyakSeatKey = (gameId: string) =>
+  ['svoyak', gameId, 'seat'] as const;
+
 /** A `state` broadcast: shows it unless the screen is as new already. */
 export async function applyState(
   client: QueryClient,
@@ -37,8 +41,11 @@ export function useSvoyakPublic(gameId: string): UseQueryResult<PublicView> {
   const client = useQueryClient();
   useSvoyakChannel(gameId, {
     onState: (view) => void applyState(client, view),
-    onRefresh: () =>
-      void client.invalidateQueries({ queryKey: svoyakPublicKey(gameId) }),
+    onRefresh: () => {
+      void client.invalidateQueries({ queryKey: svoyakPublicKey(gameId) });
+      // The seat may have moved to another phone
+      void client.invalidateQueries({ queryKey: svoyakSeatKey(gameId) });
+    },
   });
   return useQuery({
     queryKey: svoyakPublicKey(gameId),

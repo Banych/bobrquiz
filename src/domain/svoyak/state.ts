@@ -185,7 +185,15 @@ const start = (
   const [problem] = packProblems(ctx.content);
   if (problem)
     throw new SvoyakError('packIncomplete', describeProblem(problem));
-  return { ...state, phase: 'board', chooser };
+  // Written out, so that a seat which joined late before an undo to the lobby
+  // starts with 0 too
+  const zeros = Object.fromEntries(ctx.seatIds.map((id) => [id, 0]));
+  return {
+    ...state,
+    phase: 'board',
+    chooser,
+    scores: { ...zeros, ...state.scores },
+  };
 };
 
 const openCell = (

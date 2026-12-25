@@ -62,16 +62,17 @@ export function PackImport({
   const maySave =
     !isBusy && isChanged && shownJson === json && read?.content != null;
 
-  const send = async (request: () => Promise<void>) => {
+  const send = async (request: () => Promise<'leaving' | 'staying'>) => {
     setIsBusy(true);
     setErrorCode(null);
     try {
-      await request();
+      // Stays disabled: the next page is on its way, and a second tap would
+      // save a second pack
+      if ((await request()) === 'leaving') return;
     } catch (error) {
       setErrorCode(requestCode(error));
-    } finally {
-      setIsBusy(false);
     }
+    setIsBusy(false);
   };
   const save = () =>
     send(async () => {
@@ -80,19 +81,21 @@ export function PackImport({
         setSaved(json);
         // The list of packs shows the title and the mistakes
         router.refresh();
-        return;
+        return 'staying';
       }
       const created = await postSvoyak<{ packId: string }>(
         '/api/svoyak/packs',
         { json }
       );
       router.replace(`/host/svoyak/packs/${created.packId}`);
+      return 'leaving';
     });
   const remove = (id: string) =>
     send(async () => {
       await sendSvoyak('DELETE', packPath(id), {});
       router.push('/host/svoyak');
       router.refresh();
+      return 'leaving';
     });
 
   const saveClass = 'h-14 w-full text-lg';

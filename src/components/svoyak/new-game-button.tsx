@@ -38,13 +38,18 @@ export function NewGameButton({
         ...(packId ? { packId } : { test: true }),
         tvLanguage,
       });
-      if (packId) router.push('/host/svoyak');
+      if (packId) {
+        // Stays disabled: the list is on its way, and a second tap would make
+        // a second game
+        router.push('/host/svoyak');
+        router.refresh();
+        return;
+      }
       router.refresh();
     } catch (error) {
       setErrorCode(requestCode(error));
-    } finally {
-      setIsCreating(false);
     }
+    setIsCreating(false);
   };
 
   return (

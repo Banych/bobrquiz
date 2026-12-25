@@ -86,12 +86,14 @@ const ownsSeat = (seat: SeatRecord, token: string): boolean => {
 /**
  * The state with the scores of late arrivals, whose seats hold them until an
  * action saves them. So a join never changes the game's version, and an undo
- * to before it keeps the score. The same object when nothing is missing.
+ * to before it keeps the score. In the lobby everybody has 0, also after an
+ * undo of the start. The same object when nothing is missing.
  */
 export const withStartScores = (
   state: GameState,
   seats: SeatRecord[]
 ): GameState => {
+  if (state.phase === 'lobby') return state;
   const missing = seats.filter(
     ({ id, startScore }) => startScore !== 0 && !(id in state.scores)
   );

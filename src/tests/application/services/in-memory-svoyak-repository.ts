@@ -204,7 +204,7 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
   async moveSeat(seatId: string, tokenHash: string) {
     const seat = this.requireSeat(seatId);
     if (!seat.moveOpen) return false;
-    Object.assign(seat, { tokenHash, moveOpen: false });
+    Object.assign(seat, { tokenHash, moveOpen: false, tested: false });
     return true;
   }
 

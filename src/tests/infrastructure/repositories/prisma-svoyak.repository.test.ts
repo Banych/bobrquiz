@@ -345,7 +345,7 @@ describe('seats', () => {
     expect(await repository.moveSeat('seat-1', 'newer')).toBe(false);
     expect(db.svoyakSeat.updateMany).toHaveBeenCalledWith({
       where: { id: 'seat-1', moveOpen: true },
-      data: { tokenHash: 'new', moveOpen: false },
+      data: { tokenHash: 'new', moveOpen: false, testedAt: null },
     });
   });
 

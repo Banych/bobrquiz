@@ -278,7 +278,8 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
     // One statement: of two phones at once, one gets the seat
     const { count } = await prisma.svoyakSeat.updateMany({
       where: { id: seatId, moveOpen: true },
-      data: { tokenHash, moveOpen: false },
+      // The new phone has not been tried in the lobby yet
+      data: { tokenHash, moveOpen: false, testedAt: null },
     });
     return count > 0;
   }
