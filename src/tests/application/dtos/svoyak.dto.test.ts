@@ -61,7 +61,8 @@ describe('svoyak view schemas', () => {
   });
 
   it('needs the public part in the TV and remote views', () => {
-    const texts = { questionText: null, answer: null };
+    const texts = { questionText: null, answer: null, clip: null };
+    const tv = { ...texts, loadAhead: [] };
     const remote = {
       ...texts,
       note: null,
@@ -70,11 +71,11 @@ describe('svoyak view schemas', () => {
       moving: [],
       slowLastWinner: false,
     };
-    expect(TvViewSchema.safeParse(texts).success).toBe(false);
+    expect(TvViewSchema.safeParse(tv).success).toBe(false);
     expect(RemoteViewSchema.safeParse(remote).success).toBe(false);
-    expect(
-      TvViewSchema.safeParse({ ...texts, public: publicView }).success
-    ).toBe(true);
+    expect(TvViewSchema.safeParse({ ...tv, public: publicView }).success).toBe(
+      true
+    );
     expect(
       RemoteViewSchema.safeParse({ ...remote, public: publicView }).success
     ).toBe(true);
@@ -92,6 +93,10 @@ const ACTIONS: { [T in HostAction['type']]: Extract<HostAction, { type: T }> } =
     judge: { type: 'judge', correct: false },
     nobodyKnows: { type: 'nobodyKnows' },
     backToBoard: { type: 'backToBoard' },
+    playClip: { type: 'playClip' },
+    pauseClip: { type: 'pauseClip' },
+    restartClip: { type: 'restartClip' },
+    clipStarted: { type: 'clipStarted', startId: 'c1' },
     setChooser: { type: 'setChooser', seatId: 's1' },
     setScore: { type: 'setScore', seatId: 's1', score: -1_000_000 },
     removeSeat: { type: 'removeSeat', seatId: 's1' },
@@ -117,6 +122,7 @@ describe('HostActionSchema', () => {
     ['a negative cell', { ...ACTIONS.openCell, cell: -1 }],
     ['an unknown language', { ...ACTIONS.setTvLanguage, language: 'de' }],
     ['a start without a chooser', { type: 'start' }],
+    ['a started clip without its start', { type: 'clipStarted' }],
     ['a switch that is neither', { type: 'setSlowLastWinner', on: 'yes' }],
     ['a very long seat id', { ...ACTIONS.removeSeat, seatId: 'x'.repeat(65) }],
   ])('refuses %s', (_, action) => {

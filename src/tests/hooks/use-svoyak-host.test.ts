@@ -12,10 +12,18 @@ import { makeQuestionView, makeView } from '../lib/svoyak-fixtures';
 const open = { openingId: 'o1', mayPress: ['misha', 'lena'] };
 const winner = { seatId: 'lena', reactionMs: 300 };
 
+const clip = {
+  startId: 'c1',
+  playing: true,
+  file: { kind: 'sound' as const, url: 'https://files/a.mp3' },
+};
+
 const tv = (view = makeQuestionView(open)): TvView => ({
   public: view,
   questionText: 'Что строят бобры?',
   answer: null,
+  clip,
+  loadAhead: ['https://files/a.mp3'],
 });
 const remote = (view = makeQuestionView(open)): RemoteView => ({
   public: view,
@@ -26,6 +34,7 @@ const remote = (view = makeQuestionView(open)): RemoteView => ({
   canUndo: true,
   moving: ['misha'],
   slowLastWinner: true,
+  clip,
 });
 
 describe('tvWithPublic', () => {
@@ -41,6 +50,13 @@ describe('tvWithPublic', () => {
     expect(tvWithPublic(shown, revealed).answer).toBe('Плотины');
   });
 
+  it('drops the clip when the answer is shown, or hidden again', () => {
+    const revealed = makeQuestionView({ revealed: true });
+    expect(tvWithPublic(tv(), revealed).clip).toBeNull();
+    expect(tvWithPublic(tv(revealed), makeQuestionView(open)).clip).toBeNull();
+    expect(remoteWithPublic(remote(), revealed).clip).toBeNull();
+  });
+
   it.each([
     ['the board', makeView()],
     ['another price', makeQuestionView({ price: 300 })],
@@ -50,6 +66,8 @@ describe('tvWithPublic', () => {
       public: next,
       questionText: null,
       answer: null,
+      clip: null,
+      loadAhead: ['https://files/a.mp3'],
     })
   );
 });
@@ -80,6 +98,7 @@ describe('remoteWithPublic', () => {
       canUndo: true,
       moving: ['misha'],
       slowLastWinner: true,
+      clip: null,
     });
   });
 });

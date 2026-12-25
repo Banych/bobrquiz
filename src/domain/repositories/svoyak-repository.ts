@@ -74,8 +74,11 @@ export interface ISvoyakRepository {
   findPack(packId: string): Promise<PackRecord | null>;
   /** Newest first. */
   listPacks(ownerId: string): Promise<PackRecord[]>;
-  /** False when this owner has no such pack. */
-  updatePack(input: PackRecord): Promise<boolean>;
+  /**
+   * `clipMissing` when the content uses a clip that is not ready in this pack.
+   * Waits for a `releaseClip` of the pack, and the other way round.
+   */
+  updatePack(input: PackRecord): Promise<'saved' | 'notFound' | 'clipMissing'>;
   /** Its games stay. False when this owner has no such pack. */
   deletePack(packId: string, ownerId: string): Promise<boolean>;
   /**
@@ -97,6 +100,11 @@ export interface ISvoyakRepository {
   listUnfinishedClips(ownerId: string, before: Date): Promise<ClipRecord[]>;
   /** Makes it ready, with its real size. False when it is gone. */
   finishClip(clipId: string, bytes: number): Promise<boolean>;
+  /**
+   * Before a clip's file is deleted: makes it not ready, so that no save can
+   * use it. False, and no change, when the stored pack uses it.
+   */
+  releaseClip(packId: string, clipId: string): Promise<boolean>;
   deleteClips(clipIds: string[]): Promise<void>;
   /** Null when the join code is taken. */
   createGame(input: {

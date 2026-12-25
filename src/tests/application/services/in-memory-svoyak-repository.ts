@@ -7,6 +7,7 @@ import {
   type SeatRecord,
 } from '@domain/repositories/svoyak-repository';
 import type { Press } from '@domain/svoyak/buzzer';
+import { clipRefs } from '@domain/svoyak/clip';
 import type { PackContent } from '@domain/svoyak/pack';
 import { isGameFull, type GameState } from '@domain/svoyak/state';
 
@@ -80,9 +81,12 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
     const index = this.packs.findIndex(
       ({ id, ownerId }) => id === input.id && ownerId === input.ownerId
     );
-    if (index < 0) return false;
+    if (index < 0) return 'notFound' as const;
+    const isReady = ({ id }: { id: string }) =>
+      this.clips.some((c) => c.id === id && c.packId === input.id && c.ready);
+    if (!clipRefs(input.content).every(isReady)) return 'clipMissing' as const;
     this.packs[index] = structuredClone(input);
-    return true;
+    return 'saved' as const;
   }
 
   async deletePack(packId: string, ownerId: string) {
@@ -144,6 +148,16 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
     const clip = this.clips.find(({ id }) => id === clipId);
     if (clip) Object.assign(clip, { ready: true, bytes });
     return clip !== undefined;
+  }
+
+  async releaseClip(packId: string, clipId: string) {
+    const pack = this.packs.find(({ id }) => id === packId);
+    if (pack && clipRefs(pack.content).some(({ id }) => id === clipId)) {
+      return false;
+    }
+    const clip = this.clips.find(({ id }) => id === clipId);
+    if (clip) clip.ready = false;
+    return true;
   }
 
   async deleteClips(clipIds: string[]) {

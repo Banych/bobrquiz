@@ -1019,8 +1019,11 @@ plan; the migration is a row in `docs/parking-lot.md`.
   1 byte and send 25 MB: until `ready`, the announced size is what counts. A used address never replaces a
   file (tested on dev, resumable uploads too). Accepted while only `SVOYAK_HOST_IDS` may host; close it
   before the mode opens to everybody.
-- Saving a pack and deleting one of its clips at the same moment can leave a cell with a missing file. The
-  next save names it. Put both under a lock on the pack before clips play in a game.
+- Saving a pack and deleting one of its clips wait for each other, under a lock on the pack's row. The delete
+  first makes the clip not ready, which no save accepts, and removes the file only after that is stored, so
+  no storage call holds the lock. When storage fails, the clip stays unusable and the delete can be repeated;
+  the cleanup after 3 hours also finds it.
+- A game looks its clips up in its pack, so a clip deleted while a game runs is missing in that game.
 - The bucket must exist in a project before this code runs there: deleting any pack also asks it.
 - `yarn svoyak:check-clips` checks the bucket on dev. It runs outside Next, so it missed that the check of an
   arrived file never answered in the app (PR #197, fixed with the editor); the editor's browser test covers that.

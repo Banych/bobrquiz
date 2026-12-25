@@ -1,4 +1,6 @@
+import type { RoundClip } from '@application/dtos/svoyak-clip.dto';
 import type {
+  OpenClip,
   PublicView,
   RemoteView,
   TvView,
@@ -25,6 +27,23 @@ const openCell = ({ content, state }: GameRecord): PackCell | null => {
   if (!state.question?.cell) return null;
   const { theme, cell } = state.question.cell;
   return content.rounds[state.round].themes[theme].cells[cell];
+};
+
+const toOpenClip = (game: GameRecord, clips: RoundClip[]): OpenClip | null => {
+  const { question } = game.state;
+  const cell = openCell(game);
+  const ref = question?.revealed ? cell?.answerClip : cell?.clip;
+  if (!question?.clip || !ref) return null;
+  const { startId, playing } = question.clip;
+  const { id, from, to } = ref;
+  const file = clips.find((clip) => clip.id === id);
+  return {
+    startId,
+    playing,
+    ...(from !== undefined && { from }),
+    ...(to !== undefined && { to }),
+    file: file ? { kind: file.kind, url: file.url } : null,
+  };
 };
 
 const toPublicBoard = ({ content, state }: GameRecord): PublicView['board'] =>
@@ -89,20 +108,29 @@ export const toPublicView = (
   };
 };
 
-export const toTvView = (game: GameRecord, seats: SeatRecord[]): TvView => {
+/** `clips` are the files of the current round. */
+export const toTvView = (
+  game: GameRecord,
+  seats: SeatRecord[],
+  clips: RoundClip[]
+): TvView => {
   const cell = openCell(game);
   return {
     public: toPublicView(game, seats),
     questionText: cell?.question ?? null,
     answer: game.state.question?.revealed ? (cell?.answer ?? null) : null,
+    clip: toOpenClip(game, clips),
+    // By address, whose random part has nothing to do with the cells
+    loadAhead: [...new Set(clips.map(({ url }) => url))].sort(),
   };
 };
 
-/** `presses` are those of the current opening. */
+/** `presses` are those of the current opening, `clips` those of the round. */
 export const toRemoteView = (
   game: GameRecord,
   seats: SeatRecord[],
-  presses: Press[]
+  presses: Press[],
+  clips: RoundClip[]
 ): RemoteView => {
   const cell = openCell(game);
   const { removed, question } = game.state;
@@ -127,5 +155,6 @@ export const toRemoteView = (
       .filter(({ moveOpen }) => moveOpen)
       .map(({ id }) => id),
     slowLastWinner: game.state.slowLastWinner ?? false,
+    clip: toOpenClip(game, clips),
   };
 };

@@ -16,7 +16,12 @@ const mocks = vi.hoisted(() => ({
     load: vi.fn(),
   },
   packs: { get: vi.fn(), create: vi.fn(), replace: vi.fn(), remove: vi.fn() },
-  clips: { reserve: vi.fn(), finish: vi.fn(), remove: vi.fn() },
+  clips: {
+    reserve: vi.fn(),
+    finish: vi.fn(),
+    remove: vi.fn(),
+    ofRound: vi.fn(),
+  },
   broadcastState: vi.fn(),
   broadcastRefresh: vi.fn(),
 }));
@@ -62,6 +67,7 @@ import {
   toRemoteView,
   toTvView,
 } from '@application/mappers/svoyak-views';
+import type { RoundClip } from '@application/dtos/svoyak-clip.dto';
 import { StaleActionError } from '@application/services/svoyak-service';
 import type {
   GameRecord,
@@ -97,6 +103,7 @@ const GAME: GameRecord = {
       opening: { id: 'o1', openedAt: 1000 },
       winner: null,
       revealed: false,
+      clip: { startId: 'start-1', playing: true },
     },
   },
   version: 4,
@@ -120,6 +127,10 @@ const loaded = (settled = false) => ({
   presses: PRESSES,
   settled,
 });
+
+const CLIPS: RoundClip[] = [
+  { id: 'c1', kind: 'sound', url: 'https://files/a.mp3' },
+];
 
 const ctx = { params: Promise.resolve({ gameId: 'g1' }) };
 const get = (headers: Record<string, string> = {}) =>
@@ -195,6 +206,9 @@ beforeEach(() => {
     token: 'new-token',
   });
   mocks.service.load.mockResolvedValue(loaded());
+  mocks.clips.ofRound.mockImplementation(async (game: GameRecord) =>
+    game === GAME ? CLIPS : []
+  );
 });
 
 const finish = { from: 4, action: { type: 'finish' } };
@@ -209,14 +223,14 @@ const ownerRoutes = [
     call: () => tvView(get(), ctx),
     action: mocks.service.load,
     args: ['g1'],
-    answer: toTvView(GAME, SEATS),
+    answer: toTvView(GAME, SEATS, CLIPS),
   },
   {
     name: 'GET remote',
     call: () => remoteView(get(), ctx),
     action: mocks.service.load,
     args: ['g1'],
-    answer: toRemoteView(GAME, SEATS, PRESSES),
+    answer: toRemoteView(GAME, SEATS, PRESSES, CLIPS),
   },
   {
     name: 'POST actions',

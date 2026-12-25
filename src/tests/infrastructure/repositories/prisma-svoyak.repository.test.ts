@@ -17,6 +17,7 @@ const db = vi.hoisted(() => ({
     deleteMany: vi.fn(),
   },
   svoyakClip: {
+    count: vi.fn(),
     aggregate: vi.fn(),
     create: vi.fn(),
     findFirst: vi.fn(),
@@ -121,17 +122,72 @@ describe('packs', () => {
     });
   });
 
+  /** The lock finds the pack, with its stored content. */
+  const locked = (stored = content) =>
+    db.$queryRaw.mockResolvedValueOnce([{ content: stored }]);
+  const withClips = () => {
+    const pack = makePack();
+    const [first, second] = pack.rounds[0].themes[0].cells;
+    Object.assign(first, { clip: { id: 'c1' }, answerClip: { id: 'c2' } });
+    // The same file twice is one row
+    Object.assign(second, { clip: { id: 'c1', from: 3 } });
+    return pack;
+  };
+
+  it('updatePack saves for the owner, under a lock on the pack', async () => {
+    locked();
+    expect(await repository.updatePack(pack)).toBe('saved');
+    const [sql, ...values] = db.$queryRaw.mock.calls[0];
+    expect(sql.join('?')).toContain('FOR UPDATE');
+    expect(values).toEqual(['p1', 'owner-1']);
+    expect(db.svoyakPack.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p1', ownerId: 'owner-1' },
+      data: { title: 'Pack', content },
+    });
+    expect(db.svoyakClip.aggregate).not.toHaveBeenCalled();
+
+    db.$queryRaw.mockResolvedValueOnce([]);
+    expect(await repository.updatePack(pack)).toBe('notFound');
+    expect(db.svoyakPack.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('updatePack looks at the clips after the lock, and saves with all of them', async () => {
+    const input = { ...pack, content: withClips() };
+    locked();
+    db.svoyakClip.count.mockResolvedValueOnce(2);
+    expect(await repository.updatePack(input)).toBe('saved');
+    expect(db.svoyakClip.count).toHaveBeenCalledWith({
+      where: { packId: 'p1', ready: true, id: { in: ['c1', 'c2'] } },
+    });
+    expect(db.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      db.svoyakClip.count.mock.invocationCallOrder[0]
+    );
+
+    locked();
+    db.svoyakClip.count.mockResolvedValueOnce(1);
+    expect(await repository.updatePack(input)).toBe('clipMissing');
+    expect(db.svoyakPack.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('releaseClip makes a clip unusable, unless the saved pack uses it', async () => {
+    locked();
+    expect(await repository.releaseClip('p1', 'c1')).toBe(true);
+    expect(db.$queryRaw.mock.calls[0][0].join('?')).toContain('FOR UPDATE');
+    expect(db.svoyakClip.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1', packId: 'p1' },
+      data: { ready: false },
+    });
+
+    locked(withClips());
+    expect(await repository.releaseClip('p1', 'c2')).toBe(false);
+    expect(db.svoyakClip.updateMany).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     [1, true],
     [0, false],
-  ])('changes and deletes for the owner: %d is %s', async (count, done) => {
+  ])('deletes for the owner: %d is %s', async (count, done) => {
     const where = { id: 'p1', ownerId: 'owner-1' };
-    db.svoyakPack.updateMany.mockResolvedValueOnce({ count });
-    expect(await repository.updatePack(pack)).toBe(done);
-    expect(db.svoyakPack.updateMany).toHaveBeenCalledWith({
-      where,
-      data: { title: 'Pack', content },
-    });
     db.svoyakPack.deleteMany.mockResolvedValueOnce({ count });
     expect(await repository.deletePack('p1', 'owner-1')).toBe(done);
     expect(db.svoyakPack.deleteMany).toHaveBeenCalledWith({ where });

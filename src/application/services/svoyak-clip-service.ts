@@ -3,6 +3,7 @@ import type {
   PackClips,
   ReserveClipRequest,
   ReservedClip,
+  RoundClip,
 } from '@application/dtos/svoyak-clip.dto';
 import type {
   IClipStorage,
@@ -10,6 +11,7 @@ import type {
 } from '@domain/repositories/clip-storage';
 import type {
   ClipRecord,
+  GameRecord,
   ISvoyakRepository,
   PackRecord,
 } from '@domain/repositories/svoyak-repository';
@@ -25,6 +27,7 @@ import {
   UNFINISHED_CLIP_MS,
 } from '@domain/svoyak/clip';
 import { SvoyakError } from '@domain/svoyak/error';
+import { isBeforeStart } from '@domain/svoyak/state';
 
 type Deps = {
   mayHost: (userId: string) => boolean;
@@ -52,6 +55,27 @@ export class SvoyakClipService {
       this.repo.clipBytes(ownerId),
     ]);
     return { clips: clips.map((clip) => this.toView(clip)), usedBytes };
+  }
+
+  /**
+   * The files that the current round of a game uses. A clip that was deleted
+   * from the pack meanwhile is missing.
+   */
+  async ofRound({ packId, content, state }: GameRecord): Promise<RoundClip[]> {
+    const round = content.rounds[state.round];
+    if (packId === null || !round || isBeforeStart(state)) return [];
+    const used = new Set(
+      clipRefs({ ...content, rounds: [round] }).map(({ id }) => id)
+    );
+    // The screens ask every 2 s, and most rounds have no clips
+    if (used.size === 0) return [];
+    const clips = await this.repo.listReadyClips(packId);
+    return clips
+      .filter(({ id }) => used.has(id))
+      .map((clip) => {
+        const { id, kind, url } = this.toView(clip);
+        return { id, kind, url };
+      });
   }
 
   /** Takes the space and gives the address to send the file to. */
@@ -106,9 +130,9 @@ export class SvoyakClipService {
 
   /** Also cancels an upload. */
   async remove(ownerId: string, packId: string, clipId: string): Promise<void> {
-    const pack = await this.requirePack(ownerId, packId);
+    await this.requirePack(ownerId, packId);
     const clip = await this.requireClip(packId, clipId);
-    if (clipRefs(pack.content).some(({ id }) => id === clipId)) {
+    if (!(await this.repo.releaseClip(packId, clipId))) {
       throw new SvoyakError('clipInUse', 'The saved pack uses this clip');
     }
     await this.discard([clip]);

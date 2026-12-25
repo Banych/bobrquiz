@@ -1,10 +1,25 @@
 import { SvoyakError } from './error';
-import { describeProblem, packProblems, type PackContent } from './pack';
+import {
+  describeProblem,
+  packProblems,
+  type PackCell,
+  type PackContent,
+} from './pack';
 
 /** Of the texts on a screen; the pack's content is shown as written. */
 export type Language = 'en' | 'ru';
 
 export type CellRef = { theme: number; cell: number };
+
+/**
+ * The clip on the TV: the question's, then the answer's once that is shown.
+ * While a winner is judged the TV holds it, whatever `playing` says.
+ */
+export type ClipPlay = {
+  /** A new one means: play from the start. */
+  startId: string;
+  playing: boolean;
+};
 
 export type OpenQuestion = {
   /** Null for the warm-up, which belongs to no board. */
@@ -18,6 +33,8 @@ export type OpenQuestion = {
   /** The seat being judged. Its opening stays set until the host judges. */
   winner: { seatId: string; reactionMs: number; openingId: string } | null;
   revealed: boolean;
+  /** Missing without a clip, and in games saved before clips could play. */
+  clip?: ClipPlay;
 };
 
 export type GamePhase =
@@ -55,6 +72,11 @@ export type HostAction =
   | { type: 'judge'; correct: boolean }
   | { type: 'nobodyKnows' }
   | { type: 'backToBoard' }
+  | { type: 'playClip' }
+  | { type: 'pauseClip' }
+  | { type: 'restartClip' }
+  /** From the TV, for a sound or a video; a picture does not start. */
+  | { type: 'clipStarted'; startId: string }
   | { type: 'setChooser'; seatId: string }
   | { type: 'setScore'; seatId: string; score: number }
   | { type: 'removeSeat'; seatId: string }
@@ -175,12 +197,32 @@ const lowestSeat = (state: GameState, ctx: RuleContext): string | null =>
     null
   );
 
-const reveal = (question: OpenQuestion): OpenQuestion => ({
-  ...question,
-  opening: null,
-  winner: null,
-  revealed: true,
+const cellAt = (
+  { round }: GameState,
+  { theme, cell }: CellRef,
+  { content }: RuleContext
+): PackCell | undefined => content.rounds[round]?.themes[theme]?.cells[cell];
+
+const newPlay = (ctx: RuleContext): ClipPlay => ({
+  startId: ctx.newId(),
+  playing: true,
 });
+
+/** The question's clip ends here; the answer's own one starts. */
+const reveal = (
+  state: GameState,
+  { clip: _ended, ...question }: OpenQuestion,
+  ctx: RuleContext
+): OpenQuestion => {
+  const cell = question.cell && cellAt(state, question.cell, ctx);
+  return {
+    ...question,
+    opening: null,
+    winner: null,
+    revealed: true,
+    ...(cell?.answerClip && { clip: newPlay(ctx) }),
+  };
+};
 
 /** Opens the buzzer for whoever has not answered yet, or reveals the answer. */
 const reopenOrReveal = (
@@ -199,7 +241,7 @@ const reopenOrReveal = (
           winner: null,
           opening: { id: ctx.newId(), openedAt: ctx.now },
         }
-      : reveal(question),
+      : reveal(state, question, ctx),
   };
 };
 
@@ -246,8 +288,7 @@ const openCell = (
   ctx: RuleContext
 ): GameState => {
   requirePhase(state, 'board');
-  const cell =
-    ctx.content.rounds[state.round]?.themes[ref.theme]?.cells[ref.cell];
+  const cell = cellAt(state, ref, ctx);
   if (!cell) throw new SvoyakError('notNow', 'That cell is not on the board');
   const key = cellKey(ref);
   if (state.used.includes(key))
@@ -263,6 +304,7 @@ const openCell = (
       opening: null,
       winner: null,
       revealed: false,
+      ...(cell.clip && { clip: newPlay(ctx) }),
     },
   };
 };
@@ -274,6 +316,36 @@ const openBuzzer = (state: GameState, ctx: RuleContext): GameState => {
   }
   return reopenOrReveal(state, question, ctx);
 };
+
+/** The TV may report late or twice, so what no longer fits changes nothing. */
+const clipStarted = (
+  state: GameState,
+  startId: string,
+  ctx: RuleContext
+): GameState => {
+  const { question } = state;
+  const opensBuzzer =
+    question?.clip?.startId === startId &&
+    !question.opening &&
+    !question.revealed;
+  return opensBuzzer ? reopenOrReveal(state, question, ctx) : state;
+};
+
+const changeClip = (
+  state: GameState,
+  change: (clip: ClipPlay) => ClipPlay
+): GameState => {
+  const question = requireQuestion(state);
+  if (!question.clip) throw new SvoyakError('notNow', 'No clip is open');
+  const clip = change(question.clip);
+  if (clip === question.clip) return state;
+  return { ...state, question: { ...question, clip } };
+};
+
+const setPlaying = (state: GameState, playing: boolean): GameState =>
+  changeClip(state, (clip) =>
+    clip.playing === playing ? clip : { ...clip, playing }
+  );
 
 const judge = (
   state: GameState,
@@ -295,7 +367,7 @@ const judge = (
     return {
       ...scored,
       ...(counts && { chooser: seatId, lastCorrect: seatId }),
-      question: reveal(question),
+      question: reveal(state, question, ctx),
     };
   }
   return reopenOrReveal(
@@ -341,7 +413,7 @@ const removeSeat = (
   const anyoneLeft = activeSeats(next, ctx).some(
     (id) => !question.answered.includes(id)
   );
-  return anyoneLeft ? next : { ...next, question: reveal(question) };
+  return anyoneLeft ? next : { ...next, question: reveal(next, question, ctx) };
 };
 
 const nextRound = (state: GameState, ctx: RuleContext): GameState => {
@@ -376,7 +448,8 @@ const pressWon = (state: GameState, action: SystemAction): GameState => {
 /**
  * The rules of the game. Never changes `state`; throws a `SvoyakError` when
  * the action is not possible now. A winner for an opening that is already over,
- * or a score, chooser, language or switch that is already set, returns the same state.
+ * a late report of a clip, or a score, chooser, language or switch that is already
+ * set, returns the same state.
  */
 export const reduce = (
   state: GameState,
@@ -400,10 +473,18 @@ export const reduce = (
       const question = requireQuestion(state);
       if (question.revealed)
         throw new SvoyakError('notNow', 'The answer is already shown');
-      return { ...state, question: reveal(question) };
+      return { ...state, question: reveal(state, question, ctx) };
     }
     case 'backToBoard':
       return backToBoard(state, ctx);
+    case 'playClip':
+      return setPlaying(state, true);
+    case 'pauseClip':
+      return setPlaying(state, false);
+    case 'restartClip':
+      return changeClip(state, () => newPlay(ctx));
+    case 'clipStarted':
+      return clipStarted(state, action.startId, ctx);
     case 'setChooser':
       requireActive(state, ctx, action.seatId);
       if (state.chooser === action.seatId) return state;
