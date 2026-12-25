@@ -173,8 +173,11 @@ browser and server Realtime clients. Spec and plan:
   A game copies its pack at Start.
 - Clips (sound, video, picture; ADR-031): `api/svoyak/packs/[packId]/clips/**` → `svoyak-clip-service.ts` →
   `supabase-clip-storage.ts` (bucket `svoyak-clips`). The browser sends the file straight to storage, and it
-  counts only after `ready` checked it. Rules: `domain/svoyak/clip.ts`. The editor has no upload yet, and a
-  cell with a clip cannot be played yet. Check on dev: `yarn svoyak:check-clips`.
+  counts only after `ready` checked it. Rules: `domain/svoyak/clip.ts`. In the editor: `pack-clip-box.tsx`
+  (a cell's clip and the choice of a file) and `pack-clip-list.tsx` on `hooks/use-pack-clips.ts` (one upload at
+  a time, through `lib/svoyak-clip-upload.ts`), `clip-trim.tsx` with `lib/svoyak-clip-trim.ts`, and
+  `clip-player.tsx`, meant for the TV too. A cell with a clip cannot be played yet. Check on dev:
+  `yarn svoyak:check-clips` (the bucket only) and `e2e/svoyak-pack-editor.spec.ts` (the whole way).
 - Seats: the remote's `seat-editor.tsx` → PATCH `games/[gameId]/seats/[seatId]` (host; the phone's own
   check is `seat/[seatId]`). A late guest's score stays on its seat until an action saves it: read
   scores through `withStartScores`.
@@ -430,6 +433,9 @@ start (`# Workflow: …`); it is not repeated here.
    2026-11-14, the setup failed on another app's 404 page).
 4. A dev server can keep serving an old `globals.css`, also after a restart: new classes work but new
    variables are missing. Stop it, move `.next/dev` away and start it again (seen 2026-12-25).
+5. Inside Next, a GET `fetch` without a `signal` returns one of two copies of the response, and
+   `await reader.cancel()` on it never ends. To read only the start of a body, pass a `signal` and abort it.
+   A script outside Next doesn't show this (seen 2026-12-25, clip check).
 
 ## Debugging order
 

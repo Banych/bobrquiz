@@ -1022,7 +1022,8 @@ plan; the migration is a row in `docs/parking-lot.md`.
 - Saving a pack and deleting one of its clips at the same moment can leave a cell with a missing file. The
   next save names it. Put both under a lock on the pack before clips play in a game.
 - The bucket must exist in a project before this code runs there: deleting any pack also asks it.
-- `yarn svoyak:check-clips` checks the bucket on dev.
+- `yarn svoyak:check-clips` checks the bucket on dev. It runs outside Next, so it missed that the check of an
+  arrived file never answered in the app (PR #197, fixed with the editor); the editor's browser test covers that.
 
 ---
 
