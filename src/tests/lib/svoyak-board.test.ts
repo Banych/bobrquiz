@@ -13,6 +13,7 @@ const seat = (id: string, score: number) => ({
   name: id,
   score,
   tested: true,
+  color: 0,
 });
 
 describe('typed scores', () => {

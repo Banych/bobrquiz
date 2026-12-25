@@ -20,8 +20,8 @@ export const makeView = (over: Partial<PublicView> = {}): PublicView => ({
     { theme: 'Космос', cells: [{ price: 100, used: false }] },
   ],
   seats: [
-    { id: 'misha', name: 'Миша', score: 0, tested: false },
-    { id: 'lena', name: 'Лена', score: 100, tested: true },
+    { id: 'misha', name: 'Миша', score: 0, tested: false, color: 0 },
+    { id: 'lena', name: 'Лена', score: 100, tested: true, color: 1 },
   ],
   chooser: 'misha',
   question: null,

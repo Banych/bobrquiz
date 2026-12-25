@@ -7,6 +7,7 @@ import type {
   PressResult,
   PublicView,
 } from '@application/dtos/svoyak.dto';
+import { useSvoyakChanges } from '@hooks/use-svoyak-changes';
 import { svoyakPublicKey } from '@hooks/use-svoyak-public';
 import { isMissing, requestCode, sendPress } from '@lib/svoyak-api';
 import {
@@ -18,7 +19,11 @@ import {
   touch,
   type BuzzerClock,
 } from '@lib/svoyak-buzzer-clock';
-import { phoneMessage, type PhoneMessage } from '@lib/svoyak-phone-message';
+import {
+  gainOf,
+  phoneMessage,
+  type PhoneMessage,
+} from '@lib/svoyak-phone-message';
 import type { StoredSeat } from '@lib/svoyak-seat-store';
 
 /** How the button looks: press it, blocked, this seat answers, or nothing. */
@@ -60,6 +65,7 @@ export function useSvoyakBuzzer({
   const [ended, setEnded] = useState<Ended | null>(null);
   const isTesting = useRef(false);
   const openingId = view.question?.openingId ?? null;
+  const { moment } = useSvoyakChanges(view);
 
   const update = (next: BuzzerClock) => {
     latest.current = next;
@@ -91,6 +97,7 @@ export function useSvoyakBuzzer({
     clock,
     now,
     result,
+    gain: gainOf(moment, seat.seatId),
     language,
   });
 

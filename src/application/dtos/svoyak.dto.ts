@@ -23,6 +23,11 @@ export const PublicSeatSchema = z.object({
   score: z.number(),
   /** Pressed its button in the lobby. */
   tested: z.boolean(),
+  /**
+   * Which one to join it was, from 0, removed seats counted. It chooses the
+   * seat's colour, so it must not move when somebody else is removed.
+   */
+  color: z.number(),
 });
 
 /**

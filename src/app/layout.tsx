@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Geist, Geist_Mono, Onest } from 'next/font/google';
 import './globals.css';
 import { AppProviders } from './providers';
 import { validateEnvironment } from '@lib/env-validation';
@@ -20,6 +20,17 @@ const geistMono = Geist_Mono({
   subsets: ['latin'],
 });
 
+/**
+ * Only the svoyak mode uses it (`data-theme="pine"` in globals.css). It is
+ * declared here, so that dialogs outside a screen have it too; without a
+ * preload no other page downloads it.
+ */
+const onest = Onest({
+  variable: '--font-onest',
+  subsets: ['latin', 'cyrillic'],
+  preload: false,
+});
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: 'Bobr Quiz',
@@ -35,7 +46,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${onest.variable} antialiased`}
       >
         <AppProviders>{children}</AppProviders>
       </body>

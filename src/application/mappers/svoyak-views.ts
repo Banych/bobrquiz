@@ -66,6 +66,7 @@ export const toPublicView = (
   seats: SeatRecord[]
 ): PublicView => {
   const { content, state } = game;
+  const joinOrder = new Map(seats.map(({ id }, index) => [id, index]));
   return {
     gameId: game.id,
     version: game.version,
@@ -81,6 +82,7 @@ export const toPublicView = (
       name,
       score: scoreOf(state, id),
       tested,
+      color: joinOrder.get(id) ?? 0,
     })),
     chooser: state.chooser,
     question: toPublicQuestion(game, seats),

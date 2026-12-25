@@ -241,9 +241,9 @@ describe('toPublicView', () => {
       roundCount: 2,
       board: [],
       seats: [
-        { id: 'misha', name: 'Миша', score: 0, tested: true },
-        { id: 'lena', name: 'Лена', score: 0, tested: false },
-        { id: 'anya', name: 'Аня', score: 0, tested: false },
+        { id: 'misha', name: 'Миша', score: 0, tested: true, color: 0 },
+        { id: 'lena', name: 'Лена', score: 0, tested: false, color: 1 },
+        { id: 'anya', name: 'Аня', score: 0, tested: false, color: 2 },
       ],
       chooser: null,
       question: null,
@@ -339,6 +339,8 @@ describe('toPublicView', () => {
     const view = toPublicView(makeGame(state), SEATS);
     expect(view.seats.map(({ id }) => id)).toEqual(['misha', 'anya']);
     expect(view.question?.mayPress).toEqual(['misha', 'anya']);
+    // Anya keeps her colour when somebody before her goes
+    expect(view.seats.map(({ color }) => color)).toEqual([0, 2]);
   });
 
   it('works when everyone was removed', () => {

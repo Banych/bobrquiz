@@ -31,18 +31,18 @@ export function PackTvPreview({
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
-        className="dark w-[min(96vw,calc(84dvh*16/9))] max-w-none gap-0 bg-background p-0 text-foreground sm:max-w-none"
+        className="pine w-[min(96vw,calc(84dvh*16/9))] max-w-none gap-0 bg-background p-0 text-foreground sm:max-w-none"
       >
         <div className="@container-size aspect-video w-full">
           {/* The same padding and rows as the TV's question */}
-          <div className="flex h-full flex-col p-[2.5cqmin]">
-            <DialogTitle className="text-center text-[3.5cqmin] leading-normal font-normal text-muted-foreground">
+          <div className="flex h-full flex-col p-[3cqmin]">
+            <DialogTitle className="mb-[2cqmin] text-[4.6cqmin] leading-tight font-black break-words">
               {heading}
             </DialogTitle>
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-[4cqmin] text-center text-balance break-words">
               <QuestionText>{question.trim()}</QuestionText>
             </div>
-            <div className="h-[23cqmin] shrink-0" />
+            <div className="h-[26cqmin] shrink-0" />
           </div>
         </div>
         <DialogClose asChild>

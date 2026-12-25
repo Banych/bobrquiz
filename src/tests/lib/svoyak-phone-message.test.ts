@@ -5,7 +5,7 @@ import type {
   PublicView,
 } from '@application/dtos/svoyak.dto';
 import { idleClock, type BuzzerClock } from '@lib/svoyak-buzzer-clock';
-import { phoneMessage } from '@lib/svoyak-phone-message';
+import { gainOf, phoneMessage } from '@lib/svoyak-phone-message';
 import { makeQuestionView, makeView } from './svoyak-fixtures';
 
 const pressed: BuzzerClock = {
@@ -33,6 +33,7 @@ type Input = {
   clock?: BuzzerClock;
   now?: number;
   result?: PressResult;
+  gain?: number;
 };
 type Case = Input & {
   name: string;
@@ -42,7 +43,7 @@ type Case = Input & {
 };
 
 const message = (
-  { view, clock = idleClock, now = 0, result }: Input,
+  { view, clock = idleClock, now = 0, result, gain }: Input,
   language: Language = 'en'
 ) =>
   phoneMessage({
@@ -51,6 +52,7 @@ const message = (
     clock,
     now,
     result: result ?? null,
+    gain,
     language,
   });
 
@@ -232,6 +234,40 @@ const cases: Case[] = [
     canTouch: false,
   },
   {
+    name: 'the answer after this seat was right',
+    view: makeQuestionView({ revealed: true }),
+    gain: 200,
+    en: ['Correct', '+200'],
+    ru: ['Верно', '+200'],
+    canTouch: false,
+  },
+  {
+    name: 'the answer after this seat was the last to be wrong',
+    view: makeQuestionView({ revealed: true }),
+    gain: -200,
+    en: ['Wrong', '−200'],
+    ru: ['Неверно', '−200'],
+    canTouch: false,
+  },
+  {
+    name: 'a seat that has just answered wrongly',
+    view: makeQuestionView({ openingId: 'o2', mayPress: ['lena'] }),
+    clock: pressed,
+    gain: -200,
+    en: ['Wrong', '−200. Now the others may press'],
+    ru: ['Неверно', '−200. Теперь жмут остальные'],
+    canTouch: false,
+  },
+  {
+    name: 'a wrong answer, once somebody else has pressed',
+    view: makeQuestionView(lenaWon),
+    clock: pressed,
+    gain: -200,
+    en: ['Лена was first', ''],
+    ru: ['Быстрее всех: Лена', ''],
+    canTouch: false,
+  },
+  {
     name: 'the chooser at the board',
     view: makeView(),
     en: ['Your turn', 'Say a theme and a price'],
@@ -255,21 +291,21 @@ const cases: Case[] = [
   {
     name: 'the end of a round',
     view: makeView({ phase: 'roundEnd' }),
-    en: ['The round is over', 'Look at the TV'],
-    ru: ['Раунд окончен', 'Смотри на экран'],
+    en: ['Place 2', 'The round is over. Look at the TV'],
+    ru: ['2-е место', 'Раунд окончен. Смотри на экран'],
     canTouch: false,
   },
   {
     name: 'the end of the game',
     view: makeView({ phase: 'finished' }),
-    en: ['The game is over', 'Look at the TV'],
-    ru: ['Игра окончена', 'Смотри на экран'],
+    en: ['Place 2', 'The game is over. Look at the TV'],
+    ru: ['2-е место', 'Игра окончена. Смотри на экран'],
     canTouch: false,
   },
   {
     name: 'a removed seat',
     view: makeQuestionView(open, {
-      seats: [{ id: 'lena', name: 'Лена', score: 0, tested: true }],
+      seats: [{ id: 'lena', name: 'Лена', score: 0, tested: true, color: 0 }],
     }),
     en: ['The host removed you', 'Ask the host if this is a mistake'],
     ru: ['Ведущий убрал тебя', 'Если это ошибка, скажи ведущему'],
@@ -297,7 +333,7 @@ describe('phoneMessage', () => {
   it('knows a tested button from the state too, after a reload', () => {
     const view = makeView({
       phase: 'lobby',
-      seats: [{ id: 'misha', name: 'Миша', score: 0, tested: true }],
+      seats: [{ id: 'misha', name: 'Миша', score: 0, tested: true, color: 0 }],
     });
     expect(message({ view }).title).toBe('It works');
   });
@@ -311,4 +347,19 @@ describe('phoneMessage', () => {
     expect(
       message({ view: makeQuestionView(open), result: { result: 'closed' } })
     ).toEqual({ title: 'Press', detail: '', canTouch: true }));
+});
+
+describe('gainOf', () => {
+  const score = { seatId: 'misha', from: 100, to: 300 };
+
+  it('is what a judged answer brought this seat', () => {
+    expect(gainOf({ kind: 'right', ...score }, 'misha')).toBe(200);
+    expect(gainOf({ kind: 'wrong', ...score, to: -100 }, 'misha')).toBe(-200);
+  });
+
+  it('is nothing for the others, and at any other moment', () => {
+    expect(gainOf({ kind: 'right', ...score }, 'lena')).toBe(0);
+    expect(gainOf({ kind: 'press', seatId: 'misha' }, 'misha')).toBe(0);
+    expect(gainOf(null, 'misha')).toBe(0);
+  });
 });
