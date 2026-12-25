@@ -44,6 +44,7 @@ const remote = (
     moving: [],
     slowLastWinner: false,
     clip: null,
+    hasAnswerLink: false,
     ...over,
   } satisfies RemoteView;
   return renderToStaticMarkup(

@@ -172,6 +172,8 @@ describe('newPack', () => {
       const withClip = changeCell(pack, FIRST, { [field]: { id: 'c' } });
       expect(isBlank(withClip)).toBe(false);
     }
+    const answerLink = { url: 'https://youtu.be/x' };
+    expect(isBlank(changeCell(pack, FIRST, { answerLink }))).toBe(false);
     expect(isBlank({ ...pack, supergame: { themes: [] } })).toBe(false);
   });
 });

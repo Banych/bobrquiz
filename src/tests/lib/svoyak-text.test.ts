@@ -11,7 +11,14 @@ import { errorText, languageOf, svoyakText } from '@lib/svoyak-text';
 /** The same in every language. */
 const WITHOUT_CYRILLIC = ['languages.en', 'languages.ru'];
 /** It names how the quiz's codes begin. */
-const WITH_LATIN = ['errors.clipType', 'join.unknownCode', ...WITHOUT_CYRILLIC];
+const WITH_LATIN = [
+  'errors.clipType',
+  'join.unknownCode',
+  ...WITHOUT_CYRILLIC,
+  'packs.link.kinds.youtube',
+  'packs.link.label',
+  'packs.link.notHttps',
+];
 
 /** Every text of a dictionary with its key; functions get sample values. */
 const textsOf = (value: unknown, key = ''): [string, string][] => {

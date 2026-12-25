@@ -21,6 +21,7 @@ import { problemText, svoyakText } from '@lib/svoyak-text';
 import { ConfirmButton } from './confirm-button';
 import { LIGHT_CARD, LIGHT_FIELD } from './key-button';
 import { PackClipBox } from './pack-clip-box';
+import { PackLinkBox } from './pack-link-box';
 import { PackTvPreview } from './pack-tv-preview';
 
 type PackCellFormProps = {
@@ -70,6 +71,7 @@ export function PackCellForm({
       question={text}
       clip={packClips.clips.find(({ id }) => id === cell[field]?.id)}
       clipRef={cell[field]}
+      link={field === 'answerClip' ? cell.answerLink : undefined}
       packs={packs}
     />
   );
@@ -131,6 +133,14 @@ export function PackCellForm({
         />
       </div>
       {clipBox('answerClip')}
+      <PackLinkBox
+        link={cell.answerLink}
+        isUnused={cell.answerClip !== undefined}
+        heading={heading}
+        answer={answer}
+        onChange={(answerLink) => onChange({ answerLink })}
+        packs={packs}
+      />
       {preview('answerClip', packs.clips.answerOnTv, answer)}
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-note`}>{packs.note}</Label>

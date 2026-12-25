@@ -1,5 +1,6 @@
 import type { RoundClip } from '@application/dtos/svoyak-clip.dto';
 import type {
+  AnswerLink,
   OpenClip,
   PublicView,
   RemoteView,
@@ -43,6 +44,17 @@ const toOpenClip = (game: GameRecord, clips: RoundClip[]): OpenClip | null => {
     ...(from !== undefined && { from }),
     ...(to !== undefined && { to }),
     file: file ? { kind: file.kind, url: file.url } : null,
+  };
+};
+
+/** An uploaded clip takes the place of the link. */
+const linkOf = (cell: PackCell | null): AnswerLink | null => {
+  if (!cell?.answerLink || cell.answerClip) return null;
+  const { url, from, to } = cell.answerLink;
+  return {
+    url,
+    ...(from !== undefined && { from }),
+    ...(to !== undefined && { to }),
   };
 };
 
@@ -120,6 +132,7 @@ export const toTvView = (
     questionText: cell?.question ?? null,
     answer: game.state.question?.revealed ? (cell?.answer ?? null) : null,
     clip: toOpenClip(game, clips),
+    answerLink: game.state.question?.revealed ? linkOf(cell) : null,
     // By address, whose random part has nothing to do with the cells
     loadAhead: [...new Set(clips.map(({ url }) => url))].sort(),
   };
@@ -156,5 +169,6 @@ export const toRemoteView = (
       .map(({ id }) => id),
     slowLastWinner: game.state.slowLastWinner ?? false,
     clip: toOpenClip(game, clips),
+    hasAnswerLink: linkOf(cell) !== null,
   };
 };

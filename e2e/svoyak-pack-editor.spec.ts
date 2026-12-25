@@ -76,6 +76,50 @@ test('a pasted pack is edited, saved and keeps its ticks', async ({ page }) => {
   await expect(button(page, 'Beavers, 100')).toBeVisible();
 });
 
+test('a link on the answer is checked, tested and saved', async ({ page }) => {
+  await page.route('https://www.youtube-nocookie.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<p>The player</p>' })
+  );
+  await pasteBox(page).fill(packOf(FIRST));
+  await button(page, 'Put it into the editor').click();
+  await button(page, 'Beavers, 100').click();
+  const link = page.getByLabel(/^Link for the answer/);
+  await link.fill('http://example.com');
+  await expect(
+    page.getByText('The link must start with https://')
+  ).toBeVisible();
+  await expect(save(page)).toBeDisabled();
+  await expect(button(page, 'Test link')).toHaveCount(0);
+
+  await link.fill('https://youtu.be/dQw4w9WgXcQ');
+  const start = page.getByLabel('Start, in seconds');
+  const end = page.getByLabel('End, in seconds');
+  await start.fill('42');
+  await end.fill('40');
+  await expect(
+    page.getByText('The end must come after the start')
+  ).toBeVisible();
+  await expect(save(page)).toBeDisabled();
+  await end.fill('55');
+
+  await button(page, 'Test link').click();
+  const preview = page.getByRole('dialog');
+  const player = preview.locator('iframe');
+  await expect(player).toHaveAttribute('src', /start=42&end=55$/);
+  await expect(player).toBeInViewport({ ratio: 1 });
+  await expect(preview.getByText('Dams')).toBeVisible();
+  await preview.getByRole('button', { name: 'Close' }).click();
+
+  await saveNew(page);
+  await page.reload();
+  const cell = button(page, 'Beavers, 100');
+  await untilInteractive(cell);
+  await cell.click();
+  await expect(link).toHaveValue('https://youtu.be/dQw4w9WgXcQ');
+  await expect(start).toHaveValue('42');
+  await expect(end).toHaveValue('55');
+});
+
 const MELODY = 'e2e/fixtures/melody.mp3';
 /** The server asks storage about the file, and a dev server compiles first. */
 const SLOW = { timeout: 20_000 };

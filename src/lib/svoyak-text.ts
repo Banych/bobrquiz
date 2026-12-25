@@ -315,6 +315,24 @@ const en = {
       leaveDetail: 'The upload will stop, and unsaved changes will be lost',
       waitForUpload: 'Wait for the upload to end, or cancel it',
     },
+    /** On the right answer; also used by the TV. */
+    link: {
+      label: 'Link for the answer: YouTube, a picture or a page',
+      start: 'Start, in seconds',
+      end: 'End, in seconds',
+      test: 'Test link',
+      kinds: {
+        youtube: 'The TV plays this video. YouTube may show an ad first',
+        image: 'The TV shows this picture',
+        site: 'The TV shows a button that opens this page',
+      },
+      notHttps: 'The link must start with https://',
+      endsTooEarly: 'The end must come after the start',
+      unused: 'Not used: the TV shows the clip of the answer instead',
+      open: 'Open the page',
+      video: 'Video for the answer',
+      picture: 'Picture for the answer',
+    },
   },
 
   games: {
@@ -646,6 +664,23 @@ const ru: SvoyakText = {
       removeDetail: 'Вернуть его будет нельзя',
       leaveDetail: 'Загрузка прервётся, а несохранённые изменения пропадут',
       waitForUpload: 'Дождись конца загрузки или отмени её',
+    },
+    link: {
+      label: 'Ссылка к ответу: YouTube, картинка или страница',
+      start: 'Начало, в секундах',
+      end: 'Конец, в секундах',
+      test: 'Проверить ссылку',
+      kinds: {
+        youtube: 'Экран покажет это видео. YouTube может начать с рекламы',
+        image: 'Экран покажет эту картинку',
+        site: 'На экране будет кнопка, которая откроет эту страницу',
+      },
+      notHttps: 'Ссылка должна начинаться с https://',
+      endsTooEarly: 'Конец должен быть позже начала',
+      unused: 'Не используется: экран покажет клип ответа',
+      open: 'Открыть страницу',
+      video: 'Видео к ответу',
+      picture: 'Картинка к ответу',
     },
   },
 

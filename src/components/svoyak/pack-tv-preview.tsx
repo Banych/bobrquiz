@@ -2,6 +2,7 @@
 
 import type { ClipView } from '@application/dtos/svoyak-clip.dto';
 import { LONG_QUESTION } from '@application/dtos/svoyak-pack.dto';
+import type { AnswerLink } from '@application/dtos/svoyak.dto';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -11,19 +12,22 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { linkTrouble } from '@lib/svoyak-answer-link';
 import type { ClipRef } from '@lib/svoyak-clip-trim';
 import type { SvoyakText } from '@lib/svoyak-text';
+import { AnswerLinkView } from './answer-link';
 import { ClipStage, useClipPlayback } from './clip-player';
 import { KeyButton, SMALL_KEY } from './key-button';
 import { QuestionText } from './question-text';
 
-/** A question or an answer as large as the TV shows it, with its clip. */
+/** A question or an answer as large as the TV shows it, with its clip or link. */
 export function PackTvPreview({
   label,
   heading,
   question,
   clip,
   clipRef,
+  link: given,
   packs,
 }: {
   /** On the button. */
@@ -33,13 +37,16 @@ export function PackTvPreview({
   question: string;
   clip?: ClipView;
   clipRef?: ClipRef;
+  /** Of an answer; a clip takes its place. */
+  link?: AnswerLink;
   packs: SvoyakText['packs'];
 }) {
   const text = question.trim();
+  const link = given && !linkTrouble(given) ? given : null;
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <KeyButton disabled={!text && !clip} className={SMALL_KEY}>
+        <KeyButton disabled={!text && !clip && !link} className={SMALL_KEY}>
           {label}
         </KeyButton>
       </DialogTrigger>
@@ -62,6 +69,17 @@ export function PackTvPreview({
                 question={text}
                 texts={packs.clips}
               />
+            ) : link ? (
+              <>
+                <div className="flex min-h-0 flex-1 items-center justify-center">
+                  <AnswerLinkView
+                    link={link}
+                    texts={packs.link}
+                    className="text-[5cqmin]"
+                  />
+                </div>
+                <SlideText>{text}</SlideText>
+              </>
             ) : (
               <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-[4cqmin] text-center text-balance break-words">
                 <QuestionText>{text}</QuestionText>
@@ -77,6 +95,18 @@ export function PackTvPreview({
     </Dialog>
   );
 }
+
+/** Below a clip or a link. */
+const SlideText = ({ children }: { children: string }) => (
+  <p
+    className={cn(
+      children.length > LONG_QUESTION ? 'text-[3.2cqmin]' : 'text-[6cqmin]',
+      'mt-[2cqmin] max-h-[30cqmin] shrink-0 overflow-hidden px-[4cqmin] text-center leading-tight font-extrabold text-balance break-words whitespace-pre-line'
+    )}
+  >
+    {children}
+  </p>
+);
 
 /** The clip large, the text below it. The chosen part starts by itself. */
 function ClipSlide({
@@ -102,14 +132,7 @@ function ClipSlide({
           broken={texts.cannotPlay}
         />
       </div>
-      <p
-        className={cn(
-          question.length > LONG_QUESTION ? 'text-[3.2cqmin]' : 'text-[6cqmin]',
-          'mt-[2cqmin] max-h-[30cqmin] shrink-0 overflow-hidden px-[4cqmin] text-center leading-tight font-extrabold text-balance break-words whitespace-pre-line'
-        )}
-      >
-        {question}
-      </p>
+      <SlideText>{question}</SlideText>
       {clip.kind === 'image' || isBroken ? null : (
         <div className="absolute bottom-3 left-3 flex flex-wrap gap-2">
           <Button

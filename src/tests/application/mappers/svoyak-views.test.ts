@@ -459,6 +459,7 @@ describe('toTvView', () => {
         playing: true,
         file: { kind: 'sound', url: 'https://files/C-0-0-1.mp3' },
       },
+      answerLink: null,
       loadAhead: expect.any(Array),
     });
   });
@@ -520,6 +521,47 @@ describe('the open clip', () => {
   });
 });
 
+describe('the link of an answer', () => {
+  const link = { url: 'https://youtu.be/x', from: 3, to: 9 };
+  const content = makePack(2);
+  content.rounds[0].themes[0].cells[1].answerLink = link;
+
+  it.each(PHASES)('reaches the TV only with the answer: %s', (_, state) => {
+    const game = makeGame(state, { content });
+    const view = toTvView(game, SEATS, []);
+    expect(view.answerLink).toEqual(state.question?.revealed ? link : null);
+    expect(TvViewSchema.parse(view)).toEqual(view);
+    expect(JSON.stringify(toPublicView(game, SEATS))).not.toMatch(
+      /https|link/i
+    );
+  });
+
+  it('is hidden again by an undo', () => {
+    const shown = toTvView(makeGame(revealed, { content }), SEATS, []);
+    const undone = toTvView(makeGame(winner, { content }), SEATS, []);
+    expect([shown.answerLink, undone.answerLink]).toEqual([link, null]);
+  });
+
+  it('is only announced to the remote', () => {
+    const [open, over] = [question, board].map((state) =>
+      toRemoteView(makeGame(state, { content }), SEATS, [], [])
+    );
+    expect([open.hasAnswerLink, over.hasAnswerLink]).toEqual([true, false]);
+    expect(JSON.stringify(open)).not.toContain('https');
+  });
+
+  it('gives way to the clip of the answer', () => {
+    const both = makePack(2);
+    Object.assign(both.rounds[0].themes[0].cells[1], {
+      answerLink: link,
+      answerClip: { id: 'd' },
+    });
+    const game = makeGame(revealed, { content: both });
+    expect(toTvView(game, SEATS, []).answerLink).toBeNull();
+    expect(toRemoteView(game, SEATS, [], []).hasAnswerLink).toBe(false);
+  });
+});
+
 describe('toRemoteView', () => {
   it('has no note when the cell has none', () => {
     const game = makeGame(question, { content: makePack(2) });
@@ -533,6 +575,7 @@ describe('toRemoteView', () => {
       moving: [],
       slowLastWinner: false,
       clip: null,
+      hasAnswerLink: false,
     });
   });
 

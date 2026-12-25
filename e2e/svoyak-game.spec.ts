@@ -348,6 +348,128 @@ const expectSound = (tv: Page, state: 'playing' | 'paused') =>
     .poll(async () => (await soundOn(tv)).paused, { message: state })
     .toBe(state === 'paused');
 
+test('answers with a video, a picture, a broken picture and a page', async ({
+  browser,
+  context,
+  page: remote,
+}) => {
+  test.setTimeout(240_000);
+
+  const VIDEO = 'https://youtu.be/dQw4w9WgXcQ';
+  const links = [
+    { url: VIDEO, from: 42, to: 55 },
+    { url: 'https://pictures.example/dam.png' },
+    { url: 'https://pictures.example/gone.png' },
+    { url: 'https://pages.example/beavers' },
+  ];
+  const cells = links.map((answerLink, at) => ({
+    price: (at + 1) * 100,
+    question: `Question ${at + 1}`,
+    answer: `Answer ${at + 1}`,
+    answerLink,
+  }));
+  const rounds = [{ name: 'Round 1', themes: [{ name: 'Links', cells }] }];
+  const { request } = remote;
+  const saved = await request.post('/api/svoyak/packs', {
+    data: { json: JSON.stringify({ title: 'E2E links', rounds }) },
+  });
+  expect(saved.status(), await saved.text()).toBe(200);
+  packId = ((await saved.json()) as { packId: string }).packId;
+  const created = await request.post('/api/svoyak/games', {
+    data: { packId, tvLanguage: 'en' },
+  });
+  expect(created.status(), await created.text()).toBe(200);
+  const { gameId } = (await created.json()) as { gameId: string };
+
+  // No request leaves for another site
+  const page = (body: string) => ({ contentType: 'text/html', body });
+  await context.route('https://www.youtube-nocookie.com/**', (route) =>
+    route.fulfill(page('<p>The player</p>'))
+  );
+  await context.route('https://pages.example/**', (route) =>
+    route.fulfill(page('<p>All about beavers</p>'))
+  );
+  await context.route('https://pictures.example/**', (route) =>
+    route.request().url().includes('gone')
+      ? route.abort()
+      : route.fulfill({ path: 'e2e/fixtures/picture.png' })
+  );
+
+  const tv = await context.newPage();
+  const seen: string[] = [];
+  tv.on('request', (sent) => seen.push(sent.url()));
+  await tv.goto(`/host/svoyak/${gameId}/tv`);
+  await untilInteractive(button(tv, 'Start the show'));
+  await button(tv, 'Start the show').click();
+  const code = await tv.getByRole('heading', { level: 1 }).innerText();
+  await remote.goto(`/host/svoyak/${gameId}/remote`);
+  const ann = await openPhone(browser, code, 'Ann', 'en-US');
+  await expect(tv.locator('[data-seat]')).toContainText('Ann');
+  await remote.getByRole('combobox', { name: 'Who chooses' }).click();
+  await remote.getByRole('option', { name: 'Ann' }).click();
+  await button(remote, 'Start the game').click();
+
+  // The video comes with the answer, and the board does not by itself
+  const link = slide(tv, 'link');
+  const answer = slide(tv, 'answer-slide');
+  await button(remote, 'Links, 100').click();
+  await button(remote, 'Open buzzer').click();
+  await expect(roundKey(ann)).toHaveText('Press');
+  await area(ann).click();
+  await expect(tv.getByTestId('svoyak-winner')).toHaveText('Ann');
+  await expect(link).toHaveCount(0);
+  expect(seen.filter((url) => url.includes('youtube'))).toEqual([]);
+  await button(remote, 'Correct').click();
+  await expect(answer).toContainText('Answer 1');
+  await expect(answer).toContainText('Ann +100');
+  const player = link.locator('iframe');
+  await expect(player).toHaveAttribute(
+    'src',
+    /^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?.*start=42&end=55$/
+  );
+  await expect(player.contentFrame().getByText('The player')).toBeVisible();
+  await expect(button(remote, 'Stay')).toHaveCount(0);
+  await remote.waitForTimeout(6000);
+  await expect(player).toBeInViewport({ ratio: 1 });
+
+  // Undo hides the answer with its link
+  await button(remote, 'Undo').click();
+  await expect(tv.getByTestId('svoyak-winner')).toHaveText('Ann');
+  await expect(link).toHaveCount(0);
+  await button(remote, 'Correct').click();
+  await expect(player).toBeVisible();
+  await button(remote, 'Back to the board').click();
+  await expect(player).toHaveCount(0);
+
+  await button(remote, 'Links, 200').click();
+  await button(remote, 'Nobody knows').click();
+  const picture = link.getByRole('img', { name: 'Picture for the answer' });
+  await expect(picture).toBeInViewport({ ratio: 1 });
+  await expect(answer).toContainText('Answer 2');
+  await button(remote, 'Back to the board').click();
+
+  // A picture that does not load becomes a button
+  await button(remote, 'Links, 300').click();
+  await button(remote, 'Nobody knows').click();
+  const open = link.getByRole('link', { name: 'Open the page' });
+  await expect(open).toHaveAttribute('href', links[2].url);
+  await expect(answer).toContainText('Answer 3');
+  await button(remote, 'Back to the board').click();
+
+  await button(remote, 'Links, 400').click();
+  await button(remote, 'Nobody knows').click();
+  await expect(open).toContainText('pages.example');
+  const opened = context.waitForEvent('page');
+  await open.click();
+  const tab = await opened;
+  await expect(tab.getByText('All about beavers')).toBeVisible();
+  expect(await tab.evaluate(() => window.opener)).toBeNull();
+  await tab.close();
+  await expect(answer).toContainText('Answer 4');
+
+  await ann.context().close();
+});
+
 test('questions with a sound, a picture, a broken and a deleted clip', async ({
   browser,
   context,

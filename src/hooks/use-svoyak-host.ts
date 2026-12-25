@@ -62,10 +62,12 @@ const clipUntilAnswer = (shown: TvView, next: PublicView): OpenClip | null =>
  */
 export const tvWithPublic = (shown: TvView, next: PublicView): TvView => {
   const same = isSameQuestion(shown.public, next);
+  const isRevealed = same && next.question?.revealed;
   return {
     public: next,
     questionText: same ? shown.questionText : null,
-    answer: same && next.question?.revealed ? shown.answer : null,
+    answer: isRevealed ? shown.answer : null,
+    answerLink: isRevealed ? shown.answerLink : null,
     clip: clipUntilAnswer(shown, next),
     loadAhead: shown.loadAhead,
   };
@@ -88,6 +90,7 @@ export const remoteWithPublic = (
     moving: shown.moving,
     slowLastWinner: shown.slowLastWinner,
     clip: keptClip(shown, next),
+    hasAnswerLink: same && shown.hasAnswerLink,
   };
 };
 
