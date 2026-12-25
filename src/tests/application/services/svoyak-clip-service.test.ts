@@ -112,6 +112,30 @@ describe('reserve', () => {
   });
 });
 
+describe('list', () => {
+  it('gives the finished clips of the pack, and what all packs take', async () => {
+    const done = await upload();
+    await clips.finish(HOST, packId, done.clipId);
+    await upload();
+    const second = await newPack(HOST);
+    await clips.reserve(HOST, second, { ...MP3, bytes: MB });
+    await clips.reserve(OTHER, await newPack(OTHER), MP3);
+    expect(await clips.list(HOST, packId)).toEqual({
+      clips: [
+        {
+          id: done.clipId,
+          name: 'melody.mp3',
+          kind: 'sound',
+          bytes: 3 * MB,
+          url: `https://storage.test/public/${done.path}`,
+        },
+      ],
+      usedBytes: 7 * MB,
+    });
+    expect((await clips.list(HOST, second)).clips).toEqual([]);
+  });
+});
+
 describe('finish', () => {
   it('makes the clip ready with its real size, also when asked again', async () => {
     const { clipId, path } = await upload({}, { bytes: 2 * MB });
@@ -214,6 +238,7 @@ describe("someone else's pack or clip", () => {
   it.each([OTHER, STRANGER])('is not found for %s', async (userId) => {
     const { clipId } = await upload();
     for (const call of [
+      () => clips.list(userId, packId),
       () => clips.reserve(userId, packId, MP3),
       () => clips.finish(userId, packId, clipId),
       () => clips.remove(userId, packId, clipId),

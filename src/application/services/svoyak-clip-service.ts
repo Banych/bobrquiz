@@ -1,5 +1,6 @@
 import type {
   ClipView,
+  PackClips,
   ReserveClipRequest,
   ReservedClip,
 } from '@application/dtos/svoyak-clip.dto';
@@ -42,6 +43,16 @@ export class SvoyakClipService {
     private readonly storage: IClipStorage,
     private readonly deps: Deps
   ) {}
+
+  /** For the editor: what can be used in this pack, and the space taken. */
+  async list(ownerId: string, packId: string): Promise<PackClips> {
+    await this.requirePack(ownerId, packId);
+    const [clips, usedBytes] = await Promise.all([
+      this.repo.listReadyClips(packId),
+      this.repo.clipBytes(ownerId),
+    ]);
+    return { clips: clips.map((clip) => this.toView(clip)), usedBytes };
+  }
 
   /** Takes the space and gives the address to send the file to. */
   async reserve(

@@ -7,6 +7,7 @@ import {
   changeCell,
   changeRound,
   changeTheme,
+  clipUses,
   hasProblem,
   isBlank,
   newPack,
@@ -59,6 +60,12 @@ describe('changeCell', () => {
     const checked = changeCell(makePack(), FIRST, { checked: true });
     const after = changeCell(checked, FIRST, { price: 700, note: 'Hint' });
     expect(cellAt(after)).toMatchObject({ price: 700, checked: true });
+  });
+
+  it('keeps the tick when a clip comes or goes', () => {
+    const checked = changeCell(makePack(), FIRST, { checked: true });
+    const after = changeCell(checked, FIRST, { clip: { id: 'c' } });
+    expect(cellAt(after)).toMatchObject({ checked: true, clip: { id: 'c' } });
   });
 
   it('keeps what the editor does not show', () => {
@@ -161,6 +168,10 @@ describe('newPack', () => {
     const pack = newPack('New pack', 'Round 1', 'Theme 1');
     expect(isBlank(pack)).toBe(true);
     expect(isBlank(changeCell(pack, FIRST, { answer: 'A' }))).toBe(false);
+    for (const field of ['clip', 'answerClip']) {
+      const withClip = changeCell(pack, FIRST, { [field]: { id: 'c' } });
+      expect(isBlank(withClip)).toBe(false);
+    }
     expect(isBlank({ ...pack, supergame: { themes: [] } })).toBe(false);
   });
 });
@@ -196,6 +207,23 @@ describe('uncheckedCells', () => {
       { round: 0, theme: 0, cell: 2 },
       { round: 1, theme: 0, cell: 0 },
     ]);
+  });
+});
+
+describe('clipUses', () => {
+  it('lists the cells of each clip in the order of the game, once each', () => {
+    const second = { ...FIRST, round: 1 };
+    let pack = changeCell(makePack(2), second, { answerClip: { id: 'a' } });
+    pack = changeCell(pack, FIRST, {
+      clip: { id: 'a', from: 1 },
+      answerClip: { id: 'a' },
+    });
+    pack = changeCell(pack, second, { clip: { id: 'b' } });
+    expect(Object.fromEntries(clipUses(pack))).toEqual({
+      a: [FIRST, second],
+      b: [second],
+    });
+    expect(clipUses(makePack()).size).toBe(0);
   });
 });
 

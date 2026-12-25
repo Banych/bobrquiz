@@ -76,6 +76,129 @@ test('a pasted pack is edited, saved and keeps its ticks', async ({ page }) => {
   await expect(button(page, 'Beavers, 100')).toBeVisible();
 });
 
+const MELODY = 'e2e/fixtures/melody.mp3';
+/** The server asks storage about the file, and a dev server compiles first. */
+const SLOW = { timeout: 20_000 };
+
+test('a sound is uploaded, trimmed, saved, previewed and deleted', async ({
+  page,
+}) => {
+  await pasteBox(page).fill(packOf(FIRST, SECOND));
+  await button(page, 'Put it into the editor').click();
+  await button(page, 'Beavers, 100').click();
+  await expect(page.getByText(/picture: Save the pack first/)).toBeVisible();
+  await saveNew(page);
+
+  const cell = button(page, 'Beavers, 100');
+  await untilInteractive(cell);
+  await cell.click();
+  const add = page.getByLabel('Add a sound, video or picture');
+  await add.setInputFiles({
+    name: 'film.mov',
+    mimeType: 'video/quicktime',
+    buffer: Buffer.from('\0\0\0\x20ftypqt  '),
+  });
+  await expect(page.getByText(/convert an iPhone MOV to MP4/)).toBeVisible();
+  await add.setInputFiles(MELODY);
+
+  const sound = page.getByRole('region', { name: 'Sound for the question' });
+  await expect(sound.getByText('melody.mp3 · 0.1 MB')).toBeVisible(SLOW);
+  const start = sound.getByLabel('Start', { exact: true });
+  const end = sound.getByLabel('End', { exact: true });
+  await start.fill('1.5');
+  await end.fill('2,5');
+  await end.blur();
+  await expect(end).toHaveValue('2.5');
+  await expect(sound.getByText('0:01–0:02')).toBeVisible();
+  // What does not fit is put right
+  await end.fill('1');
+  await end.blur();
+  await expect(end).toHaveValue('2.5');
+
+  await save(page).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.reload();
+  const marked = button(page, 'Beavers, 100, has a mistake, sound');
+  await untilInteractive(marked);
+  await expect(button(page, 'New game')).toBeDisabled();
+  await marked.click();
+  await expect(start).toHaveValue('1.5');
+
+  // It starts by itself, and stops at the end of the chosen part
+  await button(page, 'Show as on the TV').click();
+  const preview = page.getByRole('dialog');
+  await expect(button(page, 'Pause')).toBeVisible();
+  await expect(preview.getByRole('button', { name: 'Play' })).toBeVisible();
+  const stoppedAt = await preview
+    .locator('audio')
+    .evaluate((audio: HTMLAudioElement) => audio.currentTime);
+  expect(stoppedAt).toBeGreaterThanOrEqual(2.5);
+  expect(stoppedAt).toBeLessThan(2.7);
+  await preview.getByRole('button', { name: 'Close' }).click();
+
+  await page.getByText('Clips of this pack: 1').click();
+  const list = page.locator('details', { hasText: 'Clips of this pack' });
+  await expect(
+    list.getByRole('button', { name: 'Beavers, 100' })
+  ).toBeVisible();
+  await sound.getByRole('button', { name: 'Take off' }).click();
+  await expect(list.getByText('Save the pack first')).toBeVisible();
+  await save(page).click();
+  await list
+    .getByRole('button', { name: 'Delete the file: melody.mp3' })
+    .click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
+  await expect(page.getByText('Clips of this pack: 0')).toBeVisible(SLOW);
+  await page.reload();
+  await expect(page.getByText('Clips of this pack: 0')).toBeVisible();
+});
+
+test('an upload goes on in another cell, can be cancelled, and is not lost', async ({
+  page,
+}) => {
+  await pasteBox(page).fill(packOf(FIRST, SECOND));
+  await button(page, 'Put it into the editor').click();
+  await saveNew(page);
+  const cell = button(page, 'Beavers, 100');
+  await untilInteractive(cell);
+  await cell.click();
+
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(/\/storage\/v1\/object\/upload\/sign\//, async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+  const add = page.getByLabel('Add a sound, video or picture');
+  await add.setInputFiles(MELODY);
+  await expect(page.getByText(/Uploading melody.mp3/)).toBeVisible();
+  await expect(button(page, 'Delete the pack')).toBeDisabled();
+  await button(page, 'Cancel').click();
+  await expect(page.getByText(/Uploading|Cancelling/)).toBeHidden(SLOW);
+
+  await add.setInputFiles(MELODY);
+  await expect(page.getByText(/Uploading melody.mp3/)).toBeVisible();
+  await button(page, 'Beavers, 200').click();
+  await expect(page.getByText(/Uploading melody.mp3/)).toBeVisible();
+  letGo();
+  await expect(
+    page.getByText('Uploaded: melody.mp3. It is in the list of clips')
+  ).toBeVisible(SLOW);
+  await expect(button(page, 'Beavers, 200')).toBeVisible();
+
+  await button(page, 'Add a clip to the answer').click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /melody.mp3/ })
+    .click();
+  await expect(
+    page.getByRole('region', { name: 'Sound for the answer' })
+  ).toBeVisible();
+});
+
 test('pasted text that is not in the editor cannot be lost', async ({
   page,
 }) => {

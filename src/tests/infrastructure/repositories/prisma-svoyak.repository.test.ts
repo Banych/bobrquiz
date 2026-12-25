@@ -546,6 +546,16 @@ describe('clips', () => {
     expect(db.svoyakClip.create).toHaveBeenCalledTimes(1);
   });
 
+  it('clipBytes adds up all clips of the owner, and is 0 without any', async () => {
+    used(2, 300);
+    expect(await repository.clipBytes('owner-1')).toBe(300);
+    expect(db.svoyakClip.aggregate.mock.calls[0][0].where).toEqual({
+      pack: { ownerId: 'owner-1' },
+    });
+    used(0, null);
+    expect(await repository.clipBytes('owner-1')).toBe(0);
+  });
+
   it('findClip looks in one pack only', async () => {
     db.svoyakClip.findFirst.mockResolvedValueOnce(row);
     expect(await repository.findClip('p1', 'c1')).toEqual(clip);

@@ -8,12 +8,18 @@ import type {
 /** 0.12, or 0.004 when two decimals would show nothing. */
 const inSeconds = (ms: number): string => (ms / 1000).toFixed(ms < 10 ? 3 : 2);
 
+const MB = 1024 * 1024;
+/** 3.1; a small file is not "0.0". */
+const inMegabytes = (bytes: number): string =>
+  (bytes > 0 ? Math.max(bytes / MB, 0.1) : 0).toFixed(1);
+
 type ErrorTexts = Record<
   | SvoyakErrorCode
   | 'badInput'
   | 'signedOut'
   | 'rateLimited'
   | 'noConnection'
+  | 'uploadLost'
   | 'unknown',
   string
 >;
@@ -257,6 +263,57 @@ const en = {
       tooMany: (field, limit) => `Too many: ${field}, at most ${limit}`,
       notSupportedYet: (field) => `Cannot be played yet: ${field}`,
     } satisfies ProblemTexts as ProblemTexts,
+    clips: {
+      add: 'Add a sound, video or picture',
+      addToAnswer: 'Add a clip to the answer',
+      choose: 'Which file?',
+      newFile: 'Upload a new file',
+      alreadyHere: 'Already in this pack',
+      question: {
+        sound: 'Sound for the question',
+        video: 'Video for the question',
+        image: 'Picture for the question',
+      },
+      answer: {
+        sound: 'Sound for the answer',
+        video: 'Video for the answer',
+        image: 'Picture for the answer',
+      },
+      kinds: { sound: 'sound', video: 'video', image: 'picture' },
+      /** What cannot be played yet. */
+      fields: {
+        clip: 'a sound, video or picture in the question',
+        answerClip: 'a sound, video or picture in the answer',
+      },
+      size: (bytes: number) => `${inMegabytes(bytes)} MB`,
+      play: 'Play',
+      pause: 'Pause',
+      fromStart: 'From the start',
+      start: 'Start',
+      end: 'End',
+      moveStart: 'Move the start',
+      moveEnd: 'Move the end',
+      startHere: 'Set start here',
+      endHere: 'Set end here',
+      takeOff: 'Take off',
+      uploading: (name: string, percent: number) =>
+        `Uploading ${name}: ${percent}%`,
+      stopping: 'Cancelling…',
+      waiting: (name: string) =>
+        `Uploaded: ${name}. It is in the list of clips`,
+      failed: (name: string) => `Not uploaded: ${name}`,
+      cannotPlay: 'This browser cannot play the file',
+      answerOnTv: 'Show the answer as on the TV',
+      list: (count: number) => `Clips of this pack: ${count}`,
+      space: (used: number, limit: number) =>
+        `All packs together take ${inMegabytes(used)} of ${Math.round(limit / MB)} MB`,
+      usedIn: 'Used in:',
+      unused: 'Not used',
+      remove: (name: string) => `Delete the file: ${name}`,
+      removeDetail: 'This cannot be undone',
+      leaveDetail: 'The upload will stop, and unsaved changes will be lost',
+      waitForUpload: 'Wait for the upload to end, or cancel it',
+    },
   },
 
   games: {
@@ -299,6 +356,7 @@ const en = {
     signedOut: 'You are signed out. Sign in again',
     rateLimited: 'Too many tries. Wait a minute',
     noConnection: 'No connection',
+    uploadLost: 'The connection was lost. Try again',
     unknown: 'Something went wrong. Try again',
   } satisfies ErrorTexts as ErrorTexts,
 };
@@ -539,6 +597,54 @@ const ru: SvoyakText = {
       tooMany: (field, limit) => `Слишком много: ${field}, можно ${limit}`,
       notSupportedYet: (field) => `Сыграть пока нельзя: ${field}`,
     },
+    clips: {
+      add: 'Добавить звук, видео или картинку',
+      addToAnswer: 'Добавить клип к ответу',
+      choose: 'Какой файл?',
+      newFile: 'Загрузить новый файл',
+      alreadyHere: 'Уже в этом наборе',
+      question: {
+        sound: 'Звук к вопросу',
+        video: 'Видео к вопросу',
+        image: 'Картинка к вопросу',
+      },
+      answer: {
+        sound: 'Звук к ответу',
+        video: 'Видео к ответу',
+        image: 'Картинка к ответу',
+      },
+      kinds: { sound: 'звук', video: 'видео', image: 'картинка' },
+      fields: {
+        clip: 'звук, видео или картинка в вопросе',
+        answerClip: 'звук, видео или картинка в ответе',
+      },
+      size: (bytes) => `${inMegabytes(bytes).replace('.', ',')} МБ`,
+      play: 'Играть',
+      pause: 'Пауза',
+      fromStart: 'С начала',
+      start: 'Начало',
+      end: 'Конец',
+      moveStart: 'Сдвинуть начало',
+      moveEnd: 'Сдвинуть конец',
+      startHere: 'Начать отсюда',
+      endHere: 'Закончить здесь',
+      takeOff: 'Убрать',
+      uploading: (name, percent) => `Загружается ${name}: ${percent}%`,
+      stopping: 'Отменяем…',
+      waiting: (name) => `Загружено: ${name}. Файл ждёт в списке клипов`,
+      failed: (name) => `Не загружено: ${name}`,
+      cannotPlay: 'Этот браузер не может открыть файл',
+      answerOnTv: 'Показать ответ как на экране',
+      list: (count) => `Клипы этого набора: ${count}`,
+      space: (used, limit) =>
+        `Все наборы вместе занимают ${inMegabytes(used).replace('.', ',')} из ${Math.round(limit / MB)} МБ`,
+      usedIn: 'Стоит в вопросах:',
+      unused: 'Нигде не стоит',
+      remove: (name) => `Удалить файл: ${name}`,
+      removeDetail: 'Вернуть его будет нельзя',
+      leaveDetail: 'Загрузка прервётся, а несохранённые изменения пропадут',
+      waitForUpload: 'Дождись конца загрузки или отмени её',
+    },
   },
 
   games: {
@@ -581,6 +687,7 @@ const ru: SvoyakText = {
     signedOut: 'Нужно снова войти в аккаунт',
     rateLimited: 'Слишком много попыток. Подожди минуту',
     noConnection: 'Нет связи',
+    uploadLost: 'Связь прервалась. Попробуй ещё раз',
     unknown: 'Что-то пошло не так. Попробуй ещё раз',
   },
 };
@@ -614,7 +721,14 @@ export const placeText = (
 export const problemText = (
   language: Language,
   { code, detail, limit }: PackProblem
-): string => svoyakText[language].packs.problems[code](detail, limit);
+): string => {
+  const { problems, clips } = svoyakText[language].packs;
+  // The other codes name a field as it is written in the text
+  const isClip =
+    code === 'notSupportedYet' &&
+    (detail === 'clip' || detail === 'answerClip');
+  return problems[code](isClip ? clips.fields[detail] : detail, limit);
+};
 
 /** 'ru' when Russian is the browser's first choice, else 'en'. */
 export function languageOf(acceptLanguage: string | null): Language {

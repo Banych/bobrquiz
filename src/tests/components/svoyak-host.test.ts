@@ -153,6 +153,7 @@ describe('the light screens', () => {
       createElement(PackEditor, {
         packId: 'p',
         savedContent: pack,
+        savedClips: { clips: [], usedBytes: 0 },
         initialLanguage: 'en',
       })
     );

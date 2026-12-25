@@ -1,6 +1,14 @@
 'use client';
 
-import { CheckIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import {
+  CheckIcon,
+  FilmIcon,
+  ImageIcon,
+  PlusIcon,
+  Trash2Icon,
+  Volume2Icon,
+} from 'lucide-react';
+import type { ClipKind, ClipView } from '@application/dtos/svoyak-clip.dto';
 import {
   MAX_CELLS,
   MAX_NAME,
@@ -29,6 +37,7 @@ type PackRoundGridProps = {
   content: PackContent;
   round: number;
   problems: PackProblem[];
+  clips: ClipView[];
   selected: CellPosition | null;
   onSelect: (position: CellPosition | null) => void;
   onChange: (content: PackContent) => void;
@@ -40,6 +49,7 @@ export function PackRoundGrid({
   content,
   round,
   problems,
+  clips,
   selected,
   onSelect,
   onChange,
@@ -47,6 +57,13 @@ export function PackRoundGrid({
 }: PackRoundGridProps) {
   const { packs } = text;
   const { themes } = content.rounds[round];
+  /** Of the question and the answer, each kind once. */
+  const kindsOf = ({ clip, answerClip }: Cell): ClipKind[] => {
+    const kinds = [clip, answerClip].map(
+      (ref) => ref && clips.find(({ id }) => id === ref.id)?.kind
+    );
+    return [...new Set(kinds)].filter((kind) => kind !== undefined);
+  };
   return (
     <div className="space-y-3">
       <ul className="space-y-4">
@@ -92,6 +109,7 @@ export function PackRoundGrid({
                     <CellButton
                       key={index}
                       cell={cell}
+                      kinds={kindsOf(cell)}
                       label={`${themeName}, ${cell.price || packs.cell(index + 1)}`}
                       isBad={hasProblem(problems, position)}
                       isSelected={isSamePosition(selected, position)}
@@ -139,8 +157,11 @@ export function PackRoundGrid({
   );
 }
 
+const KIND_ICONS = { sound: Volume2Icon, video: FilmIcon, image: ImageIcon };
+
 function CellButton({
   cell: { price, checked },
+  kinds,
   label,
   isBad,
   isSelected,
@@ -148,13 +169,18 @@ function CellButton({
   packs,
 }: {
   cell: Cell;
+  kinds: ClipKind[];
   label: string;
   isBad: boolean;
   isSelected: boolean;
   onClick: () => void;
   packs: SvoyakText['packs'];
 }) {
-  const status = [isBad && packs.hasProblem, checked && packs.isChecked];
+  const status = [
+    isBad && packs.hasProblem,
+    checked && packs.isChecked,
+    ...kinds.map((kind) => packs.clips.kinds[kind]),
+  ];
   return (
     <KeyButton
       tone={isSelected ? 'main' : 'plain'}
@@ -171,7 +197,13 @@ function CellButton({
       )}
     >
       {price || '?'}
-      {checked ? <CheckIcon aria-hidden /> : null}
+      <span className="flex gap-0.5 empty:hidden">
+        {checked ? <CheckIcon aria-hidden /> : null}
+        {kinds.map((kind) => {
+          const Icon = KIND_ICONS[kind];
+          return <Icon key={kind} aria-hidden />;
+        })}
+      </span>
     </KeyButton>
   );
 }

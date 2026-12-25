@@ -125,6 +125,12 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
     return this.clips.filter((c) => c.packId === packId && c.ready).map(toClip);
   }
 
+  async clipBytes(ownerId: string) {
+    return this.clips
+      .filter((c) => c.ownerId === ownerId)
+      .reduce((sum, { bytes }) => sum + bytes, 0);
+  }
+
   async listUnfinishedClips(ownerId: string, before: Date) {
     return this.clips
       .filter(

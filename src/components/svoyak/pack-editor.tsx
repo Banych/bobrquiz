@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Language } from '@application/dtos/svoyak.dto';
+import type { PackClips } from '@application/dtos/svoyak-clip.dto';
 import {
   MAX_NAME,
   MAX_ROUNDS,
@@ -14,6 +15,12 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
+import {
+  isSameTarget,
+  usePackClips,
+  type ClipField,
+  type PackClipsApi,
+} from '@hooks/use-pack-clips';
 import { usePageTitle, useSvoyakLanguage } from '@hooks/use-svoyak-language';
 import { packPath, postSvoyak, requestCode, sendSvoyak } from '@lib/svoyak-api';
 import {
@@ -42,6 +49,8 @@ import {
 import { LanguageSwitch } from './language-switch';
 import { NewGameButton } from './new-game-button';
 import { PackCellForm } from './pack-cell-form';
+import { UploadProgress, UploadResult } from './pack-clip-box';
+import { PackClipList } from './pack-clip-list';
 import { PackPaste } from './pack-paste';
 import { PackProblems } from './pack-problems';
 import { PackRoundGrid } from './pack-round-grid';
@@ -51,6 +60,7 @@ type PackEditorProps = {
   packId: string | null;
   /** Null for a new one. */
   savedContent: PackContent | null;
+  savedClips: PackClips;
   initialLanguage: Language;
 };
 
@@ -58,6 +68,7 @@ type PackEditorProps = {
 export function PackEditor({
   packId,
   savedContent,
+  savedClips,
   initialLanguage,
 }: PackEditorProps) {
   const router = useRouter();
@@ -77,6 +88,15 @@ export function PackEditor({
   const [selected, setSelected] = useState<CellPosition | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const packClips = usePackClips(packId, savedClips, (clip, target) => {
+    // Changing a cell that is out of sight would go unnoticed
+    if (!target || !isSamePosition(selected, target.position)) return false;
+    setContent((now) =>
+      changeCell(now, target.position, { [target.field]: { id: clip.id } })
+    );
+    return true;
+  });
+  const isUploading = packClips.upload !== null;
 
   // A big pack must not slow the typing down
   const shownContent = useDeferredValue(content);
@@ -93,11 +113,17 @@ export function PackEditor({
     (isChanged || packId === null) &&
     shownContent === content &&
     readable !== null;
-  useLeaveWarning(isChanged || isDraft);
+  const mayLose = isChanged || isDraft || isUploading;
+  useLeaveWarning(mayLose);
 
   const select = (position: CellPosition | null) => {
     if (position) setRound(position.round);
     setSelected(position);
+  };
+  /** After cells moved or went, a file on its way has no place to go to. */
+  const deselect = () => {
+    packClips.detach();
+    setSelected(null);
   };
   const showRound = (index: number) => {
     setRound(index);
@@ -150,11 +176,11 @@ export function PackEditor({
       className="mx-auto min-h-dvh max-w-6xl space-y-6 px-4 py-6"
     >
       <header className="flex items-center justify-between gap-3">
-        {isChanged || isDraft ? (
+        {mayLose ? (
           <ConfirmButton
             label={packs.back}
             title={packs.leaveTitle}
-            detail={packs.leaveDetail}
+            detail={isUploading ? packs.clips.leaveDetail : packs.leaveDetail}
             confirm={packs.leave}
             cancel={text.cancel}
             onConfirm={() => router.push('/host/svoyak')}
@@ -208,6 +234,7 @@ export function PackEditor({
               language={language}
               onLoad={(pasted) => {
                 setContent(withKeptExtras([content, saved], pasted));
+                packClips.detach();
                 showRound(0);
               }}
             />
@@ -275,6 +302,7 @@ export function PackEditor({
                   cancel={text.cancel}
                   onConfirm={() => {
                     setContent(removeRound(content, round));
+                    packClips.detach();
                     showRound(Math.max(0, round - 1));
                   }}
                   className={SMALL_KEY}
@@ -284,8 +312,11 @@ export function PackEditor({
                 content={content}
                 round={round}
                 problems={problems}
+                clips={packClips.clips}
                 selected={selected}
-                onSelect={select}
+                onSelect={(position) =>
+                  position ? select(position) : deselect()
+                }
                 onChange={setContent}
                 text={text}
               />
@@ -293,12 +324,14 @@ export function PackEditor({
             <SelectedCell
               content={content}
               position={selected}
+              packClips={packClips}
+              isStored={packId !== null}
               language={language}
               problems={problems.filter((problem) =>
                 isSamePosition(positionOf(problem), selected)
               )}
               onChange={setContent}
-              onRemoved={() => setSelected(null)}
+              onRemoved={deselect}
             />
           </div>
         ) : null}
@@ -310,9 +343,23 @@ export function PackEditor({
           onSelect={select}
         />
         <Unchecked content={content} packs={packs} onSelect={select} />
+        {packId ? (
+          <PackClipList
+            content={content}
+            saved={saved}
+            packClips={packClips}
+            onSelect={select}
+            language={language}
+          />
+        ) : null}
       </fieldset>
 
       <div className="sticky bottom-0 space-y-2 border-t-2 bg-background py-3">
+        <UploadElsewhere
+          packClips={packClips}
+          selected={selected}
+          language={language}
+        />
         <KeyButton
           disabled={!maySave}
           onClick={() => void save()}
@@ -341,10 +388,14 @@ export function PackEditor({
             title={packs.removeTitle}
             detail={packs.removeDetail}
             cancel={text.cancel}
-            disabled={isBusy}
+            // A file that arrives after its pack is gone would stay for good
+            disabled={isBusy || isUploading}
             onConfirm={() => void remove(packId)}
             className="h-12 w-full text-base"
           />
+          {isUploading ? (
+            <p className="text-center">{packs.clips.waitForUpload}</p>
+          ) : null}
         </>
       ) : null}
     </main>
@@ -394,9 +445,36 @@ const useLeaveWarning = (isChanged: boolean): void => {
   }, [isChanged]);
 };
 
+const FIELDS: ClipField[] = ['clip', 'answerClip'];
+
+/** The upload and how it ended, unless the open cell shows it. */
+function UploadElsewhere({
+  packClips,
+  selected,
+  language,
+}: {
+  packClips: PackClipsApi;
+  selected: CellPosition | null;
+  language: Language;
+}) {
+  const { upload, notice } = packClips;
+  const target = (upload ?? notice)?.target ?? null;
+  const isShown =
+    selected !== null &&
+    FIELDS.some((field) => isSameTarget({ position: selected, field }, target));
+  if (isShown) return null;
+  return upload ? (
+    <UploadProgress packClips={packClips} language={language} />
+  ) : (
+    <UploadResult packClips={packClips} language={language} />
+  );
+}
+
 function SelectedCell({
   content,
   position,
+  packClips,
+  isStored,
   problems,
   language,
   onChange,
@@ -404,6 +482,8 @@ function SelectedCell({
 }: {
   content: PackContent;
   position: CellPosition | null;
+  packClips: PackClipsApi;
+  isStored: boolean;
   problems: React.ComponentProps<typeof PackCellForm>['problems'];
   language: Language;
   onChange: (content: PackContent) => void;
@@ -423,6 +503,9 @@ function SelectedCell({
       <PackCellForm
         key={`${position.round}.${position.theme}.${position.cell}`}
         cell={theme.cells[position.cell]}
+        position={position}
+        packClips={packClips}
+        isStored={isStored}
         themeName={theme.name || packs.theme(position.theme + 1)}
         problems={problems}
         language={language}

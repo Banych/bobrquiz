@@ -11,6 +11,7 @@
   --color-pine-key-ink: var(--pine-key-ink);
   --color-pine-good: var(--pine-good);
   --color-pine-danger-ink: var(--pine-danger-ink);
+  --color-pine-handle: var(--pine-handle);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -207,6 +208,7 @@
   --pine-good-edge: #147a4c;
   --pine-danger-ink: #ffffff;
   --pine-danger-edge: #7a1326;
+  --pine-handle: #ff8f7d;
 }
 
 :root:has([data-theme='pine']) body,
