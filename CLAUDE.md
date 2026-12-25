@@ -142,7 +142,8 @@ the end of a session). Paths below are under `src/`.
 what it shares with the quiz affects both: sign-in and `proxy.ts`, `lib/join-code.ts`,
 `lib/rate-limit.ts`, the player name rules (`player.dto.ts`, `player-input-limits.ts`) and the
 browser and server Realtime clients. Spec and plan:
-`docs/progress/plans/2026-12-24-svoyak-mode-design.md` and `…-svoyak-buzzer-plan.md`.
+`docs/progress/plans/2026-12-24-svoyak-mode-design.md` and `…-svoyak-buzzer-plan.md`. Approved look
+("pine", not built yet), a clickable page: `docs/progress/plans/assets/2026-12-25-svoyak-pine.html`.
 - Host pages: `app/(host)/host/svoyak/page.tsx` → `components/svoyak/games-screen.tsx` (packs and
   games); `packs/[packId]` (`new` for an unsaved one) → `pack-editor.tsx` (`pack-round-grid.tsx`,
   `pack-cell-form.tsx`, `pack-paste.tsx`; its changes are the pure functions of
