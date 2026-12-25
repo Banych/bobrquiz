@@ -20,6 +20,8 @@ type GamesScreenProps = {
   initialLanguage: Language;
 };
 
+const packPage = (id: string): string => `/host/svoyak/packs/${id}`;
+
 /**
  * The host's packs of questions and games. A game opens on the TV's laptop and
  * on the host's phone.
@@ -52,8 +54,10 @@ export function GamesScreen({
         <ul className="space-y-2">
           {packs.map(({ id, title, problemCount }) => (
             <li key={id}>
-              <Link
-                href={`/host/svoyak/packs/${id}`}
+              {/* Links that load the whole page, so that the browser's Back
+                  button asks before it drops unsaved changes */}
+              <a
+                href={packPage(id)}
                 className="flex min-h-14 items-center justify-between gap-3 rounded-xl border px-4 py-3 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
               >
                 <span className="min-w-0 font-semibold break-words">
@@ -69,12 +73,12 @@ export function GamesScreen({
                     ? text.packs.problemCount(problemCount)
                     : text.packs.ready}
                 </span>
-              </Link>
+              </a>
             </li>
           ))}
         </ul>
         <Button asChild className="h-14 w-full text-lg">
-          <Link href="/host/svoyak/packs/new">{text.packs.create}</Link>
+          <a href={packPage('new')}>{text.packs.create}</a>
         </Button>
       </section>
       <NewGameButton language={language} />

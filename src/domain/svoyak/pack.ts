@@ -17,6 +17,9 @@ export type CellType =
 /** Shown with the right answer; `from` and `to` are seconds of a video. */
 export type AnswerLink = { url: string; from?: number; to?: number };
 
+/** An uploaded file; `from` and `to` are the seconds to play. */
+export type ClipRef = { id: string; from?: number; to?: number };
+
 export type PackCell = {
   price: number;
   type: CellType;
@@ -25,9 +28,11 @@ export type PackCell = {
   /** For the host only. */
   note?: string;
   points?: number;
-  clipId?: string;
-  answerClipId?: string;
+  clip?: ClipRef;
+  answerClip?: ClipRef;
   answerLink?: AnswerLink;
+  /** The host has checked the facts. Never stops a game. */
+  checked?: boolean;
 };
 
 export type PackTheme = { name: string; cells: PackCell[] };
@@ -42,7 +47,7 @@ export type PackRound = {
 
 export type SupergameTheme = Pick<
   PackCell,
-  'question' | 'answer' | 'clipId' | 'answerClipId' | 'answerLink'
+  'question' | 'answer' | 'clip' | 'answerClip' | 'answerLink'
 > & { name: string };
 
 export type PackContent = {

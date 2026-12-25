@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { IdSchema, SvoyakError } from '@application/dtos/svoyak.dto';
-import { packText, type PackContent } from '@application/dtos/svoyak-pack.dto';
+import type { PackContent } from '@application/dtos/svoyak-pack.dto';
 import { getServices } from '@application/services/factories';
-import { PackImport } from '@components/svoyak/pack-import';
+import { PackEditor } from '@components/svoyak/pack-editor';
 import { getCurrentUserId } from '@infrastructure/auth/get-current-user';
 import { requestLanguage } from '@lib/svoyak-request-language';
 import { svoyakText } from '@lib/svoyak-text';
@@ -44,11 +44,11 @@ export default async function SvoyakPackPage({ params }: PackPageProps) {
   const isNew = packId === NEW;
   const content = isNew ? null : await requirePack(packId, userId);
   return (
-    <PackImport
-      // Another pack starts with its own text
+    <PackEditor
+      // Another pack starts with its own questions
       key={packId}
       packId={isNew ? null : packId}
-      savedJson={content ? packText(content) : ''}
+      savedContent={content}
       initialLanguage={await requestLanguage()}
     />
   );

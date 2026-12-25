@@ -17,6 +17,10 @@ import { IdSchema, LanguageSchema } from './svoyak.dto';
 
 // Screens, routes and texts import DTOs only, so they find these here
 export {
+  MAX_CELLS,
+  MAX_PRICE,
+  MAX_ROUNDS,
+  MAX_THEMES,
   PACK_PROBLEM_CODES,
   type PackContent,
   type PackPlace,
@@ -25,11 +29,15 @@ export {
 } from '@domain/svoyak/pack';
 
 export const PACK_JSON_MAX_LENGTH = 500_000;
-/** The preview warns above it: the TV has to show the whole question. */
+/** The editor warns above it: the TV has to show the whole question. */
 export const LONG_QUESTION = 200;
 /** More would help nobody, and one file could hold a hundred thousand. */
 const MAX_PROBLEMS = 200;
 const MAX_POINTS = 100_000;
+export const MAX_NAME = 80;
+export const MAX_QUESTION = 1000;
+export const MAX_ANSWER = 200;
+export const MAX_NOTE = 1000;
 const MAX_SECONDS = 86_400;
 const CELL_TYPES = [
   'normal',
@@ -50,7 +58,7 @@ const isStorable = (value: string): boolean =>
 const text = (max: number) => z.string().trim().max(max).refine(isStorable);
 const line = (max: number) =>
   text(max).refine((value) => !/[\n\r\t]/.test(value));
-const name = line(80).min(1);
+const name = line(MAX_NAME).min(1);
 
 const isHttps = (value: string): boolean => {
   try {
@@ -69,8 +77,8 @@ const AnswerLinkSchema = z
 
 const questionFields = {
   // Missing ones are stored empty; `packProblems` names them
-  question: text(1000).default(''),
-  answer: text(200).default(''),
+  question: text(MAX_QUESTION).default(''),
+  answer: text(MAX_ANSWER).default(''),
   answerLink: AnswerLinkSchema.optional(),
 };
 
@@ -78,8 +86,9 @@ const CellSchema = z.strictObject({
   price: z.int().min(1).max(MAX_PRICE),
   type: z.enum(CELL_TYPES).default('normal'),
   ...questionFields,
-  note: text(1000).optional(),
+  note: text(MAX_NOTE).optional(),
   points: z.int().min(-MAX_POINTS).max(MAX_POINTS).optional(),
+  checked: z.boolean().optional(),
 });
 const ThemeSchema = z.strictObject({
   name,
@@ -222,13 +231,15 @@ const withoutFence = (pasted: string): string =>
   pasted.replace(/^\s*```\w*[ \t]*(?=\r?\n)/, '').replace(/\n```\s*$/, '\n');
 
 /**
- * A stored pack as text to edit. Without the line breaks when they would make
- * it longer than what can be saved again.
+ * A pack as text to read, copy and paste again, without the host's ticks.
+ * Without the line breaks when they would make it longer than what can be read.
  */
 export const packText = (content: PackContent): string => {
-  const indented = JSON.stringify(content, null, 2);
+  const hideTicks = (key: string, value: unknown) =>
+    key === 'checked' ? undefined : value;
+  const indented = JSON.stringify(content, hideTicks, 2);
   return indented.length > PACK_JSON_MAX_LENGTH
-    ? JSON.stringify(content)
+    ? JSON.stringify(content, hideTicks)
     : indented;
 };
 
@@ -277,7 +288,7 @@ export const CreateGameRequestSchema = z.object({
   tvLanguage: LanguageSchema,
 });
 
-/** The pasted text itself: the server reads it again. */
+/** The pack in the import format, ticks included: the server reads it again. */
 export const SavePackRequestSchema = z.object({
   json: z.string().max(PACK_JSON_MAX_LENGTH),
 });

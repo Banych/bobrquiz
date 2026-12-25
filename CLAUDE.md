@@ -144,7 +144,9 @@ what it shares with the quiz affects both: sign-in and `proxy.ts`, `lib/join-cod
 browser and server Realtime clients. Spec and plan:
 `docs/progress/plans/2026-12-24-svoyak-mode-design.md` and `…-svoyak-buzzer-plan.md`.
 - Host pages: `app/(host)/host/svoyak/page.tsx` → `components/svoyak/games-screen.tsx` (packs and
-  games); `packs/[packId]` (`new` for an unsaved one) → `pack-import.tsx`; under
+  games); `packs/[packId]` (`new` for an unsaved one) → `pack-editor.tsx` (`pack-round-grid.tsx`,
+  `pack-cell-form.tsx`, `pack-paste.tsx`; its changes are the pure functions of
+  `lib/svoyak-pack-edit.ts`); under
   `[gameId]/`, `tv` → `tv-screen.tsx` and `remote` → `remote-screen.tsx`, both on
   `hooks/use-svoyak-host.ts`. Only users in `SVOYAK_HOST_IDS` may host (unset: nobody); everyone
   else gets "not found".
@@ -152,8 +154,11 @@ browser and server Realtime clients. Spec and plan:
   `phone-screen.tsx` → `hooks/use-svoyak-public.ts` (broadcast plus polling) and
   `use-svoyak-buzzer.ts` (reaction time and early presses: `lib/svoyak-buzzer-clock.ts`). The seat's
   secret token is kept by `lib/svoyak-seat-store.ts`.
-- Packs: pasted JSON is read by `readPack` in `application/dtos/svoyak-pack.dto.ts`, in the browser
-  for the preview and again on the server (`svoyak-pack-service.ts`). What stops a pack from being
+- Packs: the editor saves the whole pack as JSON, read by `readPack` in
+  `application/dtos/svoyak-pack.dto.ts` in the browser and again on the server
+  (`svoyak-pack-service.ts`). A pasted pack goes into the editor first, and `withKeptChecks` decides
+  which "checked" ticks stay. `question-text.tsx` sizes a question for the TV and for the editor's
+  preview of it. What stops a pack from being
   played is `packProblems` in `domain/svoyak/pack.ts`; a cell type that becomes playable is removed
   from there and added to the prompt (`lib/svoyak-prompt.ts`), which asks only for what can be played.
   A game copies its pack at Start.

@@ -341,6 +341,8 @@ Each pack belongs to its host; someone else's pack is "not found", as with quizz
   while a cell is incomplete.
 - Importing replaces the pack's content after a confirmation. Uploaded clips are attached in
   the grid, not in the file, and stay in the pack's clip list after a re-import.
+- As built (2026-12-25): a pasted pack goes into the editor and is stored by "Save". Wrong JSON is fixed in
+  the text; only missing questions and answers are fixed in the grid.
 - "Copy prompt" gives a ready text for Claude with the format and the rules. The page reminds
   the host to check the facts.
 - **Checked facts (Vlad):** each question has a "checked" tick in the editor, and a list shows the ones
