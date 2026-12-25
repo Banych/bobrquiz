@@ -104,7 +104,7 @@ file there with `PUT`, and reports it to `…/clips/[clipId]/ready`, where the s
   `cache-control: max-age=31536000` (a path never gets a second file).
 - The bucket has **no storage policies**, so the expected state above does not change: still one policy.
 
-Creating it, once per Supabase project (dev: 2026-12-25; production: not yet). The project's own file size
+Creating it, once per Supabase project (done in both on 2026-12-25). The project's own file size
 limit, under Storage settings, must be at least 25 MB.
 
 ```sql
