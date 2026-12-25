@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import type { Language, PublicView } from '@application/dtos/svoyak.dto';
-import { useSvoyakBuzzer, type ButtonTone } from '@hooks/use-svoyak-buzzer';
+import { useSvoyakBuzzer } from '@hooks/use-svoyak-buzzer';
 import { usePageTitle, useSvoyakLanguage } from '@hooks/use-svoyak-language';
 import {
   svoyakPublicKey,
@@ -12,7 +12,6 @@ import {
   useSvoyakPublic,
 } from '@hooks/use-svoyak-public';
 import { useWakeLock } from '@hooks/use-wake-lock';
-import { cn } from '@/lib/utils';
 import {
   isMissing,
   requestCode,
@@ -21,20 +20,13 @@ import {
   svoyakRequest,
   type Joined,
 } from '@lib/svoyak-api';
-import { scoreText } from '@lib/svoyak-board';
 import { loadSeat, type StoredSeat } from '@lib/svoyak-seat-store';
 import { errorText, svoyakText } from '@lib/svoyak-text';
 import { JoinForm } from './join-form';
 import { LanguageSwitch } from './language-switch';
+import { PhoneFace } from './phone-face';
 
 const SEAT_RETRY_MS = 3000;
-
-const TONES: Record<ButtonTone, string> = {
-  go: 'bg-primary text-primary-foreground',
-  blocked: 'bg-red-800 text-white',
-  won: 'bg-emerald-800 text-white',
-  wait: 'bg-muted text-foreground',
-};
 
 type PhoneScreenProps = { gameId: string; initialLanguage: Language };
 
@@ -147,8 +139,9 @@ function Loading({
 }) {
   return (
     <main
+      data-theme="pine"
       lang={language}
-      className="dark flex min-h-dvh flex-col bg-background p-4 text-foreground"
+      className="flex min-h-dvh flex-col bg-background p-4 text-foreground"
     >
       <div className="flex justify-end">
         <LanguageSwitch
@@ -201,58 +194,15 @@ function Buzzer({
       : errorCode && text.phone.notSent;
 
   return (
-    <main
-      lang={language}
-      className="dark flex h-dvh flex-col gap-3 bg-background p-3 text-foreground select-none"
-    >
-      <header className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="truncate text-lg font-semibold">{me?.name}</h1>
-          {me ? (
-            <p className="text-muted-foreground">
-              {text.phone.score}:{' '}
-              <span className="font-semibold text-foreground tabular-nums">
-                {scoreText(me.score)}
-              </span>
-            </p>
-          ) : null}
-        </div>
-        <LanguageSwitch
-          value={language}
-          onChange={setLanguage}
-          label={text.deviceLanguage}
-        />
-      </header>
-      <button
-        type="button"
-        aria-disabled={!message.canTouch}
-        // Faster than a click, which waits for the finger to leave
-        onPointerDown={(event) => onTouch(event.nativeEvent.timeStamp)}
-        // A keyboard or a screen reader clicks without a pointer
-        onClick={(event) => {
-          if (event.detail === 0) onTouch(event.nativeEvent.timeStamp);
-        }}
-        onContextMenu={(event) => event.preventDefault()}
-        className={cn(
-          'flex min-h-0 flex-1 touch-none flex-col items-center justify-center gap-4 rounded-3xl p-4 text-center outline-none [-webkit-touch-callout:none] focus-visible:ring-4 focus-visible:ring-foreground',
-          tone === 'go' && 'active:brightness-90',
-          TONES[tone]
-        )}
-      >
-        <span aria-live="polite" className="contents">
-          <span className="max-w-full text-[clamp(2.25rem,13vw,5rem)] leading-tight font-bold text-balance break-words">
-            {message.title}
-          </span>
-          {message.detail ? (
-            <span className="max-w-full text-xl text-balance break-words">
-              {message.detail}
-            </span>
-          ) : null}
-        </span>
-      </button>
-      <p role="status" className="min-h-6 text-center text-sm">
-        {pressProblem || problem}
-      </p>
-    </main>
+    <PhoneFace
+      me={me}
+      message={message}
+      tone={tone}
+      isTest={view.phase === 'lobby'}
+      problem={pressProblem || problem}
+      language={language}
+      setLanguage={setLanguage}
+      onTouch={onTouch}
+    />
   );
 }

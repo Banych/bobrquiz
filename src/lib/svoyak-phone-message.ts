@@ -3,7 +3,9 @@ import type {
   PressResult,
   PublicView,
 } from '@application/dtos/svoyak.dto';
+import { rankSeats, scoreText } from './svoyak-board';
 import type { BuzzerClock } from './svoyak-buzzer-clock';
+import type { Moment } from './svoyak-moment';
 import { svoyakText } from './svoyak-text';
 
 export type PhoneMessage = {
@@ -21,8 +23,17 @@ type Input = {
   now: number;
   /** Of this seat's press in the current opening, or of the button test. */
   result: PressResult | null;
+  /** What this seat's answer has just brought; 0 when nothing was judged. */
+  gain?: number;
   language: Language;
 };
+
+/** What the last moment brought this seat, in points. */
+export const gainOf = (moment: Moment | null, seatId: string): number =>
+  (moment?.kind === 'right' || moment?.kind === 'wrong') &&
+  moment.seatId === seatId
+    ? moment.to - moment.from
+    : 0;
 
 /** What the button of one phone says. */
 export function phoneMessage(input: Input): PhoneMessage {
@@ -37,15 +48,20 @@ export function phoneMessage(input: Input): PhoneMessage {
   const seat = view.seats.find(({ id }) => id === seatId);
   if (!seat) return say(text.removed, text.removedDetail);
 
+  const place = () =>
+    text.place(
+      rankSeats(view.seats).find(({ id }) => id === seatId)?.place ?? 1
+    );
+
   switch (view.phase) {
     case 'lobby':
       return seat.tested || result?.result === 'tested'
         ? say(text.works, text.worksDetail)
         : say(text.test, text.testDetail, true);
     case 'roundEnd':
-      return say(text.roundOver, text.lookAtTv);
+      return say(place(), `${text.roundOver}. ${text.lookAtTv}`);
     case 'finished':
-      return say(text.gameOver, text.lookAtTv);
+      return say(place(), `${text.gameOver}. ${text.lookAtTv}`);
     case 'board': {
       if (view.chooser === seatId)
         return say(text.yourTurn, text.yourTurnDetail);
@@ -64,12 +80,16 @@ export function phoneMessage(input: Input): PhoneMessage {
 
 function questionMessage(
   question: NonNullable<PublicView['question']>,
-  { view, seatId, clock, now, result, language }: Input,
+  { view, seatId, clock, now, result, gain = 0, language }: Input,
   say: (title: string, detail?: string, canTouch?: boolean) => PhoneMessage
 ): PhoneMessage {
   const text = svoyakText[language].phone;
   const { openingId, winner } = question;
-  if (question.revealed) return say(text.wait, text.answerShown);
+  if (question.revealed) {
+    if (gain > 0) return say(text.right, `+${gain}`);
+    if (gain < 0) return say(text.wrong, scoreText(gain));
+    return say(text.wait, text.answerShown);
+  }
 
   if (winner?.seatId === seatId || (!winner && result?.result === 'won')) {
     return say(
@@ -91,8 +111,11 @@ function questionMessage(
   if (lost) return say(text.wait, lost);
 
   if (openingId !== null) {
-    if (!question.mayPress.includes(seatId))
-      return say(text.answered, text.answeredDetail);
+    if (!question.mayPress.includes(seatId)) {
+      return gain < 0
+        ? say(text.wrong, `${scoreText(gain)}. ${text.answeredDetail}`)
+        : say(text.answered, text.answeredDetail);
+    }
     if (clock.pressedOpening === openingId) {
       return say(text.pressed, text.pressedDetail);
     }

@@ -142,17 +142,23 @@ the end of a session). Paths below are under `src/`.
 what it shares with the quiz affects both: sign-in and `proxy.ts`, `lib/join-code.ts`,
 `lib/rate-limit.ts`, the player name rules (`player.dto.ts`, `player-input-limits.ts`) and the
 browser and server Realtime clients. Spec and plan:
-`docs/progress/plans/2026-12-24-svoyak-mode-design.md` and `…-svoyak-buzzer-plan.md`.
+`docs/progress/plans/2026-12-24-svoyak-mode-design.md` and `…-svoyak-buzzer-plan.md`. Approved look
+("pine"), a clickable page: `docs/progress/plans/assets/2026-12-25-svoyak-pine.html`.
 - Host pages: `app/(host)/host/svoyak/page.tsx` → `components/svoyak/games-screen.tsx` (packs and
   games); `packs/[packId]` (`new` for an unsaved one) → `pack-editor.tsx` (`pack-round-grid.tsx`,
   `pack-cell-form.tsx`, `pack-paste.tsx`; its changes are the pure functions of
   `lib/svoyak-pack-edit.ts`); under
   `[gameId]/`, `tv` → `tv-screen.tsx` and `remote` → `remote-screen.tsx`, both on
-  `hooks/use-svoyak-host.ts`. Only users in `SVOYAK_HOST_IDS` may host (unset: nobody); everyone
+  `hooks/use-svoyak-host.ts`. The TV's phases are `tv-lobby`, `tv-board`, `tv-question` and
+  `tv-ranking.tsx`; `hooks/use-svoyak-show.ts` plays what happens between two states (compared in
+  `use-svoyak-changes.ts`, which the phone uses too): named by
+  `lib/svoyak-moment.ts`, remembered by `svoyak-show.ts` (the winner's colour), moved by
+  `svoyak-motion.ts` (finds parts by `data-m`), heard through `svoyak-sound.ts`. Only users in `SVOYAK_HOST_IDS` may host (unset: nobody); everyone
   else gets "not found".
 - Phone: `app/(player)/svoyak/page.tsx` (join) and `svoyak/[gameId]/page.tsx` →
-  `phone-screen.tsx` → `hooks/use-svoyak-public.ts` (broadcast plus polling) and
-  `use-svoyak-buzzer.ts` (reaction time and early presses: `lib/svoyak-buzzer-clock.ts`). The seat's
+  `phone-screen.tsx` (its look: `phone-face.tsx`) → `hooks/use-svoyak-public.ts` (broadcast plus
+  polling) and `use-svoyak-buzzer.ts` (reaction time and early presses: `lib/svoyak-buzzer-clock.ts`;
+  its words: `svoyak-phone-message.ts`). The seat's
   secret token is kept by `lib/svoyak-seat-store.ts`.
 - Packs: the editor saves the whole pack as JSON, read by `readPack` in
   `application/dtos/svoyak-pack.dto.ts` in the browser and again on the server
@@ -178,6 +184,8 @@ browser and server Realtime clients. Spec and plan:
   broadcast to everybody, so it never holds a question, an answer or a cell's type.
 - Every visible text is in `lib/svoyak-text.ts`, English and Russian; errors carry a code that
   chooses the text.
+- A whole game in a browser (TV, remote, three phones): `e2e/svoyak-game.spec.ts`. The unit tests don't
+  cover the two hooks that play the show and tell a phone its points; this spec does.
 - Timing with 12 scripted phones: `yarn svoyak:buzz-test` (`tests/load/README.md`), numbers in
   `docs/progress/findings/2026-12-24-svoyak-buzzer-timing.md`.
 

@@ -25,7 +25,7 @@ NEXT_PUBLIC_TURNSTILE_SITE_KEY="1x00000000000000000000AA"
 # Test host (any confirmed Supabase user can host); no password, hosts sign in by email
 TEST_ADMIN_EMAIL="your-test-user@example.com"
 
-# Who may host the svoyak mode: this test host's user id, for svoyak-pack-editor.spec.ts
+# Who may host the svoyak mode: this test host's user id, for the two svoyak specs
 SVOYAK_HOST_IDS="..."
 
 # Second host, used by admin-auth.spec.ts and yarn media:check-non-owner
@@ -106,6 +106,7 @@ against `yarn build && yarn start` (it uses whatever listens on port 3000).
 - **`player-reconnection.spec.ts`** - Player offline banner with answering disabled, then the banner clearing and answering re-enabled when the network returns
 - **`player-connection-status.spec.ts`** - Host view of player connection status, status transitions, API errors and quiz not found
 - **`svoyak-pack-editor.spec.ts`** - Pack editor: paste, edit, save, ticks kept after a new paste, and no silent loss of pasted text
+- **`svoyak-game.spec.ts`** - A whole svoyak game on a TV, a remote and three phones: warm-up, an early press, wrong, correct, round end, final table, with the TV's motion and sounds. Its game stays in the dev database, because the mode cannot delete one
 - **`supabase-clients.spec.ts`** - No duplicate GoTrueClient on the home page (anonymous) or the admin quizzes page (admin)
 
 ## Debugging Tips
