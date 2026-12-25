@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-query';
 import type {
   HostAction,
+  OpenClip,
   PublicView,
   RemoteView,
   SeatChange,
@@ -39,6 +40,16 @@ const isSameQuestion = (a: PublicView, b: PublicView): boolean =>
   a.question.theme === b.question.theme &&
   a.question.price === b.question.price;
 
+/** Whose clip is open changes with the answer; a refetch brings the new one. */
+const keptClip = (
+  shown: TvView | RemoteView,
+  next: PublicView
+): OpenClip | null =>
+  isSameQuestion(shown.public, next) &&
+  shown.public.question?.revealed === next.question?.revealed
+    ? shown.clip
+    : null;
+
 /**
  * The TV's view with a newer public part. Drops what belongs to another
  * question, and an answer that an undo has hidden again.
@@ -49,6 +60,8 @@ export const tvWithPublic = (shown: TvView, next: PublicView): TvView => {
     public: next,
     questionText: same ? shown.questionText : null,
     answer: same && next.question?.revealed ? shown.answer : null,
+    clip: keptClip(shown, next),
+    loadAhead: shown.loadAhead,
   };
 };
 
@@ -68,6 +81,7 @@ export const remoteWithPublic = (
     canUndo: shown.canUndo,
     moving: shown.moving,
     slowLastWinner: shown.slowLastWinner,
+    clip: keptClip(shown, next),
   };
 };
 

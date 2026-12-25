@@ -77,11 +77,32 @@ export const PublicViewSchema = z.object({
     .nullable(),
 });
 
+/** The clip of the open question, or of its answer once revealed. */
+export const OpenClipSchema = z.object({
+  /** A new one means: play from the start. */
+  startId: z.string(),
+  /** By the host's keys. While a winner is judged the TV holds it anyway. */
+  playing: z.boolean(),
+  /** Seconds. */
+  from: z.number().optional(),
+  to: z.number().optional(),
+  /** Null when it was deleted from the pack. */
+  file: z
+    .object({ kind: z.enum(['image', 'video', 'sound']), url: z.string() })
+    .nullable(),
+});
+
 /** For the owner's TV: the open question, and its answer once revealed. */
 export const TvViewSchema = z.object({
   public: PublicViewSchema,
   questionText: z.string().nullable(),
   answer: z.string().nullable(),
+  clip: OpenClipSchema.nullable(),
+  /**
+   * Addresses of the round's clips, those of answers too, so that a cell opens
+   * without a wait. In an order that says nothing about the cells.
+   */
+  loadAhead: z.array(z.string()),
 });
 
 /** For the host only: the answer is there from the start. */
@@ -103,6 +124,7 @@ export const RemoteViewSchema = z.object({
   moving: z.array(z.string()),
   /** The switch that makes the last winner start later. */
   slowLastWinner: z.boolean(),
+  clip: OpenClipSchema.nullable(),
 });
 
 /**
@@ -129,7 +151,7 @@ const VersionSchema = z.int().min(0);
 const IndexSchema = z.int().min(0);
 const MAX_SCORE = 1_000_000;
 
-/** What the remote may send; the server alone names a winner. */
+/** What the remote and the TV may send; the server alone names a winner. */
 export const HostActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('warmUp') }),
   z.object({ type: z.literal('start'), chooser: IdSchema }),
@@ -142,6 +164,10 @@ export const HostActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('judge'), correct: z.boolean() }),
   z.object({ type: z.literal('nobodyKnows') }),
   z.object({ type: z.literal('backToBoard') }),
+  z.object({ type: z.literal('playClip') }),
+  z.object({ type: z.literal('pauseClip') }),
+  z.object({ type: z.literal('restartClip') }),
+  z.object({ type: z.literal('clipStarted'), startId: IdSchema }),
   z.object({ type: z.literal('setChooser'), seatId: IdSchema }),
   z.object({
     type: z.literal('setScore'),
@@ -206,5 +232,6 @@ export type PressResult = {
 export type SeatChange = z.infer<typeof ChangeSeatRequestSchema>;
 export type PublicSeat = z.infer<typeof PublicSeatSchema>;
 export type PublicView = z.infer<typeof PublicViewSchema>;
+export type OpenClip = z.infer<typeof OpenClipSchema>;
 export type TvView = z.infer<typeof TvViewSchema>;
 export type RemoteView = z.infer<typeof RemoteViewSchema>;

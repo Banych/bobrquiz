@@ -461,3 +461,104 @@ describe('an action that changes nothing', () => {
     expect(reduce(state, { type: 'setChooser', seatId: 'a' }, ctx)).toBe(state);
   });
 });
+
+describe('a clip in a question', () => {
+  /** 100 has a clip on both sides, 200 on the question only. */
+  const playClips = (actions: Action[]): GameState => {
+    const content = makePack();
+    const [first, second] = content.rounds[0].themes[0].cells;
+    Object.assign(first, { clip: { id: 'c1' }, answerClip: { id: 'c2' } });
+    Object.assign(second, { clip: { id: 'c3' } });
+    const ctx = makeContext();
+    // A pack with clips cannot start a game yet
+    return actions.reduce(
+      (state, action) =>
+        reduce(
+          state,
+          action,
+          action.type === 'start' ? ctx : { ...ctx, content }
+        ),
+      initialState
+    );
+  };
+  const started = (startId: string): Action => ({
+    type: 'clipStarted',
+    startId,
+  });
+  const play100 = [start('a'), open(0, 0)];
+  const playing = [...play100, started('o1')];
+
+  it('plays from the moment the cell opens, with the buzzer closed', () => {
+    expect(playClips(play100).question).toMatchObject({
+      clip: { startId: 'o1', playing: true },
+      opening: null,
+    });
+    expect(play([start('a'), open(0, 0)]).question).not.toHaveProperty('clip');
+  });
+
+  it('opens the buzzer when it starts on the TV, once', () => {
+    const state = playClips(playing);
+    expect(state.question?.opening).toEqual({ id: 'o2', openedAt: 1000 });
+    const again = reduce(state, started('o1') as HostAction, makeContext());
+    expect(again).toBe(state);
+  });
+
+  it.each([
+    ['another start', play100, 'old'],
+    ['no question', [start('a')], 'o1'],
+    ['a question without a clip', [start('a'), open(1, 0)], 'o1'],
+    ['a buzzer the host has opened', [...play100, openBuzzer], 'o1'],
+    ['the clip of a shown answer', [...play100, nobodyKnows], 'o2'],
+  ])('a report about %s changes nothing', (_, actions, startId) => {
+    const state = playClips(actions);
+    expect(reduce(state, started(startId) as HostAction, makeContext())).toBe(
+      state
+    );
+  });
+
+  it('is paused and played by the host, and stays the same start', () => {
+    const paused = playClips([...playing, { type: 'pauseClip' }]);
+    expect(paused.question?.clip).toEqual({ startId: 'o1', playing: false });
+    expect(reduce(paused, { type: 'pauseClip' }, makeContext())).toBe(paused);
+    const resumed = reduce(paused, { type: 'playClip' }, makeContext());
+    expect(resumed.question?.clip).toEqual({ startId: 'o1', playing: true });
+    expect(resumed.question?.opening).toEqual(paused.question?.opening);
+  });
+
+  it('from the start is a new start that plays, and keeps the buzzer', () => {
+    const state = playClips([
+      ...playing,
+      { type: 'pauseClip' },
+      { type: 'restartClip' },
+    ]);
+    expect(state.question?.clip).toEqual({ startId: 'o3', playing: true });
+    expect(state.question?.opening?.id).toBe('o2');
+  });
+
+  it('goes on after "Wrong" as the same start', () => {
+    const state = playClips([...playing, won('b', 'o2'), judge(false)]);
+    expect(state.question?.clip).toEqual({ startId: 'o1', playing: true });
+  });
+
+  it.each([
+    ['Correct', [won('b', 'o2'), judge(true)]],
+    ['Nobody knows', [nobodyKnows]],
+  ])("%s starts the answer's clip", (_, actions) => {
+    const state = playClips([...playing, ...actions]);
+    expect(state.question).toMatchObject({
+      revealed: true,
+      clip: { startId: 'o3', playing: true },
+    });
+  });
+
+  it("stops with the answer when the answer has none, and can't be played", () => {
+    const state = playClips([start('a'), open(0, 1), nobodyKnows]);
+    expect(state.question?.revealed).toBe(true);
+    expect(state.question).not.toHaveProperty('clip');
+    for (const type of ['playClip', 'pauseClip', 'restartClip'] as const) {
+      expect(() => reduce(state, { type }, makeContext())).toThrow(
+        expect.objectContaining({ code: 'notNow' })
+      );
+    }
+  });
+});

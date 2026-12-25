@@ -3,6 +3,7 @@ import type {
   PackClips,
   ReserveClipRequest,
   ReservedClip,
+  RoundClip,
 } from '@application/dtos/svoyak-clip.dto';
 import type {
   IClipStorage,
@@ -10,6 +11,7 @@ import type {
 } from '@domain/repositories/clip-storage';
 import type {
   ClipRecord,
+  GameRecord,
   ISvoyakRepository,
   PackRecord,
 } from '@domain/repositories/svoyak-repository';
@@ -25,6 +27,7 @@ import {
   UNFINISHED_CLIP_MS,
 } from '@domain/svoyak/clip';
 import { SvoyakError } from '@domain/svoyak/error';
+import { isBeforeStart } from '@domain/svoyak/state';
 
 type Deps = {
   mayHost: (userId: string) => boolean;
@@ -54,6 +57,27 @@ export class SvoyakClipService {
     return { clips: clips.map((clip) => this.toView(clip)), usedBytes };
   }
 
+  /**
+   * The files that the current round of a game uses. A clip that was deleted
+   * from the pack meanwhile is missing.
+   */
+  async ofRound({ packId, content, state }: GameRecord): Promise<RoundClip[]> {
+    const round = content.rounds[state.round];
+    if (packId === null || !round || isBeforeStart(state)) return [];
+    const used = new Set(
+      clipRefs({ ...content, rounds: [round] }).map(({ id }) => id)
+    );
+    // The screens ask every 2 s, and most rounds have no clips
+    if (used.size === 0) return [];
+    const clips = await this.repo.listReadyClips(packId);
+    return clips
+      .filter(({ id }) => used.has(id))
+      .map((clip) => {
+        const { id, kind, url } = this.toView(clip);
+        return { id, kind, url };
+      });
+  }
+
   /** Takes the space and gives the address to send the file to. */
   async reserve(
     ownerId: string,
@@ -64,8 +88,9 @@ export class SvoyakClipService {
     if (!isClipContentType(contentType)) throw wrongType();
     if (bytes > MAX_CLIP_BYTES) throw tooBig();
 
-    const before = new Date(this.deps.now() - UNFINISHED_CLIP_MS);
-    await this.discard(await this.repo.listUnfinishedClips(ownerId, before));
+    await this.discard(
+      await this.repo.listUnfinishedClips(ownerId, this.cleanupLimit())
+    );
 
     const path = clipPath(packId, this.deps.newId(), contentType);
     // First, so that a failure here takes no space
@@ -99,19 +124,29 @@ export class SvoyakClipService {
       await this.discard([clip]);
       throw arrived;
     }
-    // False when it was deleted meanwhile
-    if (!(await this.repo.finishClip(clip.id, arrived.bytes))) throw notFound();
+    const isFinished = await this.repo.finishClip(
+      clip.id,
+      arrived.bytes,
+      this.cleanupLimit()
+    );
+    // It was deleted meanwhile, or is about to be
+    if (!isFinished) throw notFound();
     return this.toView(arrived);
   }
 
   /** Also cancels an upload. */
   async remove(ownerId: string, packId: string, clipId: string): Promise<void> {
-    const pack = await this.requirePack(ownerId, packId);
+    await this.requirePack(ownerId, packId);
     const clip = await this.requireClip(packId, clipId);
-    if (clipRefs(pack.content).some(({ id }) => id === clipId)) {
+    if (!(await this.repo.releaseClip(packId, clipId))) {
       throw new SvoyakError('clipInUse', 'The saved pack uses this clip');
     }
     await this.discard([clip]);
+  }
+
+  /** Unfinished clips reserved before this are deleted. */
+  private cleanupLimit(): Date {
+    return new Date(this.deps.now() - UNFINISHED_CLIP_MS);
   }
 
   /** The files first: when that fails, the rows are there to try again. */

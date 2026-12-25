@@ -9,6 +9,7 @@ import {
   toRemoteView,
   toTvView,
 } from '@application/mappers/svoyak-views';
+import type { RoundClip } from '@application/dtos/svoyak-clip.dto';
 import type {
   GameRecord,
   SeatRecord,
@@ -89,6 +90,14 @@ const markedContent = (): PackContent => {
   };
 };
 
+/** The files of round 1, as the service finds them: by cell, not by address. */
+const CLIPS: RoundClip[] = ['0-0-0', '0-0-1', '0-1-0', '0-1-1'].flatMap(
+  (place) => [
+    { id: `C-${place}`, kind: 'sound', url: `https://files/C-${place}.mp3` },
+    { id: `D-${place}`, kind: 'video', url: `https://files/D-${place}.mp4` },
+  ]
+);
+
 const makeSeat = (id: string, name: string, tested = false): SeatRecord => ({
   id,
   gameId: 'g1',
@@ -121,7 +130,19 @@ const makeGame = (
   ...over,
 });
 
-/** Plays with a normal pack: the rules refuse special cells for now. */
+/** Normal cells, each with a clip on both sides. */
+const packWithClips = (): PackContent => {
+  const pack = makePack(2);
+  const cells = pack.rounds.flatMap(({ themes }) =>
+    themes.flatMap((theme) => theme.cells)
+  );
+  for (const cell of cells) {
+    Object.assign(cell, { clip: { id: 'c' }, answerClip: { id: 'd' } });
+  }
+  return pack;
+};
+
+/** Plays with a normal pack: the rules refuse the rest at the start for now. */
 const play = (
   from: GameState,
   ...actions: (HostAction | SystemAction)[]
@@ -130,7 +151,7 @@ const play = (
     const { answered = [], winner: judged = null } = state.question ?? {};
     const openings = answered.length + (judged ? 1 : 0);
     return reduce(state, action, {
-      content: makePack(2),
+      content: action.type === 'start' ? makePack(2) : packWithClips(),
       seatIds: SEATS.map(({ id }) => id),
       now: 1000,
       newId: () => `opening-${openings + 1}`,
@@ -191,23 +212,27 @@ describe.each(PHASES)('what each view leaves out: %s', (_, state) => {
   });
 
   it('the TV gets the open question, and its answer once revealed', () => {
-    expect(markersIn(toTvView(game, SEATS))).toEqual([
+    const { loadAhead: _files, ...view } = toTvView(game, SEATS, CLIPS);
+    expect(markersIn(view)).toEqual([
       ...(isOpen ? ['Q-0-0-1'] : []),
-      ...(isRevealed ? ['A-0-0-1'] : []),
+      ...(isRevealed ? ['A-0-0-1', 'D-0-0-1'] : []),
+      ...(isOpen && !isRevealed ? ['C-0-0-1'] : []),
     ]);
   });
 
   it('the remote gets all texts of the open question only', () => {
-    expect(markersIn(toRemoteView(game, SEATS, []))).toEqual(
-      isOpen ? ['Q-0-0-1', 'A-0-0-1', 'N-0-0-1'] : []
+    expect(markersIn(toRemoteView(game, SEATS, [], CLIPS))).toEqual(
+      isOpen
+        ? ['Q-0-0-1', 'A-0-0-1', 'N-0-0-1', `${isRevealed ? 'D' : 'C'}-0-0-1`]
+        : []
     );
   });
 
   it('no view tells a cell type, its points, the owner or a token', () => {
     const views = [
       toPublicView(game, SEATS),
-      toTvView(game, SEATS),
-      toRemoteView(game, SEATS, []),
+      toTvView(game, SEATS, CLIPS),
+      toRemoteView(game, SEATS, [], CLIPS),
     ];
     for (const view of views) {
       expect(JSON.stringify(view)).not.toMatch(
@@ -219,8 +244,11 @@ describe.each(PHASES)('what each view leaves out: %s', (_, state) => {
   it('the schemas describe the views completely', () => {
     const views = [
       [PublicViewSchema, toPublicView(game, SEATS)],
-      [TvViewSchema, toTvView(game, SEATS)],
-      [RemoteViewSchema, toRemoteView(game, SEATS, [press('lena', 310, 1310)])],
+      [TvViewSchema, toTvView(game, SEATS, CLIPS)],
+      [
+        RemoteViewSchema,
+        toRemoteView(game, SEATS, [press('lena', 310, 1310)], CLIPS),
+      ],
     ] as const;
     for (const [schema, view] of views) {
       expect(schema.parse(view)).toEqual(view);
@@ -376,14 +404,14 @@ describe('the warm-up', () => {
     });
     const views = [
       publicView,
-      toTvView(game, SEATS),
-      toRemoteView(game, SEATS, []),
+      toTvView(game, SEATS, []),
+      toRemoteView(game, SEATS, [], []),
     ];
     for (const view of views) {
       expect(markersIn(view)).toEqual([]);
       expect(JSON.stringify(view)).not.toMatch(/Бобры|Еда|100|200/);
     }
-    expect(toTvView(game, SEATS)).toMatchObject({
+    expect(toTvView(game, SEATS, [])).toMatchObject({
       questionText: null,
       answer: null,
     });
@@ -403,7 +431,7 @@ describe('the slowed last winner', () => {
     const game = makeGame(next);
     const view = toPublicView(game, SEATS);
     expect(view.question?.slowed).toBe('lena');
-    expect(toRemoteView(game, SEATS, []).slowLastWinner).toBe(true);
+    expect(toRemoteView(game, SEATS, [], CLIPS).slowLastWinner).toBe(true);
     expect(JSON.stringify(view)).not.toMatch(/slowLastWinner|lastCorrect/);
   });
 
@@ -414,7 +442,7 @@ describe('the slowed last winner', () => {
     for (const state of [off, old]) {
       const game = makeGame(state);
       expect(toPublicView(game, SEATS).question?.slowed).toBeNull();
-      expect(toRemoteView(game, SEATS, []).slowLastWinner).toBe(false);
+      expect(toRemoteView(game, SEATS, [], CLIPS).slowLastWinner).toBe(false);
     }
   });
 });
@@ -422,18 +450,80 @@ describe('the slowed last winner', () => {
 describe('toTvView', () => {
   it('adds the open question to the public view', () => {
     const game = makeGame(winner);
-    expect(toTvView(game, SEATS)).toEqual({
+    expect(toTvView(game, SEATS, CLIPS)).toEqual({
       public: toPublicView(game, SEATS),
       questionText: 'Q-0-0-1',
       answer: null,
+      clip: {
+        startId: 'opening-1',
+        playing: true,
+        file: { kind: 'sound', url: 'https://files/C-0-0-1.mp3' },
+      },
+      loadAhead: expect.any(Array),
     });
+  });
+
+  it('lists the files to load ahead by address, once each', () => {
+    const twice = [...CLIPS, CLIPS[0]].reverse();
+    expect(toTvView(makeGame(board), SEATS, twice).loadAhead).toEqual(
+      ['C', 'D'].flatMap((side) =>
+        ['0-0-0', '0-0-1', '0-1-0', '0-1-1'].map(
+          (place) => `https://files/${side}-${place}.mp${side === 'C' ? 3 : 4}`
+        )
+      )
+    );
+  });
+
+  it('keeps that list the same through a question', () => {
+    const [before, during, after] = [board, question, revealed].map(
+      (state) => toTvView(makeGame(state), SEATS, CLIPS).loadAhead
+    );
+    expect(during).toEqual(before);
+    expect(after).toEqual(before);
+  });
+});
+
+describe('the open clip', () => {
+  const content = packWithClips();
+  content.rounds[0].themes[0].cells[1].clip = { id: 'C-0-0-1', from: 3, to: 9 };
+
+  it('has the seconds to play, and whether the host paused it', () => {
+    const paused = play(question, { type: 'pauseClip' });
+    const game = makeGame(paused, { content });
+    const clip = {
+      startId: 'opening-1',
+      playing: false,
+      from: 3,
+      to: 9,
+      file: { kind: 'sound', url: 'https://files/C-0-0-1.mp3' },
+    };
+    const views = [
+      toTvView(game, SEATS, CLIPS),
+      toRemoteView(game, SEATS, [], CLIPS),
+    ];
+    for (const view of views) expect(view.clip).toEqual(clip);
+    expect(TvViewSchema.parse(views[0])).toEqual(views[0]);
+  });
+
+  it('has no file when that was deleted from the pack', () => {
+    const game = makeGame(question, { content });
+    const view = toTvView(game, SEATS, []);
+    expect(view.clip).toMatchObject({ startId: 'opening-1', file: null });
+    expect(TvViewSchema.parse(view)).toEqual(view);
+  });
+
+  it('is nothing the phones hear of', () => {
+    const game = makeGame(question, { content });
+    expect(JSON.stringify(toPublicView(game, SEATS))).not.toMatch(
+      /clip|startId|https/i
+    );
   });
 });
 
 describe('toRemoteView', () => {
   it('has no note when the cell has none', () => {
     const game = makeGame(question, { content: makePack(2) });
-    expect(toRemoteView(game, SEATS, [])).toEqual({
+    expect(toRemoteView(game, SEATS, [], CLIPS)).toEqual({
       public: toPublicView(game, SEATS),
       questionText: 'Question for 200',
       answer: 'Answer for 200',
@@ -442,6 +532,7 @@ describe('toRemoteView', () => {
       canUndo: false,
       moving: [],
       slowLastWinner: false,
+      clip: null,
     });
   });
 
@@ -451,13 +542,13 @@ describe('toRemoteView', () => {
       moveOpen: seat.id !== 'lena',
     }));
     const game = makeGame({ ...board, removed: ['anya'] });
-    expect(toRemoteView(game, seats, []).moving).toEqual(['misha']);
+    expect(toRemoteView(game, seats, [], CLIPS).moving).toEqual(['misha']);
     expect(JSON.stringify(toPublicView(game, seats))).not.toMatch(/mov/i);
   });
 
   it('takes canUndo from the game', () => {
     const game = makeGame(board, { canUndo: true });
-    expect(toRemoteView(game, SEATS, []).canUndo).toBe(true);
+    expect(toRemoteView(game, SEATS, [], CLIPS).canUndo).toBe(true);
   });
 
   it('sorts presses by reaction, late ones last', () => {
@@ -466,7 +557,9 @@ describe('toRemoteView', () => {
       press('misha', 430, 1350),
       press('lena', 310, 1360),
     ];
-    expect(toRemoteView(makeGame(winner), SEATS, presses).presses).toEqual([
+    expect(
+      toRemoteView(makeGame(winner), SEATS, presses, CLIPS).presses
+    ).toEqual([
       { seatId: 'lena', reactionMs: 310, late: false },
       { seatId: 'misha', reactionMs: 430, late: false },
       { seatId: 'anya', reactionMs: 250, late: true },
@@ -475,7 +568,9 @@ describe('toRemoteView', () => {
 
   it('marks a press that would beat the winner already named as late', () => {
     const presses = [press('anya', 250, 1500), press('lena', 310, 1360)];
-    expect(toRemoteView(makeGame(winner), SEATS, presses).presses).toEqual([
+    expect(
+      toRemoteView(makeGame(winner), SEATS, presses, CLIPS).presses
+    ).toEqual([
       { seatId: 'lena', reactionMs: 310, late: false },
       { seatId: 'anya', reactionMs: 250, late: true },
     ]);
@@ -484,8 +579,8 @@ describe('toRemoteView', () => {
   it('ignores the press of a removed seat, also for who is late', () => {
     const state = play(buzzer, { type: 'removeSeat', seatId: 'misha' });
     const presses = [press('misha', 200, 1000), press('lena', 310, 1450)];
-    expect(toRemoteView(makeGame(state), SEATS, presses).presses).toEqual([
-      { seatId: 'lena', reactionMs: 310, late: false },
-    ]);
+    expect(
+      toRemoteView(makeGame(state), SEATS, presses, CLIPS).presses
+    ).toEqual([{ seatId: 'lena', reactionMs: 310, late: false }]);
   });
 });

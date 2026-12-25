@@ -32,6 +32,12 @@ export type ClipView = {
   url: string;
 };
 
+/**
+ * A file that the current round of a game uses. Without the name it had on the
+ * host's device: that can give an answer away.
+ */
+export type RoundClip = Pick<ClipView, 'id' | 'kind' | 'url'>;
+
 /** What the editor of a pack starts with. */
 export type PackClips = {
   /** Finished uploads of this pack, oldest first. */

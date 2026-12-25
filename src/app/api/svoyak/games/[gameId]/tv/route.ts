@@ -14,7 +14,8 @@ export async function GET(_request: Request, { params }: RouteContext) {
     await requireOwner(gameId);
     const { game, seats, settled } =
       await getServices().svoyakService.load(gameId);
-    const view = toTvView(game, seats);
+    const clips = await getServices().svoyakClipService.ofRound(game);
+    const view = toTvView(game, seats, clips);
     if (settled) await sendView(view.public);
     return NextResponse.json(view);
   } catch (error) {

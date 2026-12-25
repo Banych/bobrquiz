@@ -50,6 +50,19 @@ const APPLIES_TO_NEWEST: readonly HostAction['type'][] = [
   'removeSeat',
   'setTvLanguage',
   'setSlowLastWinner',
+  'playClip',
+  'pauseClip',
+  'restartClip',
+  // Names the start it is about
+  'clipStarted',
+];
+
+/** Undo steps over these, to the host's last move in the game. */
+const WITHOUT_UNDO: readonly HostAction['type'][] = [
+  'playClip',
+  'pauseClip',
+  'restartClip',
+  'clipStarted',
 ];
 
 /** The action was based on a version that is no longer the newest. */
@@ -322,7 +335,7 @@ export class SvoyakService {
         gameId,
         from: game.version,
         state,
-        keep: game.state,
+        ...(!WITHOUT_UNDO.includes(action.type) && { keep: game.state }),
         ...(content && { content }),
       });
       if (saved) return;

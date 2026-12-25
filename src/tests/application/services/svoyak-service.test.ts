@@ -754,6 +754,58 @@ describe('act', () => {
   });
 });
 
+describe('a clip in a game', () => {
+  /** On the board, with a clip in the 100 cell. A pack with one cannot start yet. */
+  const startWithClip = async () => {
+    const misha = await join('Миша');
+    await join('Лена');
+    await act({ type: 'start', chooser: misha.seatId });
+    const { state, version, content } = await game();
+    content.rounds[0].themes[0].cells[0].clip = { id: 'clip-1' };
+    await repo.saveState({ gameId, from: version, state, content });
+    const board = (await game()).state;
+    await act({ type: 'openCell', theme: 0, cell: 0 });
+    return { misha, board };
+  };
+  const question = async () => (await game()).state.question;
+  const startId = async () => (await question())?.clip?.startId ?? '';
+
+  it('opens the buzzer once, whatever version the TV has seen', async () => {
+    await startWithClip();
+    const { version } = await game();
+    const report = { type: 'clipStarted', startId: await startId() } as const;
+    await service.act(gameId, version - 1, report);
+    const opened = await game();
+    expect(opened.state.question?.opening).not.toBeNull();
+
+    await service.act(gameId, version - 1, report);
+    expect(await game()).toEqual(opened);
+  });
+
+  it('is paused in the newest state, when a winner was just found', async () => {
+    const { misha } = await startWithClip();
+    await act({ type: 'clipStarted', startId: await startId() });
+    const { version } = await game();
+    await pressAt(misha, 500, 300);
+    await passTime(450);
+    await service.act(gameId, version, { type: 'pauseClip' });
+    expect(await question()).toMatchObject({
+      clip: { playing: false },
+      winner: { seatId: misha.seatId },
+    });
+  });
+
+  it('one undo after everything the clip did returns to the board', async () => {
+    const { board } = await startWithClip();
+    await act({ type: 'clipStarted', startId: await startId() });
+    await act({ type: 'pauseClip' });
+    await act({ type: 'playClip' });
+    await act({ type: 'restartClip' });
+    await service.undo(gameId, (await game()).version);
+    expect((await game()).state).toEqual(board);
+  });
+});
+
 describe('undo', () => {
   it('takes back a wrong judgement, then the opening', async () => {
     const { misha } = await openGame();

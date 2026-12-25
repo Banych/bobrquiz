@@ -60,7 +60,10 @@ export class SvoyakPackService {
     await this.requireClips(ownerId, packId, content);
     const { title } = content;
     const pack = { id: packId, ownerId, title, content };
-    if (!(await this.repo.updatePack(pack))) throw notFound();
+    const result = await this.repo.updatePack(pack);
+    if (result === 'notFound') throw notFound();
+    // Deleted since the check above
+    if (result === 'clipMissing') throw clipMissing();
   }
 
   async remove(ownerId: string, packId: string): Promise<void> {

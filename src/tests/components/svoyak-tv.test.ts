@@ -33,6 +33,8 @@ const render = (
         public: views.at(-1) ?? first,
         questionText: 'Что строят бобры?',
         answer,
+        clip: null,
+        loadAhead: [],
       },
       show: rest.reduce(nextShow, firstShow(first)),
       text: svoyakText[language],

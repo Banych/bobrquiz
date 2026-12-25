@@ -178,6 +178,10 @@ browser and server Realtime clients. Spec and plan:
   a time, through `lib/svoyak-clip-upload.ts`), `clip-trim.tsx` with `lib/svoyak-clip-trim.ts`, and
   `clip-player.tsx`, meant for the TV too. A cell with a clip cannot be played yet. Check on dev:
   `yarn svoyak:check-clips` (the bucket only) and `e2e/svoyak-pack-editor.spec.ts` (the whole way).
+- A clip in a game (server only so far): `question.clip` in `state.ts` says which start plays. A new `startId`
+  means "from the start"; the TV reports it with `clipStarted`, which opens the buzzer. Undo skips the clip
+  actions (`WITHOUT_UNDO` in `svoyak-service.ts`). The TV and remote routes get the round's files from
+  `svoyakClipService.ofRound`, never with a file's name: it can give the answer away.
 - Seats: the remote's `seat-editor.tsx` → PATCH `games/[gameId]/seats/[seatId]` (host; the phone's own
   check is `seat/[seatId]`). A late guest's score stays on its seat until an action saves it: read
   scores through `withStartScores`.

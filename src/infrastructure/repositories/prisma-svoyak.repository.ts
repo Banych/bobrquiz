@@ -7,7 +7,7 @@ import {
   type SeatRecord,
 } from '@domain/repositories/svoyak-repository';
 import type { Press } from '@domain/svoyak/buzzer';
-import type { ClipContentType } from '@domain/svoyak/clip';
+import { clipRefs, type ClipContentType } from '@domain/svoyak/clip';
 import type { PackContent } from '@domain/svoyak/pack';
 import { isGameFull, type GameState } from '@domain/svoyak/state';
 import { prisma } from '@infrastructure/database/prisma/client';
@@ -82,6 +82,10 @@ const toClip = (row: SvoyakClip): ClipRecord => ({
   ready: row.ready,
 });
 
+const clipIdsIn = (content: PackContent): string[] => [
+  ...new Set(clipRefs(content).map(({ id }) => id)),
+];
+
 export class PrismaSvoyakRepository implements ISvoyakRepository {
   async createPack({
     limit,
@@ -121,12 +125,25 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
     ownerId,
     title,
     content,
-  }: PackRecord): Promise<boolean> {
-    const { count } = await prisma.svoyakPack.updateMany({
-      where: { id, ownerId },
-      data: { title, content },
-    });
-    return count > 0;
+  }: PackRecord): Promise<'saved' | 'notFound' | 'clipMissing'> {
+    const clipIds = clipIdsIn(content);
+    return prisma.$transaction(async (tx) => {
+      const [pack] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "svoyak_packs"
+        WHERE "id" = ${id} AND "ownerId" = ${ownerId}::uuid FOR UPDATE`;
+      if (!pack) return 'notFound';
+      if (clipIds.length > 0) {
+        const ready = await tx.svoyakClip.count({
+          where: { packId: id, ready: true, id: { in: clipIds } },
+        });
+        if (ready < clipIds.length) return 'clipMissing';
+      }
+      await tx.svoyakPack.updateMany({
+        where: { id, ownerId },
+        data: { title, content },
+      });
+      return 'saved';
+    }, TRANSACTION);
   }
 
   async deletePack(packId: string, ownerId: string): Promise<boolean> {
@@ -197,12 +214,31 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
     return clips.map(toClip);
   }
 
-  async finishClip(clipId: string, bytes: number): Promise<boolean> {
+  async finishClip(
+    clipId: string,
+    bytes: number,
+    since: Date
+  ): Promise<boolean> {
     const { count } = await prisma.svoyakClip.updateMany({
-      where: { id: clipId },
+      where: { id: clipId, createdAt: { gte: since } },
       data: { ready: true, bytes },
     });
     return count > 0;
+  }
+
+  async releaseClip(packId: string, clipId: string): Promise<boolean> {
+    return prisma.$transaction(async (tx) => {
+      const [pack] = await tx.$queryRaw<{ content: PackContent }[]>`
+        SELECT "content" FROM "svoyak_packs"
+        WHERE "id" = ${packId} FOR UPDATE`;
+      if (pack && clipIdsIn(pack.content).includes(clipId)) return false;
+      await tx.svoyakClip.updateMany({
+        where: { id: clipId, packId },
+        // Older than any `since`, so a check that still runs cannot finish it
+        data: { ready: false, createdAt: new Date(0) },
+      });
+      return true;
+    }, TRANSACTION);
   }
 
   async deleteClips(clipIds: string[]): Promise<void> {

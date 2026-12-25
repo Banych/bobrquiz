@@ -106,7 +106,13 @@ describe('nextShow', () => {
 });
 
 describe('isAnswerShown', () => {
-  const view = { public: right, questionText: 'Что?', answer: null };
+  const view = {
+    public: right,
+    questionText: 'Что?',
+    answer: null,
+    clip: null,
+    loadAhead: [],
+  };
   it('waits for the text of the answer', () => {
     expect(isAnswerShown(view)).toBe(false);
     expect(isAnswerShown({ ...view, answer: 'Плотины' })).toBe(true);
