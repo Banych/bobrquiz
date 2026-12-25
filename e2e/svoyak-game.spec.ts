@@ -84,6 +84,19 @@ const scoreOn = (screen: Locator, name: string) =>
 const colorOf = (element: Locator) =>
   element.evaluate((node) => getComputedStyle(node).backgroundColor);
 
+/**
+ * A server-rendered element looks ready before React listens to it, and what is
+ * typed or clicked until then is lost. React marks the element when it is.
+ */
+const untilInteractive = (element: Locator) =>
+  expect
+    .poll(() =>
+      element.evaluate((node) =>
+        Object.keys(node).some((key) => key.startsWith('__reactProps'))
+      )
+    )
+    .toBe(true);
+
 const openPhone = async (
   browser: Browser,
   code: string,
@@ -99,7 +112,9 @@ const openPhone = async (
   const phone = await context.newPage();
   const isRussian = locale === 'ru-RU';
   await phone.goto(`/svoyak?code=${code}`);
-  await phone.getByLabel(isRussian ? 'Твоё имя' : 'Your name').fill(name);
+  const nameBox = phone.getByLabel(isRussian ? 'Твоё имя' : 'Your name');
+  await untilInteractive(nameBox);
+  await nameBox.fill(name);
   await button(phone, isRussian ? 'Войти' : 'Join').click();
   await phone.waitForURL(/\/svoyak\/[\w-]+$/);
   await expect(area(phone)).toContainText(
@@ -136,6 +151,7 @@ test('a game from joining to the final table', async ({
   const tv = await context.newPage();
   await recordShow(tv);
   await tv.goto(`/host/svoyak/${gameId}/tv`);
+  await untilInteractive(button(tv, 'Start the show'));
   await button(tv, 'Start the show').click();
   await expect(tv.getByText('Waiting for players')).toBeVisible();
   const code = await tv.getByRole('heading', { level: 1 }).innerText();
@@ -186,6 +202,8 @@ test('a game from joining to the final table', async ({
     );
   }
   await button(remote, 'Correct').click();
+  // Else the lobby comes back by itself after 5 s
+  await button(remote, 'Stay').click();
   await expect(slide(tv, 'answer-slide')).toContainText('The beaver');
   await button(remote, 'Back to the lobby').click();
 
@@ -243,7 +261,6 @@ test('a game from joining to the final table', async ({
   await expect(area(cat)).toContainText('за 100');
   await expectPlayed(tv, 'press', 'tone 990');
   await button(remote, 'Correct').click();
-  // Else the board comes back by itself after 5 s
   await button(remote, 'Stay').click();
   await expect(area(cat)).toContainText('Верно');
   await expect(area(cat)).toContainText('+100');

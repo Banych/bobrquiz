@@ -1,4 +1,7 @@
-# Handover (2026-12-25): svoyak new look, PR 1 (TV and phones), for a cloud session
+# DONE: handover (2026-12-25), svoyak new look, PR 1 (TV and phones)
+
+**Do not continue from this file.** The plan below was approved and built on 2026-12-25; `progress.md` next to the
+buzzer plan has the record. "Decisions" and "Still open" may still help with PR 2.
 
 Start a Claude Code cloud session on `Banych/bobrquiz`, branch `docs/svoyak-editor-merged`, and say:
 "Read `.superpowers/handover-svoyak-pine.md` and continue from it."
