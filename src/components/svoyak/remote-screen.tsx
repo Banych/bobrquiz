@@ -451,6 +451,7 @@ function Board({ game, text, busy, run }: Controls) {
                 // A played key stays pushed in
                 className={cn(
                   'h-14 rounded-xl px-1 tabular-nums',
+                  price >= 100_000 && 'text-xs',
                   used &&
                     'translate-y-1 bg-pine-down shadow-none disabled:opacity-100'
                 )}

@@ -21,7 +21,7 @@ const geistMono = Geist_Mono({
 });
 
 /**
- * Only the svoyak mode uses it (`data-theme="pine"` in globals.css). It is
+ * Only the svoyak mode uses it (`pine` and `pine-light` in globals.css). It is
  * declared here, so that dialogs outside a screen have it too; without a
  * preload no other page downloads it.
  */

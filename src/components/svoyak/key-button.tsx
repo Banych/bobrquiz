@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { seatStyle } from './tv-seat-strip';
 
 const TONES = {
-  /** The one to tap next. */
+  /** The one to tap next. On dark pine it looks like a plain one. */
   main: 'bg-primary text-primary-foreground hover:bg-primary [--side:var(--pine-main-edge)]',
   plain:
     'bg-pine-key text-pine-key-ink hover:bg-pine-key [--side:var(--pine-edge)]',

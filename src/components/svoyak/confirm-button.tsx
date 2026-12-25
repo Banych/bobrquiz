@@ -66,13 +66,14 @@ export function ConfirmButton({
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription className="text-base">{detail}</DialogDescription>
         <div className="grid grid-cols-2 gap-3">
-          <KeyButton
-            tone="plain"
+          {/* Flat: on dark pine a plain key looks like the main one */}
+          <Button
+            variant="outline"
             onClick={() => setIsOpen(false)}
-            className="text-base"
+            className="h-14 rounded-2xl text-base font-bold whitespace-normal"
           >
             {cancel}
-          </KeyButton>
+          </Button>
           <KeyButton
             tone={variant === 'destructive' ? 'danger' : 'main'}
             onClick={() => {

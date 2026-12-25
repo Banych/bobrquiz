@@ -163,6 +163,7 @@ function CellButton({
       onClick={onClick}
       className={cn(
         'flex-col gap-0 rounded-xl px-0.5 text-base font-black tabular-nums sm:text-lg',
+        price >= 100_000 && 'text-xs',
         // The open one stays pushed in
         isSelected && 'translate-y-1 shadow-none active:shadow-none',
         isBad && 'border-2 border-destructive [--side:var(--destructive)]',
