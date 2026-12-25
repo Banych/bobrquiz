@@ -873,5 +873,5 @@ export function svoyakJoinPath(code: string, name: string): string | null; // sv
 - [x] Run `yarn test:e2e` on the join specs, because the quiz's form changed. Expected: PASS.
 - [x] Commit: `feat(svoyak): add the warm-up, one door and a slower last winner`
 - [ ] Verify, review, draft the PR and wait, as in Task 7. No migration. Then a two-round game on production from a pasted pack.
-- [ ] Update the spec's status line and the "Work index" in `docs/progress/PROGRESS.md`. Add an ADR: the mode has its own
+- [x] Update the spec's status line and the "Work index" in `docs/progress/PROGRESS.md`. Add an ADR: the mode has its own
   tables and one state per game, separate from the quiz.

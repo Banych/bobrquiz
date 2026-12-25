@@ -164,3 +164,5 @@ B2 reviews on f7bdf3b: security APPROVED, no findings; whole-branch APPROVED, 0 
 Final code of B2: 1700 passed, 1 skipped, exit 0; lint 0 errors, 5 warnings; build exit 0; e2e join and signed-out 9 of 9; browser round 9 of 9; test games deleted, server stopped
 PR text drafted in pr-b2.md, WAITING for the user's approval. Then: push, PR (label enhancement, assignee Banych), CI, merge after his go-ahead, two-round game on production from a pasted pack, Work index line
 PR text APPROVED (user, 2026-12-25: "yes, open the pull request"). Next: CI, then the merge after his go-ahead
+PR 189 MERGED (user, 2026-12-25: "yes, merge it"), merge commit c87dbc1, CI on master success, Vercel production deployment succeeded. Live checks: home, login, join and svoyak pages 200; /host/svoyak sends strangers to /login; the warm-up's texts are in the served code. Not tried on production: the warm-up itself, a pasted pack, the remote's new buttons
+Next: the two-round game on production from a pasted pack (needs the user's OK), then tick Task 10's last step; the user ends EJER and FQ6X with Finish; the real-phone test. Records are on docs/svoyak-warm-up-merged (local, not pushed)
