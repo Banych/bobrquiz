@@ -163,3 +163,4 @@ B2 reviews on f7bdf3b: security APPROVED, no findings; whole-branch APPROVED, 0 
 - Minor (deferred): no component tests for the new screen branches. Premise: the repository has no DOM test setup
 Final code of B2: 1700 passed, 1 skipped, exit 0; lint 0 errors, 5 warnings; build exit 0; e2e join and signed-out 9 of 9; browser round 9 of 9; test games deleted, server stopped
 PR text drafted in pr-b2.md, WAITING for the user's approval. Then: push, PR (label enhancement, assignee Banych), CI, merge after his go-ahead, two-round game on production from a pasted pack, Work index line
+PR text APPROVED (user, 2026-12-25: "yes, open the pull request"). Next: CI, then the merge after his go-ahead
