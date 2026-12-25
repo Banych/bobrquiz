@@ -13,7 +13,7 @@ import {
 import { cn } from '@/lib/utils';
 import type { ClipRef } from '@lib/svoyak-clip-trim';
 import type { SvoyakText } from '@lib/svoyak-text';
-import { ClipMedia, useClipPlayback } from './clip-player';
+import { ClipStage, useClipPlayback } from './clip-player';
 import { KeyButton, SMALL_KEY } from './key-button';
 import { QuestionText } from './question-text';
 
@@ -90,34 +90,17 @@ function ClipSlide({
   question: string;
   texts: SvoyakText['packs']['clips'];
 }) {
-  const playback = useClipPlayback(clipRef, true);
-  const { isPlaying, isBroken, position, duration } = playback;
-  const { from = 0, to = duration ?? 0 } = clipRef;
-  const played = to > from ? Math.min(1, (position - from) / (to - from)) : 0;
+  const playback = useClipPlayback(clipRef, { autoPlay: true });
+  const { isPlaying, isBroken } = playback;
   return (
     <>
       <div className="flex min-h-0 flex-1 items-center justify-center">
-        {isBroken ? (
-          <p role="status" className="text-[5cqmin] font-bold">
-            {texts.cannotPlay}
-          </p>
-        ) : null}
-        <ClipMedia
+        <ClipStage
           clip={clip}
+          part={clipRef}
           playback={playback}
-          className={cn('h-full w-full', isBroken && 'hidden')}
+          broken={texts.cannotPlay}
         />
-        {clip.kind === 'sound' && !isBroken ? (
-          <div
-            aria-hidden
-            className="h-[4cqmin] w-3/4 overflow-hidden rounded-full bg-foreground/25"
-          >
-            <div
-              className="h-full rounded-full bg-foreground"
-              style={{ width: `${Math.max(0, played) * 100}%` }}
-            />
-          </div>
-        ) : null}
       </div>
       <p
         className={cn(

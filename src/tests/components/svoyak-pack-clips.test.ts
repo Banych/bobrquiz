@@ -146,7 +146,7 @@ describe('the pack editor', () => {
 
   it('marks the cells with a clip by kind', () => {
     const html = editor('p');
-    expect(html).toContain('Beavers, 100, has a mistake, sound, picture"');
+    expect(html).toContain('"Beavers, 100, sound, picture"');
     expect(html).toContain('aria-label="Beavers, 200"');
   });
 

@@ -369,6 +369,12 @@ Each pack belongs to its host; someone else's pack is "not found", as with quizz
 - The remote has Play, Pause and From the start for the open clip. After a TV reload the clip
   waits, paused, and the TV asks for "Start the show" again. If a clip fails, the TV says so
   and the question goes on without it (my calls).
+- On the TV (my calls, approved by Vlad on 2026-12-25): the clip stays in its place while somebody answers, and
+  the player's colour fills in around it. The TV pauses a clip that was open when it was loaded, so a second TV
+  opened in the middle of a clip pauses the first. The tone for an open buzzer is left out when the clip opens
+  it, and an answer's clip waits a second for the sound of a right answer. A clip that cannot play does not open the
+  buzzer: the host does. "From the start" tries it again. Undoing something done before Pause, such as a score,
+  brings the clip back as it was then, so it may play again.
 - The editor has a preview that plays the clip as the TV will.
 
 ### Link on the right answer (Vlad)

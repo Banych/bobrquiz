@@ -11,19 +11,39 @@ let current: HTMLMediaElement | null = null;
 /** So near the end there is nothing left to hear. */
 const NEARLY_S = 0.05;
 
+type PlaybackOptions = {
+  autoPlay?: boolean;
+  /** The second to go on from, when it has played before. */
+  spot?: () => number | undefined;
+  /** It can be told to play now. */
+  onReady?: () => void;
+  /** It really plays, after any loading. */
+  onStarted?: () => void;
+  onStopped?: () => void;
+  onMoved?: (seconds: number) => void;
+};
+
 /**
  * Plays the part of a sound or a video from `from` to `to`. After the end,
  * "Play" starts it again. Give it a new `key` for another file.
  */
 export function useClipPlayback(
   { from = 0, to }: { from?: number; to?: number },
-  autoPlay = false
+  {
+    autoPlay = false,
+    spot,
+    onReady,
+    onStarted,
+    onStopped,
+    onMoved,
+  }: PlaybackOptions = {}
 ) {
   const media = useRef<HTMLMediaElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [position, setPosition] = useState(from);
   const [duration, setDuration] = useState<number | null>(null);
   const [isBroken, setIsBroken] = useState(false);
+  const [isRefused, setIsRefused] = useState(false);
 
   // Often enough to stop at the tenth: `timeupdate` comes 4 times a second
   useEffect(() => {
@@ -42,21 +62,33 @@ export function useClipPlayback(
     if (media.current) media.current.currentTime = seconds;
     setPosition(seconds);
   };
+  const isOver = (): boolean => {
+    const element = media.current;
+    if (!element) return false;
+    const { ended, currentTime } = element;
+    return ended || (to !== undefined && currentTime >= to - NEARLY_S);
+  };
+  const tellMoved = () => {
+    if (media.current) onMoved?.(media.current.currentTime);
+  };
+  const onStop = () => {
+    setIsPlaying(false);
+    tellMoved();
+    onStopped?.();
+  };
   const play = async () => {
     const element = media.current;
     if (!element) return;
-    const at = element.currentTime;
-    const isPast = element.ended || (to !== undefined && at >= to - NEARLY_S);
-    if (isPast || at < from - NEARLY_S) seek(from);
+    if (isOver() || element.currentTime < from - NEARLY_S) seek(from);
     if (current !== element) current?.pause();
     current = element;
     try {
       await element.play();
     } catch (error) {
-      // Others only say that it did not start: a pause, or a rule of the browser
-      if (error instanceof DOMException && error.name === 'NotSupportedError') {
-        setIsBroken(true);
-      }
+      // Another one only says that a pause came first
+      if (!(error instanceof DOMException)) return;
+      if (error.name === 'NotSupportedError') setIsBroken(true);
+      if (error.name === 'NotAllowedError') setIsRefused(true);
     }
   };
 
@@ -66,9 +98,12 @@ export function useClipPlayback(
     /** Null until known; infinite when the file does not tell. */
     duration,
     isBroken,
+    /** The browser wants a click first. */
+    isRefused,
     seek,
     play,
     pause: () => media.current?.pause(),
+    isOver,
     restart: () => {
       seek(from);
       return play();
@@ -76,15 +111,24 @@ export function useClipPlayback(
     onBroken: () => setIsBroken(true),
     media: {
       ref: media,
-      onPlay: () => setIsPlaying(true),
-      onPause: () => setIsPlaying(false),
-      onEnded: () => setIsPlaying(false),
+      onPlay: () => {
+        setIsPlaying(true);
+        setIsRefused(false);
+      },
+      onPlaying: () => onStarted?.(),
+      onPause: onStop,
+      onEnded: onStop,
       // Frames stop in a hidden tab, and the sound goes on
-      onTimeUpdate: () => stopAtEnd(media.current, to),
+      onTimeUpdate: () => {
+        stopAtEnd(media.current, to);
+        tellMoved();
+      },
       onDurationChange: () => setDuration(media.current?.duration ?? null),
       onLoadedMetadata: () => {
-        if (from > 0) seek(from);
+        const at = spot?.() ?? from;
+        if (at > 0) seek(at);
         if (autoPlay) void play();
+        onReady?.();
       },
       onError: () => setIsBroken(true),
     },
@@ -100,13 +144,59 @@ const stopAtEnd = (
 
 export type ClipPlayback = ReturnType<typeof useClipPlayback>;
 
+/** A clip as large as its box: a sound shows how far it is. */
+export function ClipStage({
+  clip,
+  part: { from = 0, to },
+  playback,
+  broken,
+}: {
+  clip: ShownClip;
+  part: { from?: number; to?: number };
+  playback: ClipPlayback;
+  /** Said when it does not play. */
+  broken: string;
+}) {
+  const { isBroken, position, duration } = playback;
+  const end = to ?? duration ?? 0;
+  const played = end > from ? Math.min(1, (position - from) / (end - from)) : 0;
+  return (
+    <>
+      {isBroken ? (
+        <p role="status" className="text-[5cqmin] font-bold">
+          {broken}
+        </p>
+      ) : null}
+      <ClipMedia
+        clip={clip}
+        playback={playback}
+        className={cn('h-full w-full', isBroken && 'hidden')}
+      />
+      {clip.kind === 'sound' && !isBroken ? (
+        <div
+          aria-hidden
+          className="h-[4cqmin] w-3/4 overflow-hidden rounded-full bg-current/25"
+        >
+          <div
+            className="h-full rounded-full bg-current"
+            style={{ width: `${Math.max(0, played) * 100}%` }}
+          />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** `name` is what a screen reader says. */
+type ShownClip = Pick<ClipView, 'kind' | 'url' | 'name'>;
+
 /** The picture or the video; a sound has nothing to see. */
 export function ClipMedia({
   clip: { kind, url, name },
   playback: { media, onBroken },
   className,
 }: {
-  clip: ClipView;
+  clip: ShownClip;
   playback: ClipPlayback;
   className?: string;
 }) {

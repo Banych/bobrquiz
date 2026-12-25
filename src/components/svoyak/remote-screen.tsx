@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type {
   HostAction,
   Language,
+  OpenClip,
   PublicSeat,
   PublicView,
   RemoteView,
@@ -42,6 +43,7 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
   const { act, undo, changeSeat, busy, errorCode } = useSvoyakActions(gameId);
   const autoReturn = useAutoReturn(
     view?.public.version,
+    !!view?.clip?.file,
     (from) =>
       // Refused when anything was tapped meanwhile, which is what the host wants
       void act(from, { type: 'backToBoard' }, { quietWhenStale: true })
@@ -538,6 +540,10 @@ function Question({
         </Section>
       ) : null}
 
+      {view.clip && !winner ? (
+        <ClipKeys clip={view.clip} text={text} busy={busy} run={run} />
+      ) : null}
+
       {winner ? (
         <>
           <p
@@ -567,7 +573,9 @@ function Question({
       ) : (
         <>
           {question.openingId ? (
-            <p className="text-center text-lg font-semibold">
+            // As high as the key it replaces: a clip opens the buzzer by itself,
+            // and "Nobody knows" must not move under a finger
+            <p className="flex h-24 items-center justify-center text-lg font-semibold">
               {text.remote.buzzerOpen}
             </p>
           ) : (
@@ -590,6 +598,36 @@ function Question({
           </KeyButton>
         </>
       )}
+    </div>
+  );
+}
+
+/** Not while somebody answers: the TV holds the clip then. */
+function ClipKeys({
+  clip: { file, playing },
+  text,
+  busy,
+  run,
+}: Pick<Controls, 'text' | 'busy' | 'run'> & { clip: OpenClip }) {
+  if (!file) return <p className="font-semibold">{text.tv.noClip}</p>;
+  if (file.kind === 'image') return null;
+  const { play, pause, fromStart } = text.packs.clips;
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <KeyButton
+        tone="plain"
+        disabled={busy}
+        onClick={() => void run({ type: playing ? 'pauseClip' : 'playClip' })}
+      >
+        {playing ? pause : play}
+      </KeyButton>
+      <KeyButton
+        tone="plain"
+        disabled={busy}
+        onClick={() => void run({ type: 'restartClip' })}
+      >
+        {fromStart}
+      </KeyButton>
     </div>
   );
 }

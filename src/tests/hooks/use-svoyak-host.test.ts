@@ -50,9 +50,15 @@ describe('tvWithPublic', () => {
     expect(tvWithPublic(shown, revealed).answer).toBe('Плотины');
   });
 
-  it('drops the clip when the answer is shown, or hidden again', () => {
+  it('keeps the clip until the answer arrives, so that nothing jumps', () => {
     const revealed = makeQuestionView({ revealed: true });
-    expect(tvWithPublic(tv(), revealed).clip).toBeNull();
+    const waiting = tvWithPublic(tv(), revealed);
+    expect(waiting).toMatchObject({ answer: null, clip });
+    expect(tvWithPublic(waiting, revealed).clip).toEqual(clip);
+  });
+
+  it('drops the clip when the answer is hidden again', () => {
+    const revealed = makeQuestionView({ revealed: true });
     expect(tvWithPublic(tv(revealed), makeQuestionView(open)).clip).toBeNull();
     expect(remoteWithPublic(remote(), revealed).clip).toBeNull();
   });

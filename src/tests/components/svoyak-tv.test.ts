@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PublicView } from '@application/dtos/svoyak.dto';
+import type { OpenClip, PublicView } from '@application/dtos/svoyak.dto';
 import { TvPhase } from '@components/svoyak/tv-screen';
 import { firstShow, nextShow } from '@lib/svoyak-show';
 import { svoyakText } from '@lib/svoyak-text';
@@ -24,7 +24,8 @@ const right = makeQuestionView(
 const render = (
   views: [PublicView, ...PublicView[]],
   answer: string | null = null,
-  language: 'en' | 'ru' = 'en'
+  language: 'en' | 'ru' = 'en',
+  clip: OpenClip | null = null
 ): string => {
   const [first, ...rest] = views;
   return renderToStaticMarkup(
@@ -33,8 +34,16 @@ const render = (
         public: views.at(-1) ?? first,
         questionText: 'Что строят бобры?',
         answer,
-        clip: null,
+        clip,
         loadAhead: [],
+      },
+      clips: {
+        isWaiting: false,
+        addressOf: (url) => `blob:${url}`,
+        spotOf: () => undefined,
+        onMoved: vi.fn(),
+        onStarted: vi.fn(),
+        onStopped: vi.fn(),
       },
       show: rest.reduce(nextShow, firstShow(first)),
       text: svoyakText[language],
@@ -155,6 +164,65 @@ describe('the TV', () => {
     const html = render([open, pressed, last], 'Плотины');
     expect(layer(html, 'drain')).toContain(LENA);
     expect(layer(html, 'answer-slide')).not.toContain(LENA);
+  });
+
+  describe('with a clip', () => {
+    const clipOf = (
+      kind: 'sound' | 'video' | 'image',
+      startId = 's1'
+    ): OpenClip => ({
+      startId,
+      playing: true,
+      file: { kind, url: `https://files/${kind}` },
+    });
+
+    it('plays the loaded file, with the question below', () => {
+      const html = render([open], null, 'en', clipOf('sound'));
+      expect(html).toContain('<audio src="blob:https://files/sound"');
+      expect(html).toContain('Что строят бобры?');
+      expect(html).toContain('Press!');
+      expect(render([open], null, 'en', clipOf('video'))).toContain('<video');
+    });
+
+    it('stays above the colour of the one who answers', () => {
+      const html = render([open, pressed], null, 'en', clipOf('image'));
+      expect(layer(html, 'press')).toContain(LENA);
+      expect(html.indexOf('data-m="clip"')).toBeGreaterThan(
+        html.indexOf('data-m="press"')
+      );
+      expect(count(html, '<img')).toBe(1);
+      expect(html).toContain('alt="Picture for the question"');
+      expect(html).toContain('Что строят бобры?');
+    });
+
+    it('of the answer is shown with the answer and the points', () => {
+      const html = render(
+        [open, pressed, right],
+        'Плотины',
+        'en',
+        clipOf('image', 's2')
+      );
+      expect(html).toContain('alt="Picture for the answer"');
+      expect(html).toContain('Плотины');
+      expect(html).toContain('Лена +200');
+    });
+
+    it('is smaller above many players', () => {
+      const heights = [12, 24, 30].map((players) => {
+        const view = { ...open, seats: crowd(players) };
+        const html = render([view], null, 'en', clipOf('image'));
+        return layer(html, 'clip')?.match(/ h-\[(\d+)vmin\]/)?.[1];
+      });
+      expect(heights).toEqual(['48', '42', '36']);
+    });
+
+    it('says when the file was deleted, and the question goes on', () => {
+      const gone = { ...clipOf('sound'), file: null };
+      const html = render([open], null, 'en', gone);
+      expect(html).toContain('This clip cannot be played');
+      expect(html).toContain('Что строят бобры?');
+      expect(html).not.toContain('<audio');
+    });
   });
 
   it('uses its own texts in the warm-up', () => {

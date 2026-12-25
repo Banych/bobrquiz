@@ -115,7 +115,7 @@ read. Someone else's pack or clip is the same 404 as a missing one.
 - A cell gets `clip` and `answerClip`: `{ id, from?, to? }`, the type that `domain/svoyak/pack.ts` already has.
   `from` and `to` are seconds with one decimal, and `to` is later than `from` (my call: a whole second is too
   coarse for a melody). A picture has neither.
-- **A cell with a clip counts as "Cannot be played yet" until C3 (my call),** the rule for everything that is
+- **A cell with a clip counted as "Cannot be played yet" until C3 (my call; C3's screens lifted it on 2026-12-25),** the rule for everything that is
   not built. A pack with clips can be saved and previewed, but no game can start from it. Without this,
   its sound questions would be silent.
 - "Show the pack as text" leaves clips out, like the ticks. A pasted pack keeps a clip where question and

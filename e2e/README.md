@@ -106,7 +106,7 @@ against `yarn build && yarn start` (it uses whatever listens on port 3000).
 - **`player-reconnection.spec.ts`** - Player offline banner with answering disabled, then the banner clearing and answering re-enabled when the network returns
 - **`player-connection-status.spec.ts`** - Host view of player connection status, status transitions, API errors and quiz not found
 - **`svoyak-pack-editor.spec.ts`** - Pack editor: paste, edit, save, ticks kept after a new paste, no silent loss of pasted text, and clips: a real upload to the dev bucket (`fixtures/melody.mp3`, a generated tone), trim, preview, cancel, delete
-- **`svoyak-game.spec.ts`** - A whole svoyak game on a TV, a remote and three phones: warm-up, an early press, wrong, correct, round end, final table, with the TV's motion and sounds. Its game stays in the dev database, because the mode cannot delete one
+- **`svoyak-game.spec.ts`** - A whole svoyak game on a TV, a remote and three phones: warm-up, an early press, wrong, correct, round end, final table, with the TV's motion and sounds; and a second game with a sound, a picture and a deleted clip, uploaded to the dev bucket. Its games stay in the dev database, because the mode cannot delete one
 - **`supabase-clients.spec.ts`** - No duplicate GoTrueClient on the home page (anonymous) or the admin quizzes page (admin)
 
 ## Debugging Tips

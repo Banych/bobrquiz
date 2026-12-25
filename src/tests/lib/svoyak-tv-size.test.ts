@@ -4,6 +4,7 @@ import {
   messageSize,
   priceSize,
   stripColumns,
+  stripRows,
 } from '@lib/svoyak-tv-size';
 
 const vwOf = (size: string): number => Number(/, ([\d.]+)vw/.exec(size)?.[1]);
@@ -67,4 +68,17 @@ describe('messageSize', () => {
       6.81
     );
   });
+});
+
+describe('stripRows', () => {
+  it.each([
+    [0, 1],
+    [12, 1],
+    [13, 2],
+    [24, 2],
+    [25, 3],
+    [30, 3],
+  ])('puts %i players in %i rows', (seats, rows) =>
+    expect(stripRows(seats)).toBe(rows)
+  );
 });

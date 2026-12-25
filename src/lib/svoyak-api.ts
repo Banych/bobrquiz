@@ -122,11 +122,45 @@ const mayWorkLater = (error: unknown): boolean =>
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** Up to three times. Only for what may safely arrive twice. */
+async function withRetries<T>(
+  request: () => Promise<T>,
+  wait: (ms: number) => Promise<void>
+): Promise<T> {
+  for (let retry = 0; ; retry += 1) {
+    try {
+      return await request();
+    } catch (error) {
+      if (retry === RETRY_AFTER_MS.length || !mayWorkLater(error)) throw error;
+      await wait(RETRY_AFTER_MS[retry]);
+    }
+  }
+}
+
+/**
+ * From the TV: opens the buzzer. It names the start it is about, so a repeat or
+ * a late one changes nothing.
+ */
+export const reportClipStarted = (
+  gameId: string,
+  from: number,
+  startId: string,
+  wait: (ms: number) => Promise<void> = sleep
+): Promise<unknown> =>
+  withRetries(
+    () =>
+      postSvoyak(gamePath(gameId, '/actions'), {
+        from,
+        action: { type: 'clipStarted', startId },
+      }),
+    wait
+  );
+
 /**
  * Sends one touch, up to three times. The server keeps the first press of a
  * seat for an opening, so a repeat cannot count twice.
  */
-export async function sendPress(
+export function sendPress(
   {
     gameId,
     seat,
@@ -140,17 +174,14 @@ export async function sendPress(
   },
   wait: (ms: number) => Promise<void> = sleep
 ): Promise<PressResult> {
-  for (let retry = 0; ; retry += 1) {
-    try {
-      return await postSvoyak<PressResult>(
+  return withRetries(
+    () =>
+      postSvoyak<PressResult>(
         gamePath(gameId, '/press'),
         { seatId: seat.seatId, openingId, reactionMs },
         seatHeader(seat),
         PRESS_TIMEOUT_MS
-      );
-    } catch (error) {
-      if (retry === RETRY_AFTER_MS.length || !mayWorkLater(error)) throw error;
-      await wait(RETRY_AFTER_MS[retry]);
-    }
-  }
+      ),
+    wait
+  );
 }

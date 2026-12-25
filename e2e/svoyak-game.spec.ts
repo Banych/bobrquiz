@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import {
   expect as baseExpect,
   test,
@@ -306,4 +307,203 @@ test('a game from joining to the final table', async ({
   await expect(area(ann)).toContainText('The game is over');
 
   for (const phone of Object.values(phones)) await phone.context().close();
+});
+
+/** Uploads a fixture as the pack editor does, and answers the clip's id. */
+const addClip = async (
+  { request }: Page,
+  pack: string,
+  name: string,
+  contentType: string
+): Promise<{ id: string; url: string }> => {
+  const file = readFileSync(`e2e/fixtures/${name}`);
+  const path = `/api/svoyak/packs/${pack}/clips`;
+  const reserved = await request.post(path, {
+    data: { name, bytes: file.length, contentType },
+  });
+  expect(reserved.status(), await reserved.text()).toBe(200);
+  const { clipId, uploadUrl } = (await reserved.json()) as {
+    clipId: string;
+    uploadUrl: string;
+  };
+  const sent = await request.put(uploadUrl, {
+    headers: { 'content-type': contentType },
+    data: file,
+  });
+  expect(sent.ok(), await sent.text()).toBe(true);
+  const ready = await request.post(`${path}/${clipId}/ready`, { data: {} });
+  expect(ready.status(), await ready.text()).toBe(200);
+  return (await ready.json()) as { id: string; url: string };
+};
+
+const soundOn = (tv: Page) =>
+  tv
+    .locator('[data-m="clip"] audio')
+    .evaluate(({ paused, currentTime }: HTMLAudioElement) => ({
+      paused,
+      currentTime,
+    }));
+const expectSound = (tv: Page, state: 'playing' | 'paused') =>
+  expect
+    .poll(async () => (await soundOn(tv)).paused, { message: state })
+    .toBe(state === 'paused');
+
+test('questions with a sound, a picture, a broken and a deleted clip', async ({
+  browser,
+  context,
+  page: remote,
+}) => {
+  test.setTimeout(240_000);
+
+  const packWith = (...clips: object[]) => {
+    const cells = clips.map((clip, at) => ({
+      price: (at + 1) * 100,
+      question: `Question ${at + 1}`,
+      answer: `Answer ${at + 1}`,
+      ...clip,
+    }));
+    const rounds = [{ name: 'Round 1', themes: [{ name: 'Music', cells }] }];
+    return { json: JSON.stringify({ title: 'E2E clips', rounds }) };
+  };
+  const { request } = remote;
+  const saved = await request.post('/api/svoyak/packs', {
+    data: packWith({}, {}, {}, {}),
+  });
+  expect(saved.status(), await saved.text()).toBe(200);
+  const pack = ((await saved.json()) as { packId: string }).packId;
+  packId = pack;
+  const long = await addClip(remote, pack, 'melody-long.mp3', 'audio/mpeg');
+  const short = await addClip(remote, pack, 'melody.mp3', 'audio/mpeg');
+  const picture = await addClip(remote, pack, 'picture.png', 'image/png');
+  const broken = await addClip(remote, pack, 'melody.mp3', 'audio/mpeg');
+  const replaced = await request.put(`/api/svoyak/packs/${pack}`, {
+    data: packWith(
+      { clip: { id: long.id, from: 1 }, answerClip: { id: short.id } },
+      { clip: { id: picture.id } },
+      { clip: { id: broken.id } },
+      { clip: { id: long.id } }
+    ),
+  });
+  expect(replaced.status(), await replaced.text()).toBe(200);
+  const created = await request.post('/api/svoyak/games', {
+    data: { packId: pack, tvLanguage: 'en' },
+  });
+  expect(created.status(), await created.text()).toBe(200);
+  const { gameId } = (await created.json()) as { gameId: string };
+
+  const tv = await context.newPage();
+  await recordShow(tv);
+  await tv.route(broken.url, (route) => route.abort());
+  const startShow = async () => {
+    await untilInteractive(button(tv, 'Start the show'));
+    await button(tv, 'Start the show').click();
+  };
+  await tv.goto(`/host/svoyak/${gameId}/tv`);
+  await startShow();
+  await expect(tv.getByText('Waiting for players')).toBeVisible();
+  const code = await tv.getByRole('heading', { level: 1 }).innerText();
+  await remote.goto(`/host/svoyak/${gameId}/remote`);
+  const ann = await openPhone(browser, code, 'Ann', 'en-US');
+  const bob = await openPhone(browser, code, 'Bob', 'en-US');
+  await remote.getByRole('combobox', { name: 'Who chooses' }).click();
+  await remote.getByRole('option', { name: 'Ann' }).click();
+  await button(remote, 'Start the game').click();
+  await expect(tv.getByText('Ann chooses')).toBeVisible();
+  await expectPlayed(tv, 'key');
+
+  // The sound starts by itself, from its own start, and opens the buzzer
+  await button(remote, 'Music, 100').click();
+  await expectSound(tv, 'playing');
+  expect((await soundOn(tv)).currentTime).toBeGreaterThanOrEqual(1);
+  await expect(tv.getByRole('status')).toHaveText('Press!');
+  await expect(slide(tv, 'question')).toContainText('Question 1');
+
+  // A press holds it, and it goes on from there after a wrong answer
+  await expect(roundKey(bob)).toHaveText('Press');
+  await area(bob).click();
+  await expect(tv.getByTestId('svoyak-winner')).toHaveText('Bob');
+  await expectSound(tv, 'paused');
+  const heldAt = (await soundOn(tv)).currentTime;
+  await expect(button(remote, 'Pause')).toHaveCount(0);
+  // The sound itself was the signal to press
+  const heard = await tv.evaluate(() => (window as unknown as Recorded).played);
+  expect(heard).toContain('tone 990');
+  expect(heard).not.toContain('tone 880');
+  await button(remote, 'Wrong').click();
+  await expectSound(tv, 'playing');
+  expect((await soundOn(tv)).currentTime).toBeGreaterThanOrEqual(heldAt);
+
+  // The keys of the remote
+  await button(remote, 'Pause').click();
+  await expectSound(tv, 'paused');
+  const pausedAt = (await soundOn(tv)).currentTime;
+  await button(remote, 'Play').click();
+  await expectSound(tv, 'playing');
+  expect((await soundOn(tv)).currentTime).toBeGreaterThanOrEqual(pausedAt);
+  await button(remote, 'From the start').click();
+  await expect
+    .poll(async () => (await soundOn(tv)).currentTime)
+    .toBeLessThan(pausedAt);
+  await expectSound(tv, 'playing');
+
+  // A TV that was loaded again waits for the host
+  await tv.reload();
+  await startShow();
+  await button(remote, 'Play').click();
+  await expectSound(tv, 'playing');
+
+  // The clip of the answer; the board does not come back by itself
+  await expect(roundKey(ann)).toHaveText('Press');
+  await area(ann).click();
+  await expect(tv.getByTestId('svoyak-winner')).toHaveText('Ann');
+  await button(remote, 'Correct').click();
+  const answer = slide(tv, 'answer-slide');
+  await expect(answer).toContainText('Answer 1');
+  await expect(answer).toContainText('Ann +100');
+  await expectSound(tv, 'playing');
+  await expect(button(remote, 'From the start')).toBeVisible();
+  await expect(button(remote, 'Stay')).toHaveCount(0);
+  await remote.waitForTimeout(6000);
+  await expect(answer).toContainText('Answer 1');
+  await button(remote, 'Back to the board').click();
+
+  // A picture has no keys, waits for "Open buzzer", and stays for the answer
+  await button(remote, 'Music, 200').click();
+  const image = tv.getByRole('img', { name: 'Picture for the question' });
+  await expect(image).toBeVisible();
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(320);
+  await expect(button(remote, 'From the start')).toHaveCount(0);
+  await button(remote, 'Open buzzer').click();
+  await expect(roundKey(ann)).toHaveText('Press');
+  await area(ann).click();
+  await expect(tv.getByTestId('svoyak-winner')).toHaveText('Ann');
+  await expect(image).toBeInViewport();
+  await button(remote, 'Correct').click();
+  await button(remote, 'Stay').click();
+  await expect(answer).toContainText('Answer 2');
+  await expect(image).toHaveCount(0);
+  await button(remote, 'Back to the board').click();
+
+  // One that does not load: the question goes on
+  await button(remote, 'Music, 300').click();
+  await expect(tv.getByText('This clip cannot be played')).toBeVisible();
+  await expect(slide(tv, 'question')).toContainText('Question 3');
+  await button(remote, 'Open buzzer').click();
+  await expect(roundKey(bob)).toHaveText('Press');
+  await button(remote, 'Nobody knows').click();
+  await button(remote, 'Back to the board').click();
+
+  // The same without its file
+  await request.delete(`/api/svoyak/packs/${pack}`);
+  packId = undefined;
+  await button(remote, 'Music, 400').click();
+  await expect(tv.getByText('This clip cannot be played')).toBeVisible();
+  await expect(remote.getByText('This clip cannot be played')).toBeVisible();
+  await expect(slide(tv, 'question')).toContainText('Question 4');
+  await button(remote, 'Open buzzer').click();
+  await expect(roundKey(bob)).toHaveText('Press');
+
+  for (const phone of [ann, bob]) await phone.context().close();
 });

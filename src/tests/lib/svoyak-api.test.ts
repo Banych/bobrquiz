@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cleanLine,
   joinGame,
+  reportClipStarted,
   requestCode,
   sendPress,
   svoyakRequest,
@@ -136,6 +137,18 @@ describe('sendPress', () => {
     fetchMock.mockResolvedValue(answer(status, { code }));
     await expect(press()).rejects.toMatchObject({ status, code });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('reportClipStarted', () => {
+  it('is sent again when it got lost: the buzzer waits for it', async () => {
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(answer(200, { ok: true }));
+    await reportClipStarted('g1', 7, 'c1', wait);
+    const action = { type: 'clipStarted', startId: 'c1' };
+    expect(sentBodies()).toEqual(Array(2).fill({ from: 7, action }));
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/svoyak/games/g1/actions');
   });
 });
 

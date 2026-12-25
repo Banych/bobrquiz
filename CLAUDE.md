@@ -176,12 +176,16 @@ browser and server Realtime clients. Spec and plan:
   counts only after `ready` checked it. Rules: `domain/svoyak/clip.ts`. In the editor: `pack-clip-box.tsx`
   (a cell's clip and the choice of a file) and `pack-clip-list.tsx` on `hooks/use-pack-clips.ts` (one upload at
   a time, through `lib/svoyak-clip-upload.ts`), `clip-trim.tsx` with `lib/svoyak-clip-trim.ts`, and
-  `clip-player.tsx`, meant for the TV too. A cell with a clip cannot be played yet. Check on dev:
+  `clip-player.tsx`, which the TV uses too. Check on dev:
   `yarn svoyak:check-clips` (the bucket only) and `e2e/svoyak-pack-editor.spec.ts` (the whole way).
-- A clip in a game (server only so far): `question.clip` in `state.ts` says which start plays. A new `startId`
+- A clip in a game: `question.clip` in `state.ts` says which start plays. A new `startId`
   means "from the start"; the TV reports it with `clipStarted`, which opens the buzzer. Undo skips the clip
   actions (`WITHOUT_UNDO` in `svoyak-service.ts`). The TV and remote routes get the round's files from
-  `svoyakClipService.ofRound`, never with a file's name: it can give the answer away.
+  `svoyakClipService.ofRound`, never with a file's name: it can give the answer away. On the TV,
+  `tv-clip.tsx` is one layer over all slides, so a press doesn't restart it; when it plays is `shouldPlay` in
+  `lib/svoyak-tv-clip.ts`. `hooks/use-svoyak-tv-clips.ts` reports the start, remembers how far each start played,
+  pauses a clip that was open when the TV was loaded, and loads the round ahead (`lib/svoyak-clip-files.ts`).
+  The remote's keys are `ClipKeys` in `remote-screen.tsx`.
 - Seats: the remote's `seat-editor.tsx` → PATCH `games/[gameId]/seats/[seatId]` (host; the phone's own
   check is `seat/[seatId]`). A late guest's score stays on its seat until an action saves it: read
   scores through `withStartScores`.
@@ -198,7 +202,7 @@ browser and server Realtime clients. Spec and plan:
   broadcast to everybody, so it never holds a question, an answer or a cell's type.
 - Every visible text is in `lib/svoyak-text.ts`, English and Russian; errors carry a code that
   chooses the text.
-- A whole game in a browser (TV, remote, three phones): `e2e/svoyak-game.spec.ts`. The unit tests don't
+- A whole game in a browser (TV, remote, three phones), and one with clips: `e2e/svoyak-game.spec.ts`. The unit tests don't
   cover the two hooks that play the show and tell a phone its points; this spec does.
 - Timing with 12 scripted phones: `yarn svoyak:buzz-test` (`tests/load/README.md`), numbers in
   `docs/progress/findings/2026-12-24-svoyak-buzzer-timing.md`.

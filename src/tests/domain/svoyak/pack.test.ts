@@ -21,16 +21,16 @@ describe('packProblems', () => {
     expect(packProblems(makePack(2))).toEqual([]);
   });
 
+  it('lets a question and an answer have a clip', () => {
+    const clips = { clip: { id: 'c' }, answerClip: { id: 'a', from: 1 } };
+    expect(packProblems(packWith(clips))).toEqual([]);
+  });
+
   it.each<[Partial<PackCell>, Partial<PackProblem>]>([
     [{ question: '' }, { code: 'questionMissing' }],
     [{ question: '  ' }, { code: 'questionMissing' }],
     [{ answer: '' }, { code: 'answerMissing' }],
     [{ type: 'cat' }, { code: 'notSupportedYet', detail: 'cat' }],
-    [{ clip: { id: 'c' } }, { code: 'notSupportedYet', detail: 'clip' }],
-    [
-      { answerClip: { id: 'c' } },
-      { code: 'notSupportedYet', detail: 'answerClip' },
-    ],
   ])('names the cell for %o', (cell, problem) => {
     expect(packProblems(packWith(cell))).toEqual([
       { place: { ...inTheme, cell: { index: 0, label: '300' } }, ...problem },
