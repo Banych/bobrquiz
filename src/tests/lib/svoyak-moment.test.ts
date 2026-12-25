@@ -78,6 +78,18 @@ const nobody = play(buzzer, { type: 'nobodyKnows' });
 const roundEnd = play(correct, { type: 'endRound' });
 const finished = play(roundEnd, { type: 'finish' });
 
+const removed = play(lobby, { type: 'removeSeat', seatId: 'lena' });
+const pressedAfterRemoval = press(
+  play(pressed, { type: 'removeSeat', seatId: 'lena' }),
+  'misha'
+);
+const backAfterNobody = play(nobody, { type: 'backToBoard' });
+const backUnopened = play(
+  question,
+  { type: 'nobodyKnows' },
+  { type: 'backToBoard' }
+);
+
 const LENA_RIGHT = { kind: 'right', seatId: 'lena', from: 0, to: 200 };
 
 describe('momentBetween', () => {
@@ -117,11 +129,13 @@ describe('momentBetween', () => {
     expect(moment(before, next)).toEqual(expected)
   );
 
-  it('names the players who joined the lobby', () => {
-    expect(momentBetween(view(lobby, 1, ['misha']), view(lobby, 2))).toEqual({
+  it('names the players who joined the lobby, which keeps its version', () => {
+    expect(momentBetween(view(lobby, 1, ['misha']), view(lobby, 1))).toEqual({
       kind: 'join',
       seatIds: ['lena', 'anya'],
     });
+    expect(momentBetween(view(lobby, 1), view(lobby, 1))).toBeNull();
+    expect(momentBetween(view(board, 1, ['misha']), view(board, 1))).toBeNull();
   });
 
   it('says wrong when the last player who could answer was wrong', () => {
@@ -141,6 +155,18 @@ describe('momentBetween', () => {
       { kind: 'press', seatId: 'misha' },
     ],
     ['the open buzzer', board, buzzer, { kind: 'buzzer' }],
+    [
+      'a wrong answer',
+      buzzer,
+      reopened,
+      { kind: 'wrong', seatId: 'lena', from: 0, to: -200 },
+    ],
+    [
+      'the next round',
+      correct,
+      play(roundEnd, { type: 'nextRound' }),
+      { kind: 'board' },
+    ],
   ])('still names it when states in between were missed: %s', (_, a, b, m) =>
     expect(moment(a, b)).toEqual(m)
   );
@@ -152,6 +178,11 @@ describe('momentBetween', () => {
     ['open buzzer, after a press', pressed, question],
     ['right', correct, pressed],
     ['wrong', reopened, pressed],
+    ['wrong, after the next press', press(reopened, 'misha'), pressed],
+    ['remove, in the lobby', removed, lobby],
+    ['remove, after the next press', pressedAfterRemoval, pressed],
+    ['back to the board and nobody knows', backAfterNobody, buzzer],
+    ['the same, with the buzzer never opened', backUnopened, question],
     ['nobody knows', nobody, buzzer],
     ['back to the board', play(correct, { type: 'backToBoard' }), correct],
     ['end round', roundEnd, correct],
@@ -192,12 +223,7 @@ describe('momentBetween', () => {
       ['open', lobby, open, { kind: 'open', cell: null }],
       ['buzzer', open, ready, { kind: 'buzzer' }],
       ['press', ready, won, { kind: 'press', seatId: 'anya' }],
-      [
-        'right',
-        won,
-        play(won, right),
-        { kind: 'right', seatId: 'anya', from: 0, to: 0 },
-      ],
+      ['right', won, play(won, right), { kind: 'reveal' }],
       [
         'wrong',
         won,
@@ -213,5 +239,18 @@ describe('momentBetween', () => {
     ])('names it: %s', (_, before, next, expected) =>
       expect(moment(before, next)).toEqual(expected)
     );
+
+    it('does not call the last wrong answer right', () => {
+      const last = press(play(press(play(won, wrong), 'misha'), wrong), 'lena');
+      const over = play(last, wrong);
+      expect(over.question?.revealed).toBe(true);
+      expect(moment(last, over)).toEqual({ kind: 'reveal' });
+    });
+
+    it('is still when the host undoes "Wrong" after the next press', () =>
+      expect(moment(press(play(won, wrong), 'misha'), won)).toBeNull());
+
+    it('names the board of the first round', () =>
+      expect(moment(open, board)).toEqual({ kind: 'board' }));
   });
 });

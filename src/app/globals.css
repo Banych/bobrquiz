@@ -132,6 +132,7 @@
 /*
  * The "pine" look of the svoyak mode. Set on the whole page while a screen with
  * the marker is on it, so that dialogs and lists outside that screen get it too.
+ * A screen with it must not have `dark` as well: the nearer colours win.
  * A player's colour is not here: it comes from `lib/svoyak-color.ts`.
  */
 :root:has([data-theme='pine']) {
