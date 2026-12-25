@@ -73,8 +73,9 @@ The table `svoyak_clips` exists since 2026-12-24 with every column this needs. *
 - Upload addresses are valid for 2 hours (Supabase) and cannot overwrite a file. Rows still not ready
   after 3 hours are removed with their files at the host's next upload (my call).
 - Left open: a host who deletes a clip within those 2 hours can send a file to the old address again, and
-  it would not be counted. Only accounts in `SVOYAK_HOST_IDS` can do it. Close it before the mode opens
-  to everybody.
+  it would not be counted. The reviews of PR 1 found the same after a refused upload or a deleted pack, and
+  that a file can be larger than announced until `ready` is called (ADR-031). Only accounts in
+  `SVOYAK_HOST_IDS` can do it. Close it before the mode opens to everybody.
 
 ## Storage
 
@@ -168,6 +169,8 @@ alone.
 - Unit: every accepted type and near misses (MOV, SVG, HTML named .mp4, empty, cut short); the limits,
   including two reservations at once; wrong size or type after the upload; old unfinished rows; another
   host's pack and clip on each route; clips on save, paste, text and pack deletion; the trim rules.
+- On dev, 2026-12-25, by hand: 18 reservations of 25 MB, 6 at once, next to a clip of 5 KB: 15 went through
+  and 3 were refused.
 - On dev, not mocked: a script like `media:check-non-owner` shows that a signed-in non-owner and a visitor
   cannot upload, overwrite, delete or list in the bucket, and that a used address cannot overwrite.
   Done 2026-12-25 with `yarn svoyak:check-clips`; the signed-in user was a host, the stricter case.

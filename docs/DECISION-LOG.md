@@ -1012,10 +1012,15 @@ plan; the migration is a row in `docs/parking-lot.md`.
 - A public read policy like the one of `quiz-media` would also let anybody list the file names.
 
 ### Consequences
-- A wrong file is on the storage domain until it is checked, and stays until the host's next upload when
-  the browser never reports it. The bucket's own list of types keeps it from being served as a web page.
-- A host who deletes a clip within 2 hours can send another file to the old address, uncounted. Accepted
-  while only `SVOYAK_HOST_IDS` may host; close it before the mode opens to everybody.
+- A wrong file is on the storage domain until it is checked. When the browser never reports it, it stays
+  until the host's first upload more than 3 hours later. The bucket's own list of types keeps it from being served as a web page.
+- An address outlives its row. For 2 hours a host can send an uncounted file to it after deleting the clip
+  or the pack, or after a refused upload; no cleanup finds a file without a row. A host can also announce
+  1 byte and send 25 MB: until `ready`, the announced size is what counts. A used address never replaces a
+  file (tested on dev, resumable uploads too). Accepted while only `SVOYAK_HOST_IDS` may host; close it
+  before the mode opens to everybody.
+- Saving a pack and deleting one of its clips at the same moment can leave a cell with a missing file. The
+  next save names it. Put both under a lock on the pack before clips play in a game.
 - The bucket must exist in a project before this code runs there: deleting any pack also asks it.
 - `yarn svoyak:check-clips` checks the bucket on dev.
 
