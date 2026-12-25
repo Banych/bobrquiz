@@ -57,8 +57,8 @@ export function TvLobby({ game, text }: GameProps) {
                 className={cn(
                   'flex gap-[1vmin] rounded-[1.6vmin] bg-(--pc) font-extrabold text-pine-ink',
                   isCrowded
-                    ? 'max-w-[23vmin] px-[1.6vmin] py-[0.5vmin] text-[2.6vmin] leading-tight'
-                    : 'max-w-[46vmin] px-[2.4vmin] py-[0.8vmin] text-[3.8vmin] leading-tight'
+                    ? 'max-w-[calc((100%-4.2vmin)/4)] px-[1.6vmin] py-[0.5vmin] text-[2.6vmin] leading-tight'
+                    : 'max-w-[calc((100%-1.4vmin)/2)] px-[2.4vmin] py-[0.8vmin] text-[3.8vmin] leading-tight'
                 )}
               >
                 <span className="truncate">{seat.name}</span>

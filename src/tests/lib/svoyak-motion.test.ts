@@ -115,13 +115,15 @@ describe('playMotion', () => {
 
   it('touches nothing with reduced motion', () => {
     reduceMotion(true);
-    const press = makeElement({ m: 'press' });
-    const end = playMotion(asElement(makeElement({}, [press])), {
-      kind: 'press',
-      seatId: 'lena',
+    const root = new Proxy({} as HTMLElement, {
+      get: () => {
+        throw new Error('touched');
+      },
     });
-    end();
-    expect(press.animate).not.toHaveBeenCalled();
+    expect(() =>
+      playMotion(root, { kind: 'press', seatId: 'lena' })()
+    ).not.toThrow();
+    expect(() => playMotion(root, wrong)()).not.toThrow();
   });
 
   it('floods from the player and ends at once when asked', () => {
