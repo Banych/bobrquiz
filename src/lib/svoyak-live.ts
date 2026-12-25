@@ -92,8 +92,11 @@ export const isViewOf = (
   isListOf(
     payload.seats,
     MAX_LIST,
-    ({ id, name, score }) =>
-      isText(id) && isText(name) && Number.isFinite(score)
+    ({ id, name, score, color }) =>
+      isText(id) &&
+      isText(name) &&
+      Number.isFinite(score) &&
+      Number.isInteger(color)
   ) &&
   isListOf(
     payload.board,

@@ -21,7 +21,7 @@ const publicView = {
   roundNumber: 1,
   roundCount: 1,
   board: [{ theme: 'Бобры', cells: [{ price: 100, used: true }] }],
-  seats: [{ id: 'lena', name: 'Лена', score: -100, tested: true }],
+  seats: [{ id: 'lena', name: 'Лена', score: -100, tested: true, color: 0 }],
   chooser: null,
   question: {
     theme: 'Бобры',

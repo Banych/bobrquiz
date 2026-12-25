@@ -122,7 +122,15 @@ describe('isViewOf', () => {
     [
       'an endless name',
       makeView({
-        seats: [{ id: 'a', name: 'x'.repeat(5000), score: 0, tested: false }],
+        seats: [
+          {
+            id: 'a',
+            name: 'x'.repeat(5000),
+            score: 0,
+            tested: false,
+            color: 0,
+          },
+        ],
       }),
     ],
     [

@@ -269,7 +269,7 @@ const cases: Case[] = [
   {
     name: 'a removed seat',
     view: makeQuestionView(open, {
-      seats: [{ id: 'lena', name: 'Лена', score: 0, tested: true }],
+      seats: [{ id: 'lena', name: 'Лена', score: 0, tested: true, color: 0 }],
     }),
     en: ['The host removed you', 'Ask the host if this is a mistake'],
     ru: ['Ведущий убрал тебя', 'Если это ошибка, скажи ведущему'],
@@ -297,7 +297,7 @@ describe('phoneMessage', () => {
   it('knows a tested button from the state too, after a reload', () => {
     const view = makeView({
       phase: 'lobby',
-      seats: [{ id: 'misha', name: 'Миша', score: 0, tested: true }],
+      seats: [{ id: 'misha', name: 'Миша', score: 0, tested: true, color: 0 }],
     });
     expect(message({ view }).title).toBe('It works');
   });
