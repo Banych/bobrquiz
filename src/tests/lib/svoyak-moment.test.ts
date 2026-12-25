@@ -183,6 +183,11 @@ describe('momentBetween', () => {
     ['remove, after the next press', pressedAfterRemoval, pressed],
     ['back to the board and nobody knows', backAfterNobody, buzzer],
     ['the same, with the buzzer never opened', backUnopened, question],
+    [
+      'next round and end round, over an open question',
+      play(question, { type: 'endRound' }, { type: 'nextRound' }),
+      question,
+    ],
     ['nobody knows', nobody, buzzer],
     ['back to the board', play(correct, { type: 'backToBoard' }), correct],
     ['end round', roundEnd, correct],
@@ -249,6 +254,9 @@ describe('momentBetween', () => {
 
     it('is still when the host undoes "Wrong" after the next press', () =>
       expect(moment(press(play(won, wrong), 'misha'), won)).toBeNull());
+
+    it('is still when the host undoes and opens the buzzer again', () =>
+      expect(moment(won, play(open, { type: 'openBuzzer' }))).toBeNull());
 
     it('names the board of the first round', () =>
       expect(moment(open, board)).toEqual({ kind: 'board' }));

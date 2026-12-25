@@ -97,7 +97,13 @@ const inSameQuestion = (
     (isReopened ? next.seats.find(({ id }) => isWrong(id))?.id : undefined);
   // A removed winner is gone from the seats, and was not wrong
   const score = wrong ? change(wrong) : null;
-  if (score && (now.warmUp ? isReopened : isWrong(score.seatId))) {
+  if (
+    score &&
+    (now.warmUp
+      ? // One who may press again was not judged: the host undid and reopened
+        isReopened && !now.mayPress.includes(score.seatId)
+      : isWrong(score.seatId))
+  ) {
     return { kind: 'wrong', ...score };
   }
 
@@ -139,7 +145,9 @@ export const momentBetween = (
       const cell = openedCell(before, next);
       const isNew = next.question.warmUp
         ? before.phase === 'lobby'
-        : before.phase === 'board' && cell !== null;
+        : before.phase === 'board' &&
+          before.roundNumber === next.roundNumber &&
+          cell !== null;
       if (!isNew) return null;
       return next.question.openingId === null
         ? { kind: 'open', cell }
