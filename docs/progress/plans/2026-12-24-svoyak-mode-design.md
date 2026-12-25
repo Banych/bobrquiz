@@ -419,6 +419,28 @@ screen but not drop its content without asking.
 - **One door (Vlad):** a four-character code typed on the quiz's `/join` page goes on to this mode, with the name.
   Quiz codes always start with `JOIN-`, so nothing that works today changes.
 
+### The look (approved by Vlad on 2026-12-25)
+
+The approved page is `assets/2026-12-25-svoyak-pine.html`: every screen, the motion and the sounds, to
+be opened in a browser. What it settles:
+
+- **Pine:** a dark green background with white text. Font: Onest, which has Cyrillic.
+- **Each player has a soft colour** all game long, chosen by join order. The server counts removed seats
+  too, so nobody's colour moves. After 12 players the colours repeat; the name always stands beside it.
+- **Thick keys:** an unplayed cell is a raised key, and a played one stays pushed in. The phone's buzzer is
+  one round key in the player's colour.
+- **The first press floods the TV** with that player's colour and name. After a right answer the colour
+  stays while the answer shows; after a wrong one it drains away.
+- **Sounds:** the set "Soft notes".
+
+Rules of the author, revisitable: motion never delays the buzzer or the winner's name; an undo is not
+animated; with reduced motion the changes are simple; a TV reloaded while an answer shows is plain pine; the small QR
+beside the scores stays; the app's own beaver replaces the page's sketch; a tap anywhere around the round
+button counts.
+
+Applied in two PRs: first the TV, the phones and the join page, then the remote, the editor and the
+lists. Clips, special cells, cards and the supergame are drawn on the page and come with their own steps.
+
 ### Pictures (optional, late)
 
 Vlad may want generated pictures. They come after the look is chosen and before the rehearsal.
