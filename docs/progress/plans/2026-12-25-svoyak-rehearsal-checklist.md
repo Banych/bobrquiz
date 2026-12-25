@@ -10,6 +10,7 @@ any other cell type as "Cannot be played yet".
 
 - [ ] The real pack is saved and shows "Ready to play" in the list on `/host/svoyak`.
 - [ ] Each long question was opened with "Show as on the TV" and can be read from the sofa.
+- [ ] Each link on an answer was tried with "Test link", on the laptop that will be at the TV.
 - [ ] "Facts not checked yet" is gone, or what is left is accepted.
 
 ## Setting up
@@ -33,7 +34,9 @@ any other cell type as "Cannot be played yet".
 - [ ] The remote's "Pause", "Play" and "From the start" work on that clip.
 - [ ] A question with a picture: it can be seen from the sofa, and the host taps "Open buzzer".
 - [ ] "Nobody knows" shows the answer and waits there; the host then taps "Back to the board". (Only after
-      "Correct" does the board come back by itself, and not when the answer has a clip.)
+      "Correct" does the board come back by itself, and not when the answer has a clip or a link.)
+- [ ] An answer with a YouTube link: the video plays by itself, with sound, and an ad at the start is bearable.
+      Else upload a clip instead.
 - [ ] "Undo" after a wrong tap on "Correct": the score goes back. Once the board has come back, it takes
       two taps: the first only reopens the answer.
 - [ ] A guest reloads the page in the middle of a question: same name, same score, can press.

@@ -385,6 +385,10 @@ Each pack belongs to its host; someone else's pack is "not found", as with quizz
 - An uploaded clip may be used on the answer as well (my call).
 - "Test link" in the editor shows what the TV will do. If it fails during a game, the text answer is
   still shown.
+- As built (2026-12-25; revisitable): a clip on the answer takes the place of the link. A video starts 1 s after the
+  answer, without keys on the remote, and from the start again after a TV reload; "Back to the board" ends it. A
+  start time inside the link (`t=42`) counts when no start is set. A picture that does not load becomes the "Open"
+  button. YouTube may show an ad first. The prompt does not ask for links, because an AI could invent them.
 
 ## Screens
 

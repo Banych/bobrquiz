@@ -186,6 +186,10 @@ browser and server Realtime clients. Spec and plan:
   `lib/svoyak-tv-clip.ts`. `hooks/use-svoyak-tv-clips.ts` reports the start, remembers how far each start played,
   pauses a clip that was open when the TV was loaded, and loads the round ahead (`lib/svoyak-clip-files.ts`).
   The remote's keys are `ClipKeys` in `remote-screen.tsx`.
+- A link on the right answer: `shownLink` in `lib/svoyak-answer-link.ts` makes a YouTube player, a picture or an
+  "Open" button of it, and `answer-link.tsx` shows it on the TV (`TvLink` in `tv-clip.tsx`) and in the editor
+  (`pack-link-box.tsx`). `linkOf` in `svoyak-views.ts` gives it to the TV only once the answer is revealed, and
+  not when the answer has a clip; the remote only learns that there is one.
 - Seats: the remote's `seat-editor.tsx` → PATCH `games/[gameId]/seats/[seatId]` (host; the phone's own
   check is `seat/[seatId]`). A late guest's score stays on its seat until an action saves it: read
   scores through `withStartScores`.
