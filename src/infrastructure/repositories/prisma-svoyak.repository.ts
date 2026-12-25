@@ -179,6 +179,14 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
     return clips.map(toClip);
   }
 
+  async clipBytes(ownerId: string): Promise<number> {
+    const { _sum } = await prisma.svoyakClip.aggregate({
+      where: { pack: { ownerId } },
+      _sum: { bytes: true },
+    });
+    return _sum.bytes ?? 0;
+  }
+
   async listUnfinishedClips(
     ownerId: string,
     before: Date

@@ -153,8 +153,28 @@ const allCells = ({ rounds }: PackContent): Cell[] =>
 export const isBlank = (content: PackContent): boolean =>
   !content.supergame &&
   allCells(content).every(
-    ({ question, answer }) => !(question + answer).trim()
+    ({ question, answer, clip, answerClip }) =>
+      !(question + answer).trim() && !clip && !answerClip
   );
+
+/** The cells that use each clip, by its id, in playing order. */
+export const clipUses = ({
+  rounds,
+}: PackContent): Map<string, CellPosition[]> => {
+  const uses = new Map<string, CellPosition[]>();
+  rounds.forEach(({ themes }, round) =>
+    themes.forEach(({ cells }, theme) =>
+      cells.forEach(({ clip, answerClip }, cell) => {
+        // Once, also when the question and the answer have the same one
+        for (const id of new Set([clip?.id, answerClip?.id])) {
+          if (!id) continue;
+          uses.set(id, [...(uses.get(id) ?? []), { round, theme, cell }]);
+        }
+      })
+    )
+  );
+  return uses;
+};
 
 /** Written questions whose facts nobody has checked, in playing order. */
 export const uncheckedCells = ({ rounds }: PackContent): CellPosition[] =>

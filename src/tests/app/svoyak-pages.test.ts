@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
     assertOwner: vi.fn(),
   },
   svoyakPackService: { list: vi.fn(), get: vi.fn() },
+  svoyakClipService: { list: vi.fn() },
   notFound: vi.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
   }),
@@ -20,6 +21,7 @@ vi.mock('@application/services/factories', () => ({
   getServices: () => ({
     svoyakService: mocks.svoyakService,
     svoyakPackService: mocks.svoyakPackService,
+    svoyakClipService: mocks.svoyakClipService,
   }),
 }));
 vi.mock('@infrastructure/auth/get-current-user', () => ({
@@ -66,6 +68,7 @@ const game = {
   now: 0,
 };
 
+const CLIPS = { clips: [], usedBytes: 5 };
 const packs = [{ id: 'p1', title: 'Party', problemCount: 2 }];
 
 const propsOf = async (page: Promise<unknown>) =>
@@ -85,6 +88,7 @@ beforeEach(() => {
       return { id: 'p1', content: SVOYAK_TEST_PACK };
     }
   );
+  mocks.svoyakClipService.list.mockResolvedValue(CLIPS);
   mocks.svoyakService.assertOwner.mockImplementation(
     async (gameId: string, userId: string) => {
       if (gameId !== 'g1' || userId !== HOST)
@@ -127,13 +131,16 @@ describe('the page of a pack', () => {
     expect(await propsOf(open('p1'))).toMatchObject({
       packId: 'p1',
       savedContent: SVOYAK_TEST_PACK,
+      savedClips: CLIPS,
     });
+    expect(mocks.svoyakClipService.list).toHaveBeenCalledWith(HOST, 'p1');
   });
 
   it('is empty for a new pack', async () => {
     expect(await propsOf(open('new'))).toEqual({
       packId: null,
       savedContent: null,
+      savedClips: { clips: [], usedBytes: 0 },
       initialLanguage: 'ru',
     });
     expect(mocks.svoyakPackService.get).not.toHaveBeenCalled();
@@ -141,6 +148,7 @@ describe('the page of a pack', () => {
 
   it.each(['p2', 'a\x00b'])('is not found for %j', async (packId) => {
     await expect(open(packId)).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(mocks.svoyakClipService.list).not.toHaveBeenCalled();
   });
 
   it.each(['p1', 'new'])(

@@ -19,7 +19,6 @@ const readHead = async (
     head.set(part, length);
     length += part.length;
   }
-  await reader.cancel();
   return head.subarray(0, length);
 };
 
@@ -50,14 +49,23 @@ export class SupabaseClipStorage
       if (isMissing(info.error)) return null;
       throw new Error(`Failed to read a clip: ${info.error.message}`);
     }
-    const file = await this.bucket().download(path).asStream();
-    if (file.error) {
-      throw new Error(`Failed to read a clip: ${file.error.message}`);
-    }
     const { size, contentType } = info.data;
     if (size === undefined || contentType === undefined) {
       throw new Error('Storage did not say the size and type of a clip');
     }
-    return { bytes: size, contentType, head: await readHead(file.data) };
+    // Stops the download after the head. Not by cancelling the stream: Next
+    // copies a response without a signal, and that would wait for the copy
+    const download = new AbortController();
+    try {
+      const file = await this.bucket()
+        .download(path, {}, { signal: download.signal })
+        .asStream();
+      if (file.error) {
+        throw new Error(`Failed to read a clip: ${file.error.message}`);
+      }
+      return { bytes: size, contentType, head: await readHead(file.data) };
+    } finally {
+      download.abort();
+    }
   }
 }

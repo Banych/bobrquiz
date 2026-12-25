@@ -1,6 +1,6 @@
 # Svoyak clips, first half: upload, trim and preview in the editor
 
-Status: In progress (approved by Vlad, 2026-12-25; of the two PRs, the server is built)
+Status: In progress (approved by Vlad, 2026-12-25; both PRs are built, a real upload on production is still to do)
 
 This is step C2 of `2026-12-24-svoyak-buzzer-plan.md`. The rules come from "Clips on the question" in
 `2026-12-24-svoyak-mode-design.md`, approved on 2026-12-24. "Decided" marks what stands there or on the

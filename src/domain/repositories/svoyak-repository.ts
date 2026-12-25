@@ -91,6 +91,8 @@ export interface ISvoyakRepository {
   ): Promise<ClipRecord | null>;
   findClip(packId: string, clipId: string): Promise<ClipRecord | null>;
   listReadyClips(packId: string): Promise<ClipRecord[]>;
+  /** What all the owner's clips take, unfinished ones too. */
+  clipBytes(ownerId: string): Promise<number>;
   /** Of all the owner's packs: never finished, and reserved before that time. */
   listUnfinishedClips(ownerId: string, before: Date): Promise<ClipRecord[]>;
   /** Makes it ready, with its real size. False when it is gone. */

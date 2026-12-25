@@ -102,6 +102,8 @@ file there with `PUT`, and reports it to `…/clips/[clipId]/ready`, where the s
 - Limits and types: `src/domain/svoyak/clip.ts`. The bucket repeats the 25 MB and the list of types.
 - The browser sends the headers `content-type` (the announced type, or the file is refused) and
   `cache-control: max-age=31536000` (a path never gets a second file).
+- The editor does this in `src/lib/svoyak-clip-upload.ts`; it also gives the place back after a cancelled or
+  failed upload.
 - The bucket has **no storage policies**, so the expected state above does not change: still one policy.
 
 Creating it, once per Supabase project (done in both on 2026-12-25). The project's own file size

@@ -1,5 +1,7 @@
 'use client';
 
+import type { ClipView } from '@application/dtos/svoyak-clip.dto';
+import { LONG_QUESTION } from '@application/dtos/svoyak-pack.dto';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -8,25 +10,37 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
+import type { ClipRef } from '@lib/svoyak-clip-trim';
 import type { SvoyakText } from '@lib/svoyak-text';
+import { ClipMedia, useClipPlayback } from './clip-player';
 import { KeyButton, SMALL_KEY } from './key-button';
 import { QuestionText } from './question-text';
 
-/** One question as large as the TV shows it, to be read from the sofa. */
+/** A question or an answer as large as the TV shows it, with its clip. */
 export function PackTvPreview({
+  label,
   heading,
   question,
+  clip,
+  clipRef,
   packs,
 }: {
+  /** On the button. */
+  label: string;
   heading: string;
+  /** The text of the slide: also an answer. */
   question: string;
+  clip?: ClipView;
+  clipRef?: ClipRef;
   packs: SvoyakText['packs'];
 }) {
+  const text = question.trim();
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <KeyButton disabled={!question.trim()} className={SMALL_KEY}>
-          {packs.showOnTv}
+        <KeyButton disabled={!text && !clip} className={SMALL_KEY}>
+          {label}
         </KeyButton>
       </DialogTrigger>
       <DialogContent
@@ -40,9 +54,19 @@ export function PackTvPreview({
             <DialogTitle className="mb-[2cqmin] text-[4.6cqmin] leading-tight font-black break-words">
               {heading}
             </DialogTitle>
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-[4cqmin] text-center text-balance break-words">
-              <QuestionText>{question.trim()}</QuestionText>
-            </div>
+            {clip && clipRef ? (
+              <ClipSlide
+                key={clip.id}
+                clip={clip}
+                clipRef={clipRef}
+                question={text}
+                texts={packs.clips}
+              />
+            ) : (
+              <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-[4cqmin] text-center text-balance break-words">
+                <QuestionText>{text}</QuestionText>
+              </div>
+            )}
             <div className="h-[26cqmin] shrink-0" />
           </div>
         </div>
@@ -51,5 +75,72 @@ export function PackTvPreview({
         </DialogClose>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The clip large, the text below it. The chosen part starts by itself. */
+function ClipSlide({
+  clip,
+  clipRef,
+  question,
+  texts,
+}: {
+  clip: ClipView;
+  clipRef: ClipRef;
+  question: string;
+  texts: SvoyakText['packs']['clips'];
+}) {
+  const playback = useClipPlayback(clipRef, true);
+  const { isPlaying, isBroken, position, duration } = playback;
+  const { from = 0, to = duration ?? 0 } = clipRef;
+  const played = to > from ? Math.min(1, (position - from) / (to - from)) : 0;
+  return (
+    <>
+      <div className="flex min-h-0 flex-1 items-center justify-center">
+        {isBroken ? (
+          <p role="status" className="text-[5cqmin] font-bold">
+            {texts.cannotPlay}
+          </p>
+        ) : null}
+        <ClipMedia
+          clip={clip}
+          playback={playback}
+          className={cn('h-full w-full', isBroken && 'hidden')}
+        />
+        {clip.kind === 'sound' && !isBroken ? (
+          <div
+            aria-hidden
+            className="h-[4cqmin] w-3/4 overflow-hidden rounded-full bg-foreground/25"
+          >
+            <div
+              className="h-full rounded-full bg-foreground"
+              style={{ width: `${Math.max(0, played) * 100}%` }}
+            />
+          </div>
+        ) : null}
+      </div>
+      <p
+        className={cn(
+          question.length > LONG_QUESTION ? 'text-[3.2cqmin]' : 'text-[6cqmin]',
+          'mt-[2cqmin] max-h-[30cqmin] shrink-0 overflow-hidden px-[4cqmin] text-center leading-tight font-extrabold text-balance break-words whitespace-pre-line'
+        )}
+      >
+        {question}
+      </p>
+      {clip.kind === 'image' || isBroken ? null : (
+        <div className="absolute bottom-3 left-3 flex flex-wrap gap-2">
+          <Button
+            onClick={() =>
+              isPlaying ? playback.pause() : void playback.play()
+            }
+          >
+            {isPlaying ? texts.pause : texts.play}
+          </Button>
+          <Button variant="outline" onClick={() => void playback.restart()}>
+            {texts.fromStart}
+          </Button>
+        </div>
+      )}
+    </>
   );
 }

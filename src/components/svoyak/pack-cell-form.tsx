@@ -15,14 +15,20 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import type { Cell } from '@lib/svoyak-pack-edit';
+import type { ClipField, PackClipsApi } from '@hooks/use-pack-clips';
+import type { Cell, CellPosition } from '@lib/svoyak-pack-edit';
 import { problemText, svoyakText } from '@lib/svoyak-text';
 import { ConfirmButton } from './confirm-button';
 import { LIGHT_CARD, LIGHT_FIELD } from './key-button';
+import { PackClipBox } from './pack-clip-box';
 import { PackTvPreview } from './pack-tv-preview';
 
 type PackCellFormProps = {
   cell: Cell;
+  position: CellPosition;
+  packClips: PackClipsApi;
+  /** False until the pack is saved for the first time. */
+  isStored: boolean;
   themeName: string;
   /** Those of this cell. */
   problems: PackProblem[];
@@ -33,7 +39,10 @@ type PackCellFormProps = {
 
 /** One cell of the board: what is asked, what is right, and for how much. */
 export function PackCellForm({
-  cell: { price, question, answer, note = '', checked = false },
+  cell,
+  position,
+  packClips,
+  isStored,
   themeName,
   problems,
   onChange,
@@ -42,7 +51,28 @@ export function PackCellForm({
 }: PackCellFormProps) {
   const { packs, cancel } = svoyakText[language];
   const id = useId();
+  const { price, question, answer, note = '', checked = false } = cell;
   const heading = `${themeName} · ${price || '?'}`;
+  const clipBox = (field: ClipField) => (
+    <PackClipBox
+      target={{ position, field }}
+      clipRef={cell[field]}
+      packClips={packClips}
+      isStored={isStored}
+      onChange={(ref) => onChange({ [field]: ref })}
+      language={language}
+    />
+  );
+  const preview = (field: ClipField, label: string, text: string) => (
+    <PackTvPreview
+      label={label}
+      heading={heading}
+      question={text}
+      clip={packClips.clips.find(({ id }) => id === cell[field]?.id)}
+      clipRef={cell[field]}
+      packs={packs}
+    />
+  );
   return (
     <section aria-label={heading} className={cn(LIGHT_CARD, 'space-y-4 p-4')}>
       <h3 className="text-2xl leading-tight font-black break-words">
@@ -87,8 +117,9 @@ export function PackCellForm({
             {packs.longQuestion(question.length)}
           </p>
         ) : null}
-        <PackTvPreview heading={heading} question={question} packs={packs} />
       </div>
+      {clipBox('clip')}
+      {preview('clip', packs.showOnTv, question)}
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-answer`}>{packs.answer}</Label>
         <Textarea
@@ -99,6 +130,8 @@ export function PackCellForm({
           className={cn(LIGHT_FIELD, 'min-h-11 text-base md:text-base')}
         />
       </div>
+      {clipBox('answerClip')}
+      {preview('answerClip', packs.clips.answerOnTv, answer)}
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-note`}>{packs.note}</Label>
         <Textarea
