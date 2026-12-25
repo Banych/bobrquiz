@@ -1,0 +1,217 @@
+import { describe, expect, it } from 'vitest';
+import { toPublicView } from '@application/mappers/svoyak-views';
+import {
+  initialState,
+  reduce,
+  type GameState,
+  type HostAction,
+  type SystemAction,
+} from '@domain/svoyak/state';
+import { momentBetween } from '@lib/svoyak-moment';
+import { makePack } from '../domain/svoyak/fixtures';
+
+const IDS = ['misha', 'lena', 'anya'];
+let openings = 0;
+
+/** Plays with the real rules, so that the views are ones the TV can get. */
+const play = (
+  from: GameState,
+  ...actions: (HostAction | SystemAction)[]
+): GameState =>
+  actions.reduce(
+    (state, action) =>
+      reduce(state, action, {
+        content: makePack(2),
+        seatIds: IDS,
+        now: 1000,
+        newId: () => `opening-${(openings += 1)}`,
+      }),
+    from
+  );
+
+const view = (state: GameState, version: number, ids = IDS) =>
+  toPublicView(
+    {
+      id: 'g1',
+      packId: null,
+      ownerId: 'owner',
+      joinCode: 'ABCD',
+      content: makePack(2),
+      state,
+      version,
+      canUndo: false,
+      now: 1000,
+    },
+    ids.map((id) => ({
+      id,
+      gameId: 'g1',
+      name: id,
+      tokenHash: id,
+      moveOpen: false,
+      tested: false,
+      startScore: 0,
+    }))
+  );
+
+const moment = (before: GameState, next: GameState) =>
+  momentBetween(view(before, 1), view(next, 2));
+
+const press = (state: GameState, seatId: string): GameState =>
+  play(state, {
+    type: 'pressWon',
+    openingId: state.question?.opening?.id ?? '',
+    seatId,
+    reactionMs: 310,
+  });
+
+const right: HostAction = { type: 'judge', correct: true };
+const wrong: HostAction = { type: 'judge', correct: false };
+
+const lobby = initialState;
+const board = play(lobby, { type: 'start', chooser: 'misha' });
+const question = play(board, { type: 'openCell', theme: 1, cell: 1 });
+const buzzer = play(question, { type: 'openBuzzer' });
+const pressed = press(buzzer, 'lena');
+const correct = play(pressed, right);
+const reopened = play(pressed, wrong);
+const nobody = play(buzzer, { type: 'nobodyKnows' });
+const roundEnd = play(correct, { type: 'endRound' });
+const finished = play(roundEnd, { type: 'finish' });
+
+const LENA_RIGHT = { kind: 'right', seatId: 'lena', from: 0, to: 200 };
+
+describe('momentBetween', () => {
+  it.each([
+    ['the board appears', lobby, board, { kind: 'board' }],
+    [
+      'a question opens',
+      board,
+      question,
+      { kind: 'open', cell: { theme: 1, cell: 1 } },
+    ],
+    ['the buzzer opens', question, buzzer, { kind: 'buzzer' }],
+    ['a press', buzzer, pressed, { kind: 'press', seatId: 'lena' }],
+    ['right', pressed, correct, LENA_RIGHT],
+    [
+      'wrong',
+      pressed,
+      reopened,
+      { kind: 'wrong', seatId: 'lena', from: 0, to: -200 },
+    ],
+    ['nobody knows', buzzer, nobody, { kind: 'reveal' }],
+    ['the round ends', correct, roundEnd, { kind: 'roundEnd' }],
+    [
+      'the next round',
+      roundEnd,
+      play(roundEnd, { type: 'nextRound' }),
+      { kind: 'board' },
+    ],
+    ['the game ends', roundEnd, finished, { kind: 'finished' }],
+    [
+      'the game ends early',
+      board,
+      play(board, { type: 'finish' }),
+      { kind: 'finished' },
+    ],
+  ])('names it: %s', (_, before, next, expected) =>
+    expect(moment(before, next)).toEqual(expected)
+  );
+
+  it('names the players who joined the lobby', () => {
+    expect(momentBetween(view(lobby, 1, ['misha']), view(lobby, 2))).toEqual({
+      kind: 'join',
+      seatIds: ['lena', 'anya'],
+    });
+  });
+
+  it('says wrong when the last player who could answer was wrong', () => {
+    const last = press(play(press(reopened, 'misha'), wrong), 'anya');
+    const over = play(last, wrong);
+    expect(over.question?.revealed).toBe(true);
+    expect(moment(last, over)).toMatchObject({ kind: 'wrong', seatId: 'anya' });
+  });
+
+  it.each([
+    ['a press', question, pressed, { kind: 'press', seatId: 'lena' }],
+    ['a right answer', buzzer, correct, LENA_RIGHT],
+    [
+      'the next press after a wrong one',
+      pressed,
+      press(reopened, 'misha'),
+      { kind: 'press', seatId: 'misha' },
+    ],
+    ['the open buzzer', board, buzzer, { kind: 'buzzer' }],
+  ])('still names it when states in between were missed: %s', (_, a, b, m) =>
+    expect(moment(a, b)).toEqual(m)
+  );
+
+  it.each([
+    ['start', board, lobby],
+    ['open cell', question, board],
+    ['open buzzer', buzzer, question],
+    ['open buzzer, after a press', pressed, question],
+    ['right', correct, pressed],
+    ['wrong', reopened, pressed],
+    ['nobody knows', nobody, buzzer],
+    ['back to the board', play(correct, { type: 'backToBoard' }), correct],
+    ['end round', roundEnd, correct],
+    ['next round', play(roundEnd, { type: 'nextRound' }), roundEnd],
+    ['finish', finished, roundEnd],
+  ])('is still when the host undoes: %s', (_, before, next) =>
+    expect(moment(before, next)).toBeNull()
+  );
+
+  it.each<[string, GameState, HostAction]>([
+    ['back to the board', correct, { type: 'backToBoard' }],
+    ['a score', board, { type: 'setScore', seatId: 'lena', score: 200 }],
+    [
+      'a score while judging',
+      pressed,
+      { type: 'setScore', seatId: 'lena', score: -200 },
+    ],
+    ['the chooser', board, { type: 'setChooser', seatId: 'lena' }],
+    ['the language', pressed, { type: 'setTvLanguage', language: 'ru' }],
+    ['a removed player', board, { type: 'removeSeat', seatId: 'misha' }],
+    ['a removed winner', pressed, { type: 'removeSeat', seatId: 'lena' }],
+  ])('is still when the host changes: %s', (_, before, action) =>
+    expect(moment(before, play(before, action))).toBeNull()
+  );
+
+  it('is still for the first state and for one that is not newer', () => {
+    expect(momentBetween(null, view(pressed, 2))).toBeNull();
+    expect(momentBetween(view(buzzer, 2), view(pressed, 2))).toBeNull();
+    expect(momentBetween(view(buzzer, 3), view(pressed, 2))).toBeNull();
+  });
+
+  describe('in the warm-up, which gives no points', () => {
+    const open = play(lobby, { type: 'warmUp' });
+    const ready = play(open, { type: 'openBuzzer' });
+    const won = press(ready, 'anya');
+
+    it.each([
+      ['open', lobby, open, { kind: 'open', cell: null }],
+      ['buzzer', open, ready, { kind: 'buzzer' }],
+      ['press', ready, won, { kind: 'press', seatId: 'anya' }],
+      [
+        'right',
+        won,
+        play(won, right),
+        { kind: 'right', seatId: 'anya', from: 0, to: 0 },
+      ],
+      [
+        'wrong',
+        won,
+        play(won, wrong),
+        { kind: 'wrong', seatId: 'anya', from: 0, to: 0 },
+      ],
+      [
+        'nobody',
+        ready,
+        play(ready, { type: 'nobodyKnows' }),
+        { kind: 'reveal' },
+      ],
+    ])('names it: %s', (_, before, next, expected) =>
+      expect(moment(before, next)).toEqual(expected)
+    );
+  });
+});
