@@ -23,7 +23,7 @@ Adds the two things a real «Своя игра» evening still needed: your own 
 - End the two test games in production (`EJER`, `FQ6X`) with the new Finish button.
 
 **Checks**
-- Unit 1640 passed / 1 skipped, lint 0 errors, build passes.
+- Unit 1648 passed / 1 skipped, lint 0 errors, build passes.
 - Browser round on a production build with the dev database: 16 of 16 steps, no console errors, from pasting a two-round pack to the final table. The quiz's own e2e suite was not run.
-- A whole-branch review and a security review found nothing critical or important. Five of the small findings are fixed; the rest are written down.
+- A whole-branch review and a security review found nothing critical or important. Six of the small findings are fixed; the rest are written down.
 - Not tested yet: a game on real phones, and a pasted pack on production.
