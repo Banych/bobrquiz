@@ -1,3 +1,4 @@
+import { MAX_LINK } from '@application/dtos/svoyak-pack.dto';
 import type { AnswerLink } from '@application/dtos/svoyak.dto';
 
 /** What the TV makes of a link on the right answer. */
@@ -43,7 +44,11 @@ export const shownLink = ({ url, from, to }: AnswerLink): ShownLink | null => {
   if (!parsed) return null;
   const id = videoId(parsed);
   if (!id) {
-    return { kind: IMAGE.test(parsed.pathname) ? 'image' : 'site', url };
+    // As it was read here: a page reads "https:/x" as an address of its own site
+    return {
+      kind: IMAGE.test(parsed.pathname) ? 'image' : 'site',
+      url: parsed.href,
+    };
   }
   // Only the checked id of the link gets into the address of the player
   const start = from ?? ownStart(parsed);
@@ -60,12 +65,15 @@ export const shownLink = ({ url, from, to }: AnswerLink): ShownLink | null => {
   };
 };
 
-/** Why it cannot be saved; the rules of the pack say the same. */
+/** What the host has to put right. */
 export const linkTrouble = ({
   url,
-  from = 0,
+  from,
   to,
-}: AnswerLink): 'notHttps' | 'endsTooEarly' | null => {
-  if (!httpsUrl(url)) return 'notHttps';
-  return to !== undefined && to <= from ? 'endsTooEarly' : null;
+}: AnswerLink): 'notHttps' | 'tooLong' | 'endsTooEarly' | null => {
+  const parsed = httpsUrl(url);
+  if (!parsed) return 'notHttps';
+  if (url.length > MAX_LINK) return 'tooLong';
+  const start = from ?? (videoId(parsed) ? ownStart(parsed) : undefined) ?? 0;
+  return to !== undefined && to <= start ? 'endsTooEarly' : null;
 };

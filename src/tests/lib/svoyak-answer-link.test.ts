@@ -82,6 +82,13 @@ describe('shownLink', () => {
   );
 
   it.each([
+    ['https:/example.com/a.png', 'https://example.com/a.png'],
+    ['https:example.com/a', 'https://example.com/a'],
+  ])('leads where it was checked to lead: %s', (url, read) =>
+    expect(shownLink({ url })).toMatchObject({ url: read })
+  );
+
+  it.each([
     'http://example.com/a.jpg',
     'javascript:alert(1)',
     'data:text/html,x',
@@ -99,6 +106,11 @@ describe('linkTrouble', () => {
     [{ url: 'beaver' }, 'notHttps'],
     [{ url, from: 5, to: 5 }, 'endsTooEarly'],
     [{ url, to: 0 }, 'endsTooEarly'],
+    [{ url: `https://youtu.be/${ID}?t=60`, to: 50 }, 'endsTooEarly'],
+    [{ url: `https://youtu.be/${ID}?t=60`, from: 1, to: 50 }, null],
+    [{ url: 'https://example.com/?t=60', to: 50 }, null],
+    [{ url: `${url}/${'a'.repeat(480)}` }, null],
+    [{ url: `${url}/${'a'.repeat(481)}` }, 'tooLong'],
   ] as const)('%j: %s', (link, trouble) =>
     expect(linkTrouble(link)).toBe(trouble)
   );

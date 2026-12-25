@@ -1,7 +1,7 @@
 'use client';
 
 import { useId } from 'react';
-import { MAX_LINK, MAX_SECONDS } from '@application/dtos/svoyak-pack.dto';
+import { MAX_SECONDS } from '@application/dtos/svoyak-pack.dto';
 import type { AnswerLink } from '@application/dtos/svoyak.dto';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -65,10 +65,9 @@ export function PackLinkBox({
           id={`${id}-url`}
           type="url"
           value={link?.url ?? ''}
-          maxLength={MAX_LINK}
           autoComplete="off"
           placeholder="https://"
-          aria-invalid={trouble === 'notHttps'}
+          aria-invalid={trouble === 'notHttps' || trouble === 'tooLong'}
           aria-describedby={`${id}-about`}
           onChange={({ target }) => {
             const url = target.value.trim();

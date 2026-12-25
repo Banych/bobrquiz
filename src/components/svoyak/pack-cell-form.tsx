@@ -71,7 +71,9 @@ export function PackCellForm({
       question={text}
       clip={packClips.clips.find(({ id }) => id === cell[field]?.id)}
       clipRef={cell[field]}
-      link={field === 'answerClip' ? cell.answerLink : undefined}
+      link={
+        field === 'answerClip' && !cell.answerClip ? cell.answerLink : undefined
+      }
       packs={packs}
     />
   );
