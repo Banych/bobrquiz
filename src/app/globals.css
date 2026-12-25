@@ -7,6 +7,10 @@
   --color-pine-edge: var(--pine-edge);
   --color-pine-down: var(--pine-down);
   --color-pine-ink: var(--pine-ink);
+  --color-pine-key: var(--pine-key);
+  --color-pine-key-ink: var(--pine-key-ink);
+  --color-pine-good: var(--pine-good);
+  --color-pine-danger-ink: var(--pine-danger-ink);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -161,9 +165,52 @@
   --pine-edge: #93c9c0;
   --pine-down: #0a3f3b;
   --pine-ink: #14151a;
+
+  /* A plain key, and the sides of the other kinds (see `key-button.tsx`) */
+  --pine-key: #ffffff;
+  --pine-key-ink: #0d4f4a;
+  --pine-main-edge: #93c9c0;
+  --pine-good: #22b573;
+  --pine-good-edge: #147a4c;
+  --pine-danger-ink: #14151a;
+  --pine-danger-edge: #b02a3c;
+}
+
+/* The light side of pine, for preparing a game: the lists and the pack editor. */
+:root:has([data-theme='pine-light']) {
+  --background: #e9f3f1;
+  --foreground: #0c3d39;
+  --card: #ffffff;
+  --card-foreground: #0c3d39;
+  --popover: #ffffff;
+  --popover-foreground: #0c3d39;
+  --primary: #0d4f4a;
+  --primary-foreground: #ffffff;
+  --secondary: #ffffff;
+  --secondary-foreground: #0d4f4a;
+  --muted: #d3e6e2;
+  --muted-foreground: #3b625d;
+  --accent: #d3e6e2;
+  --accent-foreground: #0c3d39;
+  --destructive: #b3203a;
+  --border: #a9cfc8;
+  --input: #a9cfc8;
+  --ring: #0d4f4a;
+
+  --pine-edge: #a9cfc8;
+  --pine-down: #d3e6e2;
+  --pine-ink: #14151a;
+  --pine-key: #ffffff;
+  --pine-key-ink: #0d4f4a;
+  --pine-main-edge: #062f2c;
+  --pine-good: #22b573;
+  --pine-good-edge: #147a4c;
+  --pine-danger-ink: #ffffff;
+  --pine-danger-edge: #7a1326;
 }
 
 :root:has([data-theme='pine']) body,
+:root:has([data-theme='pine-light']) body,
 .pine {
   font-family: var(--font-onest), system-ui, sans-serif;
 }

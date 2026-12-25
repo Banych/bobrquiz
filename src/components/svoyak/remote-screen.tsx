@@ -9,7 +9,6 @@ import type {
   RemoteView,
   SeatChange,
 } from '@application/dtos/svoyak.dto';
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import {
@@ -28,8 +27,10 @@ import { requestCode } from '@lib/svoyak-api';
 import { randomCell, rankSeats, scoreText } from '@lib/svoyak-board';
 import { errorText, svoyakText, type SvoyakText } from '@lib/svoyak-text';
 import { ConfirmButton } from './confirm-button';
+import { ALERT, KeyButton, SeatDot } from './key-button';
 import { LanguageSwitch } from './language-switch';
 import { SeatEditor } from './seat-editor';
+import { seatStyle } from './tv-seat-strip';
 
 type RemoteScreenProps = { gameId: string; initialLanguage: Language };
 
@@ -50,7 +51,11 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
 
   if (!view) {
     return (
-      <main lang={language} className="flex min-h-dvh flex-col p-4">
+      <main
+        data-theme="pine"
+        lang={language}
+        className="flex min-h-dvh flex-col p-4"
+      >
         <div className="flex justify-end">
           <LanguageSwitch
             value={language}
@@ -88,13 +93,14 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
 
   return (
     <main
+      data-theme="pine"
       lang={language}
       className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-5 px-4 pt-4"
     >
       <header className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold">{text.remote.title}</h1>
-          <p className="font-mono tracking-widest">{game.joinCode}</p>
+          <h1 className="text-xl font-black">{text.remote.title}</h1>
+          <p className="font-bold tracking-widest">{game.joinCode}</p>
         </div>
         <LanguageSwitch
           value={language}
@@ -108,32 +114,32 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
       {game.phase === 'question' ? (
         <Question {...controls} view={view}>
           {autoReturn.secondsLeft !== null ? (
-            <div className="space-y-2 rounded-md border p-3">
+            <div className="space-y-3 rounded-2xl bg-card p-3 pb-4">
               <p>
                 {isWarmUp
                   ? text.remote.returningToLobby(autoReturn.secondsLeft)
                   : text.remote.returning(autoReturn.secondsLeft)}
               </p>
-              <div className="h-2 overflow-hidden rounded-full bg-muted">
+              <div className="h-2 overflow-hidden rounded-full bg-pine-down">
                 <div
                   className="h-full bg-primary transition-[width] duration-1000 ease-linear motion-reduce:transition-none"
                   style={{ width: `${autoReturn.part * 100}%` }}
                 />
               </div>
-              <Button
-                variant="outline"
+              <KeyButton
+                tone="plain"
                 onClick={autoReturn.stop}
                 className="h-12 w-full text-base"
               >
                 {text.remote.stay}
-              </Button>
+              </KeyButton>
             </div>
           ) : null}
         </Question>
       ) : null}
       {game.phase === 'roundEnd' ? <RoundEnd {...controls} /> : null}
       {game.phase === 'finished' ? (
-        <h2 className="text-2xl font-bold">{text.remote.gameOver}</h2>
+        <h2 className="text-2xl font-black">{text.remote.gameOver}</h2>
       ) : null}
 
       {game.phase === 'lobby' ? null : (
@@ -145,10 +151,10 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
               onChange={(seatId) => void run({ type: 'setChooser', seatId })}
             />
           )}
-          <ol>
+          <ol className="space-y-2">
             {rankSeats(game.seats).map((seat) => (
               <SeatRow key={seat.id} {...controls} seat={seat}>
-                <span className="font-semibold tabular-nums">
+                <span className="font-extrabold tabular-nums">
                   {scoreText(seat.score)}
                 </span>
               </SeatRow>
@@ -165,7 +171,7 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
             cancel={text.cancel}
             disabled={busy}
             onConfirm={() => void run({ type: 'endRound' })}
-            className="h-12 text-base whitespace-normal"
+            className="text-base"
           />
           <FinishButton {...controls} />
         </div>
@@ -197,15 +203,15 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
         />
       </div>
 
-      <footer className="sticky bottom-0 mt-auto space-y-2 border-t bg-background py-3">
-        <p role="alert" className="text-center font-medium text-destructive">
+      <footer className="sticky bottom-0 mt-auto space-y-3 border-t bg-background pt-3 pb-4">
+        <p role="alert" className={ALERT}>
           {problem ? errorText(language, problem) : null}
         </p>
         {problem === 'signedOut' ? (
           <SignInLink gameId={gameId} text={text} />
         ) : null}
-        <Button
-          variant="outline"
+        <KeyButton
+          tone="plain"
           disabled={busy || !view.canUndo}
           onClick={() => {
             autoReturn.stop();
@@ -214,7 +220,7 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
           className="h-12 w-full text-base"
         >
           {text.remote.undo}
-        </Button>
+        </KeyButton>
       </footer>
     </main>
   );
@@ -224,9 +230,9 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
 function SignInLink({ gameId, text }: { gameId: string; text: SvoyakText }) {
   const back = encodeURIComponent(`/host/svoyak/${gameId}/remote`);
   return (
-    <Button asChild className="h-12 w-full text-base">
+    <KeyButton asChild className="h-12 w-full text-base">
       <a href={`/login?redirect=${back}`}>{text.remote.signIn}</a>
-    </Button>
+    </KeyButton>
   );
 }
 
@@ -265,9 +271,10 @@ function SeatRow({
   const { id: seatId, name } = seat;
   const isMoving = moving.includes(seatId);
   return (
-    <li className="flex items-center justify-between gap-3 border-b py-2">
+    <li className="flex items-center justify-between gap-3 rounded-xl bg-card px-3 py-2">
+      <SeatDot seat={seat} />
       <div className="min-w-0 flex-1">
-        <p className="truncate">{name}</p>
+        <p className="truncate font-bold">{name}</p>
         {isMoving ? (
           <p className="text-sm font-semibold">{text.remote.moving}</p>
         ) : null}
@@ -295,7 +302,7 @@ function FinishButton({ text, busy, run }: Controls) {
       cancel={text.cancel}
       disabled={busy}
       onConfirm={() => void run({ type: 'finish' })}
-      className="h-12 w-full text-base whitespace-normal"
+      className="w-full text-base"
     />
   );
 }
@@ -304,15 +311,15 @@ function RoundEnd(controls: Controls) {
   const { game, text, busy, run } = controls;
   return (
     <div className="space-y-3">
-      <h2 className="text-2xl font-bold">{text.remote.roundOver}</h2>
+      <h2 className="text-2xl font-black">{text.remote.roundOver}</h2>
       {game.roundNumber < game.roundCount ? (
-        <Button
+        <KeyButton
           disabled={busy}
           onClick={() => void run({ type: 'nextRound' })}
           className="h-16 w-full text-lg"
         >
           {text.remote.nextRound}
-        </Button>
+        </KeyButton>
       ) : null}
       <FinishButton {...controls} />
     </div>
@@ -338,14 +345,19 @@ function ChooserSelect({
       >
         <SelectTrigger
           aria-label={text.remote.chooser}
-          className="min-w-0 flex-1 text-base data-[size=default]:h-12"
+          className="min-w-0 flex-1 rounded-2xl bg-card text-base font-bold data-[size=default]:h-12"
         >
           <SelectValue placeholder={text.remote.pickChooser} />
         </SelectTrigger>
         <SelectContent>
-          {game.seats.map(({ id, name }) => (
-            <SelectItem key={id} value={id} className="min-h-11 text-base">
-              {name}
+          {game.seats.map((seat) => (
+            <SelectItem
+              key={seat.id}
+              value={seat.id}
+              className="min-h-11 text-base"
+            >
+              <SeatDot seat={seat} />
+              {seat.name}
             </SelectItem>
           ))}
         </SelectContent>
@@ -358,11 +370,12 @@ function Lobby(controls: Controls) {
   const { game, text, busy, run } = controls;
   const [picked, setPicked] = useState<string | null>(null);
   // The picked player may have been removed since
-  const chooser = game.seats.find(({ id }) => id === picked)?.id ?? null;
+  const chooser = game.seats.find(({ id }) => id === picked);
+  const chooserId = chooser?.id ?? null;
   return (
     <Section title={text.remote.players}>
       {game.seats.length === 0 ? <p>{text.remote.noPlayers}</p> : null}
-      <ul>
+      <ul className="space-y-2">
         {game.seats.map((seat) => (
           <SeatRow key={seat.id} {...controls} seat={seat}>
             <span
@@ -376,35 +389,38 @@ function Lobby(controls: Controls) {
           </SeatRow>
         ))}
       </ul>
-      <Button
-        variant="secondary"
-        disabled={busy || game.seats.length === 0}
-        onClick={() => void run({ type: 'warmUp' })}
-        className="h-12 w-full text-base"
-      >
-        {text.remote.warmUp}
-      </Button>
-      <ChooserSelect {...controls} value={chooser} onChange={setPicked} />
-      <Button
-        variant="secondary"
-        disabled={busy || game.seats.length === 0}
+      <ChooserSelect {...controls} value={chooserId} onChange={setPicked} />
+      <div className="grid grid-cols-2 gap-3">
+        <KeyButton
+          tone="plain"
+          disabled={busy || game.seats.length === 0}
+          onClick={() => void run({ type: 'warmUp' })}
+          className="text-base"
+        >
+          {text.remote.warmUp}
+        </KeyButton>
+        <KeyButton
+          tone="plain"
+          disabled={busy || game.seats.length === 0}
+          onClick={() => {
+            const index = Math.floor(Math.random() * game.seats.length);
+            setPicked(game.seats[index].id);
+          }}
+          className="text-base"
+        >
+          {text.remote.randomChooser}
+        </KeyButton>
+      </div>
+      <KeyButton
+        seat={chooser}
+        disabled={busy || chooserId === null}
         onClick={() => {
-          const index = Math.floor(Math.random() * game.seats.length);
-          setPicked(game.seats[index].id);
+          if (chooserId) void run({ type: 'start', chooser: chooserId });
         }}
-        className="h-12 w-full text-base"
-      >
-        {text.remote.randomChooser}
-      </Button>
-      <Button
-        disabled={busy || chooser === null}
-        onClick={() => {
-          if (chooser) void run({ type: 'start', chooser });
-        }}
-        className="h-14 w-full text-lg"
+        className="w-full"
       >
         {text.remote.start}
-      </Button>
+      </KeyButton>
     </Section>
   );
 }
@@ -418,10 +434,10 @@ function Board({ game, text, busy, run }: Controls) {
     <Section title={text.remote.board}>
       {game.board.map(({ theme, cells }, row) => (
         <div key={row} className="space-y-1">
-          <h3 className="font-medium break-words">{theme}</h3>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(3.5rem,1fr))] gap-2">
+          <h3 className="font-bold break-words">{theme}</h3>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(3.5rem,1fr))] gap-x-2 gap-y-3 pb-1">
             {cells.map(({ price, used }, column) => (
-              <Button
+              <KeyButton
                 key={column}
                 disabled={busy || used}
                 aria-label={
@@ -429,26 +445,31 @@ function Board({ game, text, busy, run }: Controls) {
                     ? `${theme}, ${price}, ${text.remote.played}`
                     : `${theme}, ${price}`
                 }
-                variant={used ? 'outline' : 'default'}
                 onClick={() =>
                   void run({ type: 'openCell', theme: row, cell: column })
                 }
-                className="h-14 px-1 text-lg tabular-nums"
+                // A played key stays pushed in
+                className={cn(
+                  'h-14 rounded-xl px-1 tabular-nums',
+                  price >= 100_000 && 'text-xs',
+                  used &&
+                    'translate-y-1 bg-pine-down shadow-none disabled:opacity-100'
+                )}
               >
                 {used ? '' : price}
-              </Button>
+              </KeyButton>
             ))}
           </div>
         </div>
       ))}
-      <Button
-        variant="secondary"
+      <KeyButton
+        tone="plain"
         disabled={busy}
         onClick={openRandom}
         className="h-14 w-full text-lg"
       >
         {text.remote.randomCell}
-      </Button>
+      </KeyButton>
     </Section>
   );
 }
@@ -463,9 +484,10 @@ function Question({
 }: Controls & { view: RemoteView; children: ReactNode }) {
   const { question } = game;
   if (!question) return null;
-  const nameOf = (seatId: string) =>
-    game.seats.find(({ id }) => id === seatId)?.name;
-  const winner = question.winner && nameOf(question.winner.seatId);
+  const seatOf = (seatId: string | null | undefined) =>
+    game.seats.find(({ id }) => id === seatId);
+  const winner = seatOf(question.winner?.seatId);
+  const chooser = seatOf(game.chooser);
   const { warmUp } = question;
   const shown = warmUp
     ? text.warmUp
@@ -479,9 +501,11 @@ function Question({
     <div className="space-y-4">
       <Section title={shown.title}>
         <p className="text-lg break-words">{shown.question}</p>
-        <div className="rounded-md bg-accent p-3">
+        <div className="rounded-2xl bg-card p-3">
           <p className="text-sm">{text.remote.rightAnswer}</p>
-          <p className="text-2xl font-bold break-words">{shown.answer}</p>
+          <p className="text-3xl leading-tight font-black break-words">
+            {shown.answer}
+          </p>
         </div>
         {view.note ? (
           <p className="break-words">
@@ -494,26 +518,33 @@ function Question({
       {view.presses.length > 0 ? (
         <Section title={text.remote.presses}>
           <ol className="list-inside list-decimal">
-            {view.presses.map(({ seatId, reactionMs, late }) => (
-              <li
-                key={seatId}
-                className={cn(
-                  'py-0.5',
-                  seatId === question.winner?.seatId && 'font-bold'
-                )}
-              >
-                {nameOf(seatId)} — {text.seconds(reactionMs)}
-                {late ? ` (${text.remote.late})` : null}
-              </li>
-            ))}
+            {view.presses.map(({ seatId, reactionMs, late }) => {
+              const seat = seatOf(seatId);
+              return (
+                <li
+                  key={seatId}
+                  className={cn(
+                    'py-0.5',
+                    seatId === question.winner?.seatId && 'font-bold'
+                  )}
+                >
+                  {seat ? <SeatDot seat={seat} /> : null} {seat?.name} —{' '}
+                  {text.seconds(reactionMs)}
+                  {late ? ` (${text.remote.late})` : null}
+                </li>
+              );
+            })}
           </ol>
         </Section>
       ) : null}
 
       {winner ? (
         <>
-          <p className="text-xl font-bold break-words">
-            {text.remote.answers(winner)}
+          <p
+            style={seatStyle(winner)}
+            className="rounded-2xl bg-(--pc) px-3 py-2 text-center text-xl font-extrabold break-words text-pine-ink"
+          >
+            {text.remote.answers(winner.name)}
           </p>
           <JudgeButtons
             key={`${question.openingId} ${question.winner?.seatId}`}
@@ -525,13 +556,13 @@ function Question({
       ) : question.revealed ? (
         <>
           {children}
-          <Button
+          <KeyButton
             disabled={busy}
             onClick={() => void run({ type: 'backToBoard' })}
             className="h-16 w-full text-lg"
           >
             {warmUp ? text.remote.backToLobby : text.remote.backToBoard}
-          </Button>
+          </KeyButton>
         </>
       ) : (
         <>
@@ -540,22 +571,23 @@ function Question({
               {text.remote.buzzerOpen}
             </p>
           ) : (
-            <Button
+            <KeyButton
+              seat={chooser}
               disabled={busy}
               onClick={() => void run({ type: 'openBuzzer' })}
-              className="h-20 w-full text-xl"
+              className="h-24 w-full text-2xl"
             >
               {text.remote.openBuzzer}
-            </Button>
+            </KeyButton>
           )}
-          <Button
-            variant="secondary"
+          <KeyButton
+            tone="plain"
             disabled={busy}
             onClick={() => void run({ type: 'nobodyKnows' })}
             className="h-14 w-full text-lg"
           >
             {text.remote.nobodyKnows}
-          </Button>
+          </KeyButton>
         </>
       )}
     </div>
@@ -577,21 +609,22 @@ function JudgeButtons({
   }, []);
   return (
     <div className="grid grid-cols-2 gap-3">
-      <Button
-        variant="destructive"
+      <KeyButton
+        tone="danger"
         disabled={busy || !isReady}
         onClick={() => void run({ type: 'judge', correct: false })}
-        className="h-20 text-xl"
+        className="h-24 text-2xl"
       >
         {text.remote.wrong}
-      </Button>
-      <Button
+      </KeyButton>
+      <KeyButton
+        tone="good"
         disabled={busy || !isReady}
         onClick={() => void run({ type: 'judge', correct: true })}
-        className="h-20 bg-emerald-800 text-xl text-white hover:bg-emerald-900"
+        className="h-24 text-2xl"
       >
         {text.remote.correct}
-      </Button>
+      </KeyButton>
     </div>
   );
 }

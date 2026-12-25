@@ -23,8 +23,8 @@ export function PackProblems({
       </p>
     );
   return (
-    <section className="space-y-2 rounded-xl border border-destructive p-4">
-      <h2 className="text-xl font-semibold text-destructive">
+    <section className="space-y-2 rounded-2xl bg-card p-4">
+      <h2 className="text-xl font-extrabold text-destructive">
         {packs.problemCount(problems.length)}
       </h2>
       <ul className="max-h-60 list-inside list-disc space-y-1 overflow-y-auto">

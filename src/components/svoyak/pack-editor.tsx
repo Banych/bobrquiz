@@ -11,9 +11,9 @@ import {
   readPack,
   type PackContent,
 } from '@application/dtos/svoyak-pack.dto';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import { usePageTitle, useSvoyakLanguage } from '@hooks/use-svoyak-language';
 import { packPath, postSvoyak, requestCode, sendSvoyak } from '@lib/svoyak-api';
 import {
@@ -32,6 +32,13 @@ import {
 } from '@lib/svoyak-pack-edit';
 import { errorText, svoyakText, type SvoyakText } from '@lib/svoyak-text';
 import { ConfirmButton } from './confirm-button';
+import {
+  ALERT,
+  KeyButton,
+  LIGHT_CARD,
+  LIGHT_FIELD,
+  SMALL_KEY,
+} from './key-button';
 import { LanguageSwitch } from './language-switch';
 import { NewGameButton } from './new-game-button';
 import { PackCellForm } from './pack-cell-form';
@@ -138,28 +145,25 @@ export function PackEditor({
   const current = content.rounds[round];
   return (
     <main
+      data-theme="pine-light"
       lang={language}
       className="mx-auto min-h-dvh max-w-6xl space-y-6 px-4 py-6"
     >
       <header className="flex items-center justify-between gap-3">
         {isChanged || isDraft ? (
           <ConfirmButton
-            variant="link"
             label={packs.back}
             title={packs.leaveTitle}
             detail={packs.leaveDetail}
             confirm={packs.leave}
             cancel={text.cancel}
             onConfirm={() => router.push('/host/svoyak')}
-            className="min-h-11 px-0 text-base text-foreground underline"
+            className={SMALL_KEY}
           />
         ) : (
-          <Link
-            href="/host/svoyak"
-            className="inline-flex min-h-11 items-center underline underline-offset-4"
-          >
-            {packs.back}
-          </Link>
+          <KeyButton asChild tone="plain" className={SMALL_KEY}>
+            <Link href="/host/svoyak">{packs.back}</Link>
+          </KeyButton>
         )}
         <LanguageSwitch
           value={language}
@@ -180,15 +184,15 @@ export function PackEditor({
             onChange={({ target }) =>
               setContent({ ...content, title: target.value })
             }
-            className="h-12 text-xl font-bold md:text-xl"
+            className={cn(LIGHT_FIELD, 'h-14 text-2xl font-black md:text-2xl')}
           />
         </div>
 
         <details
           open={packId === null ? true : undefined}
-          className="rounded-xl border p-4"
+          className={cn(LIGHT_CARD, 'p-4')}
         >
-          <summary className="min-h-8 cursor-pointer text-lg font-semibold">
+          <summary className="min-h-8 cursor-pointer text-lg font-extrabold">
             {packs.pasteTitle}
           </summary>
           <div className="max-w-3xl pt-3">
@@ -210,21 +214,21 @@ export function PackEditor({
           </div>
         </details>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-x-2 gap-y-3">
           {content.rounds.map(({ name }, index) => (
-            <Button
+            <KeyButton
               key={index}
-              variant={index === round ? 'default' : 'secondary'}
+              tone={index === round ? 'main' : 'plain'}
               aria-pressed={index === round}
               onClick={() => showRound(index)}
-              className="h-11 max-w-full"
+              className={cn(SMALL_KEY, 'max-w-full')}
             >
               <span className="truncate">{name || packs.round(index + 1)}</span>
-            </Button>
+            </KeyButton>
           ))}
           {content.rounds.length < MAX_ROUNDS ? (
-            <Button
-              variant="outline"
+            <KeyButton
+              tone="plain"
               onClick={() => {
                 const { length } = content.rounds;
                 setContent(
@@ -236,10 +240,10 @@ export function PackEditor({
                 );
                 showRound(length);
               }}
-              className="h-11 border-dashed"
+              className={SMALL_KEY}
             >
               {packs.addRound}
-            </Button>
+            </KeyButton>
           ) : null}
         </div>
 
@@ -260,7 +264,10 @@ export function PackEditor({
                       changeRound(content, round, { name: target.value })
                     )
                   }
-                  className="h-11 text-lg font-bold md:text-lg"
+                  className={cn(
+                    LIGHT_FIELD,
+                    'h-11 text-lg font-extrabold md:text-lg'
+                  )}
                 />
                 <ConfirmButton
                   label={packs.removeRound}
@@ -270,7 +277,7 @@ export function PackEditor({
                     setContent(removeRound(content, round));
                     showRound(Math.max(0, round - 1));
                   }}
-                  className="h-11"
+                  className={SMALL_KEY}
                 />
               </div>
               <PackRoundGrid
@@ -305,18 +312,18 @@ export function PackEditor({
         <Unchecked content={content} packs={packs} onSelect={select} />
       </fieldset>
 
-      <div className="sticky bottom-0 space-y-1 border-t bg-background py-3">
-        <Button
+      <div className="sticky bottom-0 space-y-2 border-t-2 bg-background py-3">
+        <KeyButton
           disabled={!maySave}
           onClick={() => void save()}
-          className="h-14 w-full text-lg"
+          className="w-full"
         >
           {isBusy ? packs.saving : packs.save}
-        </Button>
-        <p role="status" className="text-center">
+        </KeyButton>
+        <p role="status" className="pt-1 text-center font-semibold">
           {statusText(packs, { isDraft, isChanged, isStored: packId !== null })}
         </p>
-        <p role="alert" className="text-center text-destructive empty:hidden">
+        <p role="alert" className={ALERT}>
           {errorCode ? errorText(language, errorCode) : null}
         </p>
       </div>
@@ -441,8 +448,8 @@ function Unchecked({
   const positions = uncheckedCells(content);
   if (positions.length === 0) return null;
   return (
-    <details className="rounded-xl border p-4">
-      <summary className="min-h-8 cursor-pointer text-lg font-semibold">
+    <details className={cn(LIGHT_CARD, 'p-4')}>
+      <summary className="min-h-8 cursor-pointer text-lg font-extrabold">
         {packs.unchecked(positions.length)}
       </summary>
       <ul className="max-h-80 space-y-1 overflow-y-auto pt-3">

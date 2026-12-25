@@ -8,7 +8,6 @@ import {
   type PackContent,
   type PackProblem,
 } from '@application/dtos/svoyak-pack.dto';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import {
@@ -24,6 +23,7 @@ import {
 } from '@lib/svoyak-pack-edit';
 import type { SvoyakText } from '@lib/svoyak-text';
 import { ConfirmButton } from './confirm-button';
+import { KeyButton, SMALL_KEY } from './key-button';
 
 type PackRoundGridProps = {
   content: PackContent;
@@ -49,11 +49,11 @@ export function PackRoundGrid({
   const { themes } = content.rounds[round];
   return (
     <div className="space-y-3">
-      <ul className="space-y-3">
+      <ul className="space-y-4">
         {themes.map(({ name, cells }, theme) => {
           const themeName = name || packs.theme(theme + 1);
           return (
-            <li key={theme} className="space-y-2 rounded-xl border p-3">
+            <li key={theme} className="space-y-1.5">
               <div className="flex gap-2">
                 <Input
                   value={name}
@@ -67,10 +67,11 @@ export function PackRoundGrid({
                       })
                     )
                   }
-                  className="h-11 font-semibold"
+                  // Looks like a heading until it is typed in or has a mistake
+                  className="h-11 rounded-xl border-2 border-transparent px-2 text-base font-extrabold shadow-none hover:border-input focus-visible:bg-white md:text-base"
                 />
                 <ConfirmButton
-                  variant="outline"
+                  variant="ghost"
                   label={<Trash2Icon aria-hidden />}
                   aria-label={packs.removeTheme(themeName)}
                   title={packs.removeTheme(themeName)}
@@ -81,10 +82,10 @@ export function PackRoundGrid({
                     onSelect(null);
                     onChange(removeTheme(content, round, theme));
                   }}
-                  className="size-11 text-destructive"
+                  className="size-11 rounded-xl text-destructive hover:text-destructive"
                 />
               </div>
-              <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+              <div className="grid grid-cols-5 gap-x-2 gap-y-3 pb-1 sm:grid-cols-8">
                 {cells.map((cell, index) => {
                   const position = { round, theme, cell: index };
                   return (
@@ -100,17 +101,17 @@ export function PackRoundGrid({
                   );
                 })}
                 {cells.length < MAX_CELLS ? (
-                  <Button
-                    variant="outline"
+                  <KeyButton
+                    tone="plain"
                     aria-label={packs.addCell(themeName)}
                     onClick={() => {
                       onChange(addCell(content, round, theme));
                       onSelect({ round, theme, cell: cells.length });
                     }}
-                    className="h-12 border-dashed"
+                    className="rounded-xl"
                   >
                     <PlusIcon aria-hidden />
-                  </Button>
+                  </KeyButton>
                 ) : null}
               </div>
             </li>
@@ -118,8 +119,8 @@ export function PackRoundGrid({
         })}
       </ul>
       {themes.length < MAX_THEMES ? (
-        <Button
-          variant="outline"
+        <KeyButton
+          tone="plain"
           onClick={() =>
             onChange(
               addTheme(
@@ -129,10 +130,10 @@ export function PackRoundGrid({
               )
             )
           }
-          className="h-12 w-full border-dashed text-base"
+          className={SMALL_KEY}
         >
           {packs.addTheme}
-        </Button>
+        </KeyButton>
       ) : null}
     </div>
   );
@@ -155,19 +156,22 @@ function CellButton({
 }) {
   const status = [isBad && packs.hasProblem, checked && packs.isChecked];
   return (
-    <Button
-      variant={isSelected ? 'default' : 'outline'}
+    <KeyButton
+      tone={isSelected ? 'main' : 'plain'}
       aria-pressed={isSelected}
       aria-label={[label, ...status].filter(Boolean).join(', ')}
       onClick={onClick}
       className={cn(
-        'h-12 gap-1 px-1 text-base font-bold tabular-nums',
-        isBad && 'border-2 border-destructive',
+        'flex-col gap-0 rounded-xl px-0.5 text-base font-black tabular-nums sm:text-lg',
+        price >= 100_000 && 'text-xs',
+        // The open one stays pushed in
+        isSelected && 'translate-y-1 shadow-none active:shadow-none',
+        isBad && 'border-2 border-destructive [--side:var(--destructive)]',
         isBad && !isSelected && 'text-destructive'
       )}
     >
       {price || '?'}
       {checked ? <CheckIcon aria-hidden /> : null}
-    </Button>
+    </KeyButton>
   );
 }

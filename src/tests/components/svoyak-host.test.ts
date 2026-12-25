@@ -1,0 +1,247 @@
+import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PublicView, RemoteView } from '@application/dtos/svoyak.dto';
+import { readPack, type PackContent } from '@application/dtos/svoyak-pack.dto';
+import { GamesScreen } from '@components/svoyak/games-screen';
+import { ALERT, KeyButton } from '@components/svoyak/key-button';
+import { PackEditor } from '@components/svoyak/pack-editor';
+import { PackProblems } from '@components/svoyak/pack-problems';
+import { RemoteScreen } from '@components/svoyak/remote-screen';
+import { makeQuestionView, makeView } from '../lib/svoyak-fixtures';
+
+const LENA = '#ffab9f';
+
+const host = vi.hoisted(() => ({
+  view: undefined as unknown,
+  errorCode: null as string | null,
+}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('@hooks/use-svoyak-host', () => ({
+  useSvoyakRemote: () => ({ data: host.view, error: null }),
+  useSvoyakActions: () => ({
+    act: vi.fn(),
+    undo: vi.fn(),
+    changeSeat: vi.fn(),
+    busy: false,
+    errorCode: host.errorCode,
+  }),
+}));
+
+const remote = (
+  view: PublicView,
+  over: Partial<RemoteView> = {},
+  language: 'en' | 'ru' = 'en'
+): string => {
+  host.view = {
+    public: view,
+    questionText: 'Что строят бобры?',
+    answer: 'Плотины',
+    note: null,
+    presses: [],
+    canUndo: true,
+    moving: [],
+    slowLastWinner: false,
+    ...over,
+  } satisfies RemoteView;
+  return renderToStaticMarkup(
+    createElement(RemoteScreen, { gameId: 'g1', initialLanguage: language })
+  );
+};
+const rootOf = (html: string): string => /^<main[^>]*>/.exec(html)?.[0] ?? '';
+/** The opening tag of the button with this text. */
+const keyOf = (html: string, label: string): string =>
+  new RegExp(`<button[^>]*>(?=${label}</button>)`).exec(html)?.[0] ?? '';
+
+beforeEach(() => {
+  host.view = undefined;
+  host.errorCode = null;
+});
+
+describe('the remote', () => {
+  it('is dark pine, also before the game has loaded', () => {
+    const loading = renderToStaticMarkup(
+      createElement(RemoteScreen, { gameId: 'g1', initialLanguage: 'en' })
+    );
+    for (const html of [loading, remote(makeView())]) {
+      expect(rootOf(html)).toContain('data-theme="pine"');
+      expect(rootOf(html)).not.toMatch(/\bdark\b/);
+    }
+  });
+
+  it('shows each player beside their colour', () => {
+    for (const phase of ['lobby', 'board'] as const) {
+      const html = remote(makeView({ phase }));
+      expect(html).toContain('Лена');
+      expect(html).toContain(`--pc:${LENA}`);
+    }
+  });
+
+  it('keeps a played key pushed in, without its price', () => {
+    const html = remote(makeView());
+    const played = /<button[^>]*, played"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(played).toContain('bg-pine-down');
+    expect(played).toContain('disabled=""');
+    expect(html).toContain(`${played}</button>`);
+  });
+
+  it('opens the buzzer with a key in the colour of the one who chose', () => {
+    const html = remote(makeQuestionView({}, { chooser: 'lena' }));
+    expect(keyOf(html, 'Open buzzer')).toContain(`--pc:${LENA}`);
+    expect(keyOf(html, 'Nobody knows')).not.toContain('--pc:');
+  });
+
+  it('judges with a green and a red key, under the name in its colour', () => {
+    const winner = { seatId: 'lena', reactionMs: 310 };
+    const html = remote(
+      makeQuestionView({ openingId: 'o1', winner }),
+      { presses: [{ ...winner, late: false }] },
+      'ru'
+    );
+    expect(keyOf(html, 'Верно')).toContain('bg-pine-good');
+    expect(keyOf(html, 'Неверно')).toContain('bg-destructive');
+    expect(html).toMatch(
+      new RegExp(`<p style="--pc:${LENA}"[^>]*>Отвечает Лена</p>`)
+    );
+    expect(html).toContain('Плотины');
+  });
+
+  it('shows an error on red, not as red text', () => {
+    host.errorCode = 'notFound';
+    const alert = /<p role="alert"[^>]*>[^<]+</.exec(remote(makeView()))?.[0];
+    expect(alert).toContain('bg-destructive');
+    expect(alert).not.toContain('text-destructive');
+  });
+});
+
+describe('the light screens', () => {
+  const cell: PackContent['rounds'][0]['themes'][0]['cells'][0] = {
+    type: 'normal',
+    price: 100,
+    question: 'Q',
+    answer: 'A',
+  };
+  const pack: PackContent = {
+    title: 'Pack',
+    rounds: [
+      {
+        name: 'Round 1',
+        themes: [{ name: 'Beavers', cells: [cell, { ...cell, answer: '' }] }],
+      },
+    ],
+  };
+
+  it('are the list of games, in both languages', () => {
+    for (const initialLanguage of ['en', 'ru'] as const) {
+      const html = renderToStaticMarkup(
+        createElement(GamesScreen, {
+          games: [{ id: 'g', title: 'Pack', joinCode: '9QPP', phase: 'lobby' }],
+          packs: [{ id: 'p', title: 'Pack', problemCount: 3 }],
+          initialLanguage,
+        })
+      );
+      expect(rootOf(html)).toContain('data-theme="pine-light"');
+      expect(rootOf(html)).not.toMatch(/\bdark\b/);
+      for (const part of ['/host/svoyak/g/tv', '/host/svoyak/g/remote', '9QPP'])
+        expect(html).toContain(part);
+    }
+  });
+
+  it('are the pack editor, with a red key for a cell with a mistake', () => {
+    const html = renderToStaticMarkup(
+      createElement(PackEditor, {
+        packId: 'p',
+        savedContent: pack,
+        initialLanguage: 'en',
+      })
+    );
+    expect(rootOf(html)).toContain('data-theme="pine-light"');
+    const [good, bad] = html.match(/<button[^>]*Beavers, 100[^>]*>/g) ?? [];
+    expect(good).not.toContain('destructive)');
+    expect(bad).toContain('has a mistake');
+    expect(bad).toContain('[--side:var(--destructive)]');
+  });
+
+  it('list the mistakes in red', () => {
+    const broken = { ...pack, title: '' };
+    const { problems } = readPack(JSON.stringify(broken));
+    expect(problems.length).toBeGreaterThan(0);
+    const html = renderToStaticMarkup(
+      createElement(PackProblems, { problems, language: 'en' })
+    );
+    expect(html).toMatch(/<h2[^>]*text-destructive[^>]*>/);
+    expect(html.split('<li').length - 1).toBe(problems.length);
+  });
+});
+
+describe('a key', () => {
+  it('takes a player’s colour before its own', () => {
+    const html = renderToStaticMarkup(
+      createElement(KeyButton, { tone: 'danger', seat: { color: 1 } }, 'Go')
+    );
+    expect(html).toContain(`--pc:${LENA}`);
+    expect(html).not.toContain('bg-destructive');
+  });
+});
+
+describe('the pine colours', () => {
+  const css = readFileSync('src/app/globals.css', 'utf8');
+  /** The hex tokens of the first block whose selector has `selector`. */
+  const tokens = (selector: string): Record<string, string> => {
+    const from = css.indexOf(selector);
+    const block = css.slice(css.indexOf('{', from), css.indexOf('}', from));
+    return Object.fromEntries(
+      [...block.matchAll(/--([\w-]+): (#[0-9a-f]{6});/g)].map(
+        ([, name, hex]) => [name, hex]
+      )
+    );
+  };
+  const light = (hex: string): number => {
+    const [r, g, b] = [1, 3, 5].map((at) => {
+      const part = parseInt(hex.slice(at, at + 2), 16) / 255;
+      return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a: string, b: string): number => {
+    const [low, high] = [light(a), light(b)].sort((x, y) => x - y);
+    return (high + 0.05) / (low + 0.05);
+  };
+
+  it.each(["[data-theme='pine']", "[data-theme='pine-light']"])(
+    'can be read with %s',
+    (selector) => {
+      const t = tokens(selector);
+      const pairs = [
+        ['foreground', 'background'],
+        ['foreground', 'card'],
+        ['muted-foreground', 'background'],
+        ['muted-foreground', 'card'],
+        ['primary-foreground', 'primary'],
+        ['pine-key-ink', 'pine-key'],
+        ['pine-ink', 'pine-good'],
+        // The error box and the "Wrong" key
+        ['pine-danger-ink', 'destructive'],
+      ];
+      for (const [ink, paper] of pairs)
+        expect(
+          contrast(t[ink], t[paper]),
+          `${ink} on ${paper}`
+        ).toBeGreaterThan(4.5);
+    }
+  );
+
+  it('allow red text on the light screens only', () => {
+    const red = (selector: string) => {
+      const { destructive, background, card } = tokens(selector);
+      return Math.min(
+        contrast(destructive, background),
+        contrast(destructive, card)
+      );
+    };
+    expect(red("[data-theme='pine-light']")).toBeGreaterThan(4.5);
+    expect(red("[data-theme='pine']")).toBeLessThan(4.5);
+    expect(ALERT).toContain('text-pine-danger-ink');
+  });
+});

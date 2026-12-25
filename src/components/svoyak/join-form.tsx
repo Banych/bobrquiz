@@ -20,13 +20,8 @@ import {
 import { quizJoinPath } from '@lib/svoyak-code';
 import { findSeatGame, saveSeat } from '@lib/svoyak-seat-store';
 import { errorText, svoyakText } from '@lib/svoyak-text';
+import { FIELD, KeyButton } from './key-button';
 import { LanguageSwitch } from './language-switch';
-
-/** A thick key, as on the TV's board. */
-const KEY =
-  'h-14 w-full rounded-2xl text-lg font-extrabold shadow-[0_5px_0_var(--pine-edge)] hover:bg-primary active:translate-y-1 active:shadow-[0_1px_0_var(--pine-edge)] motion-reduce:transition-none';
-const FIELD =
-  'h-14 rounded-2xl border-0 bg-white font-bold text-pine-ink selection:bg-pine-ink selection:text-white focus-visible:ring-4';
 
 type JoinFormProps = {
   initialCode: string;
@@ -119,9 +114,9 @@ export function JoinForm({
         {onReturn && ownGame && !isJoining ? (
           <section className="space-y-3 rounded-2xl bg-card p-4 text-center">
             <p>{text.join.already}</p>
-            <Button onClick={() => onReturn(ownGame)} className={KEY}>
+            <KeyButton onClick={() => onReturn(ownGame)} className="w-full">
               {text.join.back}
-            </Button>
+            </KeyButton>
             <p className="pt-1 text-muted-foreground">
               {text.join.someoneElse}
             </p>
@@ -156,9 +151,9 @@ export function JoinForm({
               className={cn(FIELD, 'text-lg md:text-lg')}
             />
           </div>
-          <Button type="submit" disabled={isJoining} className={KEY}>
+          <KeyButton type="submit" disabled={isJoining} className="w-full">
             {isJoining ? text.join.joining : text.join.button}
-          </Button>
+          </KeyButton>
           <p role="alert" className="min-h-6 text-center font-semibold">
             {errorCode === 'notFound'
               ? text.join.unknownCode

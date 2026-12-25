@@ -12,11 +12,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import { PLAYER_NAME_MAX_LENGTH } from '@application/dtos/player-input-limits';
 import { cleanLine } from '@lib/svoyak-api';
 import { flipSign, readScore } from '@lib/svoyak-board';
 import type { SvoyakText } from '@lib/svoyak-text';
 import { ConfirmButton } from './confirm-button';
+import { FIELD, KeyButton, SeatDot } from './key-button';
 
 type SeatEditorProps = {
   seat: PublicSeat;
@@ -42,7 +44,7 @@ export function SeatEditor({ seat, text, ...actions }: SeatEditorProps) {
         <Button
           variant="outline"
           aria-label={text.remote.editPlayer(seat.name)}
-          className="h-11 shrink-0"
+          className="h-11 shrink-0 rounded-xl bg-transparent font-bold"
         >
           {text.remote.edit}
         </Button>
@@ -53,20 +55,22 @@ export function SeatEditor({ seat, text, ...actions }: SeatEditorProps) {
         onOpenAutoFocus={(event) => event.preventDefault()}
         className="max-h-[90dvh] overflow-y-auto"
       >
-        <DialogTitle className="break-words">{seat.name}</DialogTitle>
+        <DialogTitle className="text-xl leading-tight font-black break-words">
+          <SeatDot seat={seat} /> {seat.name}
+        </DialogTitle>
         <SeatForm
           seat={seat}
           text={text}
           {...actions}
           close={() => setIsOpen(false)}
         />
-        <Button
-          variant="outline"
+        <KeyButton
+          tone="plain"
           onClick={() => setIsOpen(false)}
           className="h-12 text-base"
         >
           {text.remote.close}
-        </Button>
+        </KeyButton>
       </DialogContent>
     </Dialog>
   );
@@ -107,32 +111,32 @@ function SeatForm({
         >
           <Label htmlFor={`score-${seat.id}`}>{remote.score}</Label>
           <div className="flex gap-2">
-            <Button
+            <KeyButton
               type="button"
-              variant="secondary"
+              tone="plain"
               aria-label={remote.plusMinus}
               // The number keyboard of an iPhone has no minus
               onClick={() => setScore(flipSign)}
               className="h-12 w-12 text-lg"
             >
               ±
-            </Button>
+            </KeyButton>
             <Input
               id={`score-${seat.id}`}
               inputMode="numeric"
               autoComplete="off"
               value={score}
               onChange={(event) => setScore(event.target.value)}
-              className="h-12 text-lg tabular-nums md:text-lg"
+              className={cn(FIELD, 'h-12 text-lg tabular-nums md:text-lg')}
             />
           </div>
-          <Button
+          <KeyButton
             type="submit"
             disabled={busy || newScore === null}
             className="h-12 w-full text-base"
           >
             {remote.setScore}
-          </Button>
+          </KeyButton>
         </form>
       ) : null}
       <form
@@ -149,27 +153,27 @@ function SeatForm({
           maxLength={PLAYER_NAME_MAX_LENGTH}
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className="h-12 text-lg md:text-lg"
+          className={cn(FIELD, 'h-12 text-lg md:text-lg')}
         />
-        <Button
+        <KeyButton
           type="submit"
-          variant="secondary"
+          tone="plain"
           disabled={busy || !newName || newName === seat.name}
           className="h-12 w-full text-base"
         >
           {remote.rename}
-        </Button>
+        </KeyButton>
       </form>
       <div className="space-y-2">
         <DialogDescription>{remote.moveDetail(seat.name)}</DialogDescription>
-        <Button
-          variant="secondary"
+        <KeyButton
+          tone="plain"
           disabled={busy}
           onClick={() => send(onChange({ moveOpen: !isMoving }))}
-          className="h-12 w-full text-base"
+          className="w-full text-base"
         >
           {isMoving ? remote.cancelMove : remote.move}
-        </Button>
+        </KeyButton>
       </div>
       <ConfirmButton
         variant="destructive"

@@ -155,6 +155,9 @@ browser and server Realtime clients. Spec and plan:
   `lib/svoyak-moment.ts`, remembered by `svoyak-show.ts` (the winner's colour), moved by
   `svoyak-motion.ts` (finds parts by `data-m`), heard through `svoyak-sound.ts`. Only users in `SVOYAK_HOST_IDS` may host
   and see the link to it on `/host` (unset: nobody); everyone else gets "not found".
+- Look: the colours are in `app/globals.css`, set by `data-theme` on a screen's `main`: `pine` (TV,
+  phones, join, remote) and `pine-light` (games list, pack editor). Keys, fields, the error box and a
+  player's dot are in `key-button.tsx`. On dark pine red is a background, never text.
 - Phone: `app/(player)/svoyak/page.tsx` (join) and `svoyak/[gameId]/page.tsx` →
   `phone-screen.tsx` (its look: `phone-face.tsx`) → `hooks/use-svoyak-public.ts` (broadcast plus
   polling) and `use-svoyak-buzzer.ts` (reaction time and early presses: `lib/svoyak-buzzer-clock.ts`;
@@ -420,6 +423,8 @@ start (`# Workflow: …`); it is not repeated here.
    Playwright reuses whatever already listens on port 3000, another project's dev server
    included (`BASE_URL` is fixed in `e2e/support/paths.ts`): check the port is free first (seen
    2026-11-14, the setup failed on another app's 404 page).
+4. A dev server can keep serving an old `globals.css`, also after a restart: new classes work but new
+   variables are missing. Stop it, move `.next/dev` away and start it again (seen 2026-12-25).
 
 ## Debugging order
 
