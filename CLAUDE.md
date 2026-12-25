@@ -155,8 +155,8 @@ browser and server Realtime clients. Spec and plan:
   `svoyak-motion.ts` (finds parts by `data-m`), heard through `svoyak-sound.ts`. Only users in `SVOYAK_HOST_IDS` may host (unset: nobody); everyone
   else gets "not found".
 - Phone: `app/(player)/svoyak/page.tsx` (join) and `svoyak/[gameId]/page.tsx` →
-  `phone-screen.tsx` → `hooks/use-svoyak-public.ts` (broadcast plus polling) and
-  `use-svoyak-buzzer.ts` (reaction time and early presses: `lib/svoyak-buzzer-clock.ts`). The seat's
+  `phone-screen.tsx` (its look: `phone-face.tsx`) → `hooks/use-svoyak-public.ts` (broadcast plus
+  polling) and `use-svoyak-buzzer.ts` (reaction time and early presses: `lib/svoyak-buzzer-clock.ts`). The seat's
   secret token is kept by `lib/svoyak-seat-store.ts`.
 - Packs: the editor saves the whole pack as JSON, read by `readPack` in
   `application/dtos/svoyak-pack.dto.ts` in the browser and again on the server

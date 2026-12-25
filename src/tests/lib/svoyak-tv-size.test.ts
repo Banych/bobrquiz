@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { fitText, priceSize, stripColumns } from '@lib/svoyak-tv-size';
+import {
+  fitText,
+  messageSize,
+  priceSize,
+  stripColumns,
+} from '@lib/svoyak-tv-size';
 
 const vwOf = (size: string): number => Number(/, ([\d.]+)vw/.exec(size)?.[1]);
 const boardOf = (rows: number, columns: number, price: number) =>
@@ -49,5 +54,14 @@ describe('stripColumns', () => {
     [30, 10],
   ])('puts %i players in %i columns', (seats, columns) => {
     expect(stripColumns(seats)).toBe(columns);
+  });
+});
+
+describe('messageSize', () => {
+  it('follows the longest word, not the whole message', () => {
+    expect(messageSize('Лена was first')).toBe(messageSize('first'));
+    expect(vwOf(messageSize('Константинопольская was first'))).toBeCloseTo(
+      6.81
+    );
   });
 });

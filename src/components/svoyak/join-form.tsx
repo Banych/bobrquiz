@@ -8,6 +8,7 @@ import type { Language } from '@application/dtos/svoyak.dto';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import { usePageTitle, useSvoyakLanguage } from '@hooks/use-svoyak-language';
 import {
   cleanCode,
@@ -20,6 +21,12 @@ import { quizJoinPath } from '@lib/svoyak-code';
 import { findSeatGame, saveSeat } from '@lib/svoyak-seat-store';
 import { errorText, svoyakText } from '@lib/svoyak-text';
 import { LanguageSwitch } from './language-switch';
+
+/** A thick key, as on the TV's board. */
+const KEY =
+  'h-14 w-full rounded-2xl text-lg font-extrabold shadow-[0_5px_0_var(--pine-edge)] hover:bg-primary active:translate-y-1 active:shadow-[0_1px_0_var(--pine-edge)] motion-reduce:transition-none';
+const FIELD =
+  'h-14 rounded-2xl border-0 bg-white font-bold text-pine-ink focus-visible:ring-4';
 
 type JoinFormProps = {
   initialCode: string;
@@ -83,8 +90,9 @@ export function JoinForm({
 
   return (
     <main
+      data-theme="pine"
       lang={language}
-      className="dark flex min-h-dvh flex-col bg-background p-4 text-foreground"
+      className="flex min-h-dvh flex-col bg-background p-4 text-foreground"
     >
       <div className="flex justify-end">
         <LanguageSwitch
@@ -96,23 +104,27 @@ export function JoinForm({
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6">
         <header className="text-center">
           <p className="text-muted-foreground">{text.gameName}</p>
-          <h1 className="text-3xl font-bold">{text.join.title}</h1>
+          <h1 className="text-3xl font-black tracking-tight">
+            {text.join.title}
+          </h1>
         </header>
         {notice ? (
-          <p role="status" className="rounded-md border p-4 text-center">
+          <p
+            role="status"
+            className="rounded-2xl bg-card p-4 text-center font-semibold"
+          >
             {notice}
           </p>
         ) : null}
         {onReturn && ownGame && !isJoining ? (
-          <section className="space-y-3 rounded-md border p-4 text-center">
+          <section className="space-y-3 rounded-2xl bg-card p-4 text-center">
             <p>{text.join.already}</p>
-            <Button
-              onClick={() => onReturn(ownGame)}
-              className="h-14 w-full text-lg"
-            >
+            <Button onClick={() => onReturn(ownGame)} className={KEY}>
               {text.join.back}
             </Button>
-            <p className="text-muted-foreground">{text.join.someoneElse}</p>
+            <p className="pt-1 text-muted-foreground">
+              {text.join.someoneElse}
+            </p>
           </section>
         ) : null}
         {/* The browser's own messages would be in the browser's language */}
@@ -127,7 +139,10 @@ export function JoinForm({
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}
-              className="h-14 text-center font-mono text-2xl tracking-[0.3em] md:text-2xl"
+              className={cn(
+                FIELD,
+                'text-center text-2xl tracking-[0.3em] md:text-2xl'
+              )}
             />
           </div>
           <div className="space-y-2">
@@ -138,23 +153,23 @@ export function JoinForm({
               onChange={(event) => setName(event.target.value)}
               maxLength={PLAYER_NAME_MAX_LENGTH}
               autoComplete="nickname"
-              className="h-14 text-lg md:text-lg"
+              className={cn(FIELD, 'text-lg md:text-lg')}
             />
           </div>
-          <Button
-            type="submit"
-            disabled={isJoining}
-            className="h-14 w-full text-lg"
-          >
+          <Button type="submit" disabled={isJoining} className={KEY}>
             {isJoining ? text.join.joining : text.join.button}
           </Button>
-          <p role="alert" className="min-h-6 text-center text-destructive">
+          <p role="alert" className="min-h-6 text-center font-semibold">
             {errorCode === 'notFound'
               ? text.join.unknownCode
               : errorCode && errorText(language, errorCode)}
           </p>
           {errorCode === 'notFound' ? (
-            <Button asChild variant="outline" className="h-12 w-full text-base">
+            <Button
+              asChild
+              variant="outline"
+              className="h-12 w-full rounded-2xl text-base font-bold"
+            >
               <Link href={quizJoinPath(code)}>{text.join.toQuiz}</Link>
             </Button>
           ) : null}
