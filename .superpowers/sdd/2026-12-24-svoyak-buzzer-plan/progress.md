@@ -146,3 +146,9 @@ My choices that differ from the plan, all revisitable:
 - the copied prompt asks only for normal cells: special ones block a game until PR D, which must extend the prompt
 - PATCH seat takes moveOpen false too, so the host can call a move off
 - a new code tooLong for texts over their limit
+B1 reviews on d6759a7: whole-branch (0 Critical, 0 Important, 7 Minor) and security (0 Critical, 0 Important, 2 Minor, one of them the same), both APPROVED, tree unchanged after them. Fixed in the main session, not re-reviewed (standard lane): duplicate pack or game by a second tap; a moved seat is untested again; the old phone checks its seat on a refresh; a late guest has 0 after an undo to the lobby (Start now stores 0 for every seat); a very large pack opens without indentation
+- Minor (deferred): a pack with swap or flip cells cannot be saved ("not allowed value"). Premise: the copied prompt never asks for them, and PR D adds both types
+- Minor (accepted): while a move is open, whoever joins with that name gets the seat. Premise: private party, the spec asks for it. Before strangers can play: a one-time code and an expiry
+- Minor (deferred): no DOM tests for the new screens. Premise: the repository has no DOM test setup; the browser round now covers rapid tapping and the old phone noticing without a reload
+Final code of B1: 1640 passed, 1 skipped, exit 0; lint 0 errors, 5 warnings, exit 0; build exit 0; browser round 16 of 16, exit 0, no console errors, test game and pack deleted, server stopped. Script (gone after a reboot): /tmp/claude-1000/s/823981138880/scratchpad/pack-check.mts
+STOPPED at the PR text, waiting for the user's approval. PR text: pr-b1.md in this folder. Nothing is pushed
