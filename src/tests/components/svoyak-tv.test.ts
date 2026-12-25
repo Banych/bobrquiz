@@ -1,0 +1,174 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PublicView } from '@application/dtos/svoyak.dto';
+import { TvPhase } from '@components/svoyak/tv-screen';
+import { firstShow, nextShow } from '@lib/svoyak-show';
+import { svoyakText } from '@lib/svoyak-text';
+import { makeQuestionView, makeView } from '../lib/svoyak-fixtures';
+
+const LENA = '#ffab9f';
+const winner = { seatId: 'lena', reactionMs: 310 };
+const open = makeQuestionView({ openingId: 'o1' }, { version: 2 });
+const pressed = makeQuestionView({ openingId: 'o1', winner }, { version: 3 });
+const lenaAt = (score: number) =>
+  makeView().seats.map((seat) =>
+    seat.id === 'lena' ? { ...seat, score } : seat
+  );
+const right = makeQuestionView(
+  { revealed: true },
+  { version: 4, chooser: 'lena', seats: lenaAt(300) }
+);
+
+/** The TV after these states, the last one on the screen. */
+const render = (
+  views: [PublicView, ...PublicView[]],
+  answer: string | null = null,
+  language: 'en' | 'ru' = 'en'
+): string => {
+  const [first, ...rest] = views;
+  return renderToStaticMarkup(
+    createElement(TvPhase, {
+      view: {
+        public: views.at(-1) ?? first,
+        questionText: 'Что строят бобры?',
+        answer,
+      },
+      show: rest.reduce(nextShow, firstShow(first)),
+      text: svoyakText[language],
+    })
+  );
+};
+const layer = (html: string, name: string): string | undefined =>
+  new RegExp(`<div data-m="${name}"[^>]*>`).exec(html)?.[0];
+const count = (html: string, part: string): number =>
+  html.split(part).length - 1;
+const crowd = (length: number) =>
+  Array.from({ length }, (_, index) => ({
+    id: `s${index}`,
+    name: `Игрок ${index}`,
+    score: index * 100,
+    tested: false,
+    color: index,
+  }));
+
+beforeEach(() =>
+  vi.stubGlobal('window', { location: { origin: 'https://bobrquiz.com' } })
+);
+afterEach(() => vi.unstubAllGlobals());
+
+describe('the TV', () => {
+  it('shows the way in and who has tested the button', () => {
+    const html = render([makeView({ phase: 'lobby' })]);
+    expect(html).toContain('bobrquiz.com/svoyak');
+    expect(html).toContain('ABCD');
+    expect(count(html, 'button works')).toBe(1);
+    expect(html).toContain(LENA);
+  });
+
+  it('shows the board: played keys without a price, and the small QR', () => {
+    const html = render([makeView()], null, 'ru');
+    expect(html).toContain('Раунд 1 из 1');
+    expect(html).toContain('Выбирает Миша');
+    expect(count(html, 'data-m="key"')).toBe(3);
+    expect(count(html, 'bg-pine-down')).toBe(1);
+    expect(html).toContain('Код для входа с телефона');
+  });
+
+  it('gives a long list of players the place of the small QR', () => {
+    const html = render([makeView({ seats: crowd(30) })]);
+    expect(count(html, 'data-m="rank"')).toBe(30);
+    expect(html).not.toContain('QR code');
+  });
+
+  it('keeps the board under a question that has just opened', () => {
+    const opened = makeQuestionView(
+      {},
+      {
+        version: 2,
+        board: makeView().board.map((row, index) =>
+          index === 0
+            ? { ...row, cells: row.cells.map((c) => ({ ...c, used: true })) }
+            : row
+        ),
+      }
+    );
+    const html = render([makeView(), opened]);
+    expect(html).toContain('data-cell="0.1"');
+    expect(html).toContain('Что строят бобры?');
+    expect(render([opened])).not.toContain('data-m="key"');
+  });
+
+  it('says when to press', () => {
+    const html = render([open]);
+    expect(html).toContain('Press!');
+    expect(layer(html, 'press')).toBeUndefined();
+  });
+
+  it('fills with the colour, name and time of the first press', () => {
+    const html = render([open, pressed]);
+    expect(layer(html, 'press')).toContain(LENA);
+    expect(layer(html, 'question')).toContain('aria-hidden');
+    expect(html).toContain('0.31 s');
+    expect(html).toContain('Lena answers'.replace('Lena', 'Лена'));
+    expect(html).not.toContain('Press!');
+  });
+
+  it('keeps the colour until the answer arrives, and under it', () => {
+    const waiting = render([open, pressed, right]);
+    expect(layer(waiting, 'press')).toContain(LENA);
+    const html = render([open, pressed, right], 'Плотины');
+    expect(layer(html, 'answer-slide')).toContain(LENA);
+    expect(html).toContain('Плотины');
+    expect(html).toContain('Лена +200');
+  });
+
+  it('is plain pine when it opens on a shown answer', () => {
+    const html = render([right], 'Плотины');
+    expect(layer(html, 'answer-slide')).not.toContain(LENA);
+    expect(html).toContain('Плотины');
+  });
+
+  it('lets the colour of a wrong answer drain, hidden from readers', () => {
+    const wrong = makeQuestionView(
+      { openingId: 'o2', mayPress: ['misha'] },
+      { version: 4, seats: lenaAt(-100) }
+    );
+    const html = render([open, pressed, wrong]);
+    expect(layer(html, 'press')).toBeUndefined();
+    expect(layer(html, 'drain')).toContain('aria-hidden="true"');
+    expect(layer(html, 'drain')).toContain('circle(0)');
+    expect(html).toContain('Press!');
+  });
+
+  it('uses its own texts in the warm-up', () => {
+    const html = render([makeQuestionView({ theme: null, warmUp: true })]);
+    expect(html).toContain(svoyakText.en.warmUp.question);
+    expect(html).not.toContain('Что строят бобры?');
+  });
+
+  it.each([0, 1, 12, 30])('shows the table of %i players', (players) => {
+    const html = render([
+      makeView({ phase: 'roundEnd', seats: crowd(players) }),
+    ]);
+    expect(count(html, 'data-m="row"')).toBe(players);
+  });
+
+  it.each([
+    [0, 0, 0],
+    [2, 2, 0],
+    [30, 3, 27],
+  ])('puts %i players on the podium and below it', (players, top, rest) => {
+    const html = render([
+      makeView({ phase: 'finished', seats: crowd(players) }),
+    ]);
+    expect(count(html, 'data-m="podium"')).toBe(top);
+    expect(count(html, 'data-m="strip"')).toBe(rest);
+  });
+
+  it('gives equal scores the same step', () => {
+    const seats = crowd(3).map((seat) => ({ ...seat, score: 100 }));
+    const html = render([makeView({ phase: 'finished', seats })]);
+    expect(count(html, 'h-[92%]')).toBe(3);
+  });
+});

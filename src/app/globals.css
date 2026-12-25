@@ -134,8 +134,10 @@
  * the marker is on it, so that dialogs and lists outside that screen get it too.
  * A screen with it must not have `dark` as well: the nearer colours win.
  * A player's colour is not here: it comes from `lib/svoyak-color.ts`.
+ * The class `pine` gives the look to one element on a page that has another.
  */
-:root:has([data-theme='pine']) {
+:root:has([data-theme='pine']),
+.pine {
   --background: #0d4f4a;
   --foreground: #ffffff;
   --card: #17645e;
@@ -161,7 +163,8 @@
   --pine-ink: #14151a;
 }
 
-:root:has([data-theme='pine']) body {
+:root:has([data-theme='pine']) body,
+.pine {
   font-family: var(--font-onest), system-ui, sans-serif;
 }
 

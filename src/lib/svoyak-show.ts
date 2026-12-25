@@ -1,0 +1,67 @@
+import type { PublicView, TvView } from '@application/dtos/svoyak.dto';
+import { momentBetween, type Moment } from './svoyak-moment';
+
+/** Whose colour fills the TV; `gain` once their answer was right. */
+export type Held = { seatId: string; gain: number | null };
+
+/** What the TV knows beyond the current state of the game. */
+export type Show = {
+  /** The last state it was given, also when that was an old one. */
+  given: PublicView;
+  latest: PublicView;
+  /** The state before the moment. */
+  before: PublicView | null;
+  /** The same object until something else happens, so it is played once. */
+  moment: Moment | null;
+  held: Held | null;
+};
+
+const isSameAnswer = (before: PublicView, next: PublicView): boolean =>
+  !!before.question?.revealed &&
+  !!next.question?.revealed &&
+  before.roundNumber === next.roundNumber &&
+  before.question.theme === next.question.theme &&
+  before.question.price === next.question.price;
+
+/** The view drops the winner when the answer shows; the TV keeps the colour. */
+const heldIn = (
+  show: Show | null,
+  next: PublicView,
+  moment: Moment | null
+): Held | null => {
+  const { question } = next;
+  if (question?.winner) return { seatId: question.winner.seatId, gain: null };
+  if (!question?.revealed) return null;
+  if (moment?.kind === 'right') {
+    return { seatId: moment.seatId, gain: moment.to - moment.from };
+  }
+  return show && !moment && isSameAnswer(show.latest, next) ? show.held : null;
+};
+
+export const firstShow = (game: PublicView): Show => ({
+  given: game,
+  latest: game,
+  before: null,
+  moment: null,
+  held: heldIn(null, game, null),
+});
+
+export const nextShow = (show: Show, given: PublicView): Show => {
+  if (given.version < show.latest.version) return { ...show, given };
+  const moment = momentBetween(show.latest, given);
+  // The same state read again must not end what is being played
+  if (given.version === show.latest.version && !moment) {
+    return { ...show, given, latest: given };
+  }
+  return {
+    given,
+    latest: given,
+    before: show.latest,
+    moment,
+    held: heldIn(show, given, moment),
+  };
+};
+
+/** The answer's text comes a little later than the state that reveals it. */
+export const isAnswerShown = ({ public: game, answer }: TvView): boolean =>
+  !!game.question?.revealed && (game.question.warmUp || answer !== null);

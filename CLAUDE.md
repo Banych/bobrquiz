@@ -143,13 +143,16 @@ what it shares with the quiz affects both: sign-in and `proxy.ts`, `lib/join-cod
 `lib/rate-limit.ts`, the player name rules (`player.dto.ts`, `player-input-limits.ts`) and the
 browser and server Realtime clients. Spec and plan:
 `docs/progress/plans/2026-12-24-svoyak-mode-design.md` and `…-svoyak-buzzer-plan.md`. Approved look
-("pine", not built yet), a clickable page: `docs/progress/plans/assets/2026-12-25-svoyak-pine.html`.
+("pine"), a clickable page: `docs/progress/plans/assets/2026-12-25-svoyak-pine.html`.
 - Host pages: `app/(host)/host/svoyak/page.tsx` → `components/svoyak/games-screen.tsx` (packs and
   games); `packs/[packId]` (`new` for an unsaved one) → `pack-editor.tsx` (`pack-round-grid.tsx`,
   `pack-cell-form.tsx`, `pack-paste.tsx`; its changes are the pure functions of
   `lib/svoyak-pack-edit.ts`); under
   `[gameId]/`, `tv` → `tv-screen.tsx` and `remote` → `remote-screen.tsx`, both on
-  `hooks/use-svoyak-host.ts`. Only users in `SVOYAK_HOST_IDS` may host (unset: nobody); everyone
+  `hooks/use-svoyak-host.ts`. The TV's phases are `tv-lobby`, `tv-board`, `tv-question` and
+  `tv-ranking.tsx`; `hooks/use-svoyak-show.ts` plays what happens between two states: named by
+  `lib/svoyak-moment.ts`, remembered by `svoyak-show.ts` (the winner's colour), moved by
+  `svoyak-motion.ts` (finds parts by `data-m`), heard through `svoyak-sound.ts`. Only users in `SVOYAK_HOST_IDS` may host (unset: nobody); everyone
   else gets "not found".
 - Phone: `app/(player)/svoyak/page.tsx` (join) and `svoyak/[gameId]/page.tsx` →
   `phone-screen.tsx` → `hooks/use-svoyak-public.ts` (broadcast plus polling) and
