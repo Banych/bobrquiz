@@ -23,6 +23,7 @@ here. Entries before 2026-10-11 are the older, longer format and are kept as wri
 Find work by date:
 
 ### 2026-12-25: Svoyak Party Mode, Part 2 ✅
+- **2026-12-25** — `/host` links to the svoyak games page, for the hosts who may open it, and a checklist prepares the rehearsal with real phones — [PR #195](https://github.com/Banych/bobrquiz/pull/195) — [checklist](plans/2026-12-25-svoyak-rehearsal-checklist.md)
 - **2026-12-25** — the svoyak TV, phones and join page get the "pine" look, with motion and sounds; each player keeps one colour all game long, and phones show the points won or lost and the player's place. The remote, the pack editor and the lists keep the old look until a second PR. The warm-up cannot colour a right answer, because the public view does not tell it from a wrong one — [PR #191](https://github.com/Banych/bobrquiz/pull/191) — [spec](plans/2026-12-24-svoyak-mode-design.md) — [night report](20261225-022940-656571a4-overnight.md)
 - **2026-12-25** — a svoyak pack is edited in a grid of its cells, with a "checked" tick for the facts of each question, instead of as JSON text — [PR #190](https://github.com/Banych/bobrquiz/pull/190) — [spec](plans/2026-12-24-svoyak-mode-design.md)
 - **2026-12-25** — a svoyak game opens with a warm-up question that gives no points, a party code typed on `/join` leads to the party, and the host can make the last winner start 0.2 s later — [PR #189](https://github.com/Banych/bobrquiz/pull/189) — [spec](plans/2026-12-24-svoyak-mode-design.md) — [plan](plans/2026-12-24-svoyak-buzzer-plan.md)
