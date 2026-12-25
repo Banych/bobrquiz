@@ -1,6 +1,6 @@
 # Svoyak clips, first half: upload, trim and preview in the editor
 
-Status: Draft, waiting for Vlad's approval
+Status: In progress (approved by Vlad, 2026-12-25; of the two PRs, the server is built)
 
 This is step C2 of `2026-12-24-svoyak-buzzer-plan.md`. The rules come from "Clips on the question" in
 `2026-12-24-svoyak-mode-design.md`, approved on 2026-12-24. "Decided" marks what stands there or on the
@@ -170,8 +170,10 @@ alone.
   host's pack and clip on each route; clips on save, paste, text and pack deletion; the trim rules.
 - On dev, not mocked: a script like `media:check-non-owner` shows that a signed-in non-owner and a visitor
   cannot upload, overwrite, delete or list in the bucket, and that a used address cannot overwrite.
+  Done 2026-12-25 with `yarn svoyak:check-clips`; the signed-in user was a host, the stricter case.
 - On dev: a 25 MB file uploads in full. Supabase recommends resumable uploads above 6 MB; plain upload is
-  my call for its simplicity. If it fails on home Wi-Fi, resumable upload is the fallback.
+  my call for its simplicity. If it fails on home Wi-Fi, resumable upload is the fallback. Done 2026-12-25
+  with the same script: 25 MB in 3.3 s from the development machine.
 - Playwright: upload a short MP3, trim it, save, reload, preview, delete. Run locally; CI has no browser tests.
 - `yarn lint`, `yarn test:run`, `yarn build`.
 

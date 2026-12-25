@@ -165,12 +165,16 @@ browser and server Realtime clients. Spec and plan:
   secret token is kept by `lib/svoyak-seat-store.ts`.
 - Packs: the editor saves the whole pack as JSON, read by `readPack` in
   `application/dtos/svoyak-pack.dto.ts` in the browser and again on the server
-  (`svoyak-pack-service.ts`). A pasted pack goes into the editor first, and `withKeptChecks` decides
-  which "checked" ticks stay. `question-text.tsx` sizes a question for the TV and for the editor's
+  (`svoyak-pack-service.ts`). A pasted pack goes into the editor first, and `withKeptExtras` decides
+  which "checked" ticks and clips stay. `question-text.tsx` sizes a question for the TV and for the editor's
   preview of it. What stops a pack from being
   played is `packProblems` in `domain/svoyak/pack.ts`; a cell type that becomes playable is removed
   from there and added to the prompt (`lib/svoyak-prompt.ts`), which asks only for what can be played.
   A game copies its pack at Start.
+- Clips (sound, video, picture; ADR-031): `api/svoyak/packs/[packId]/clips/**` → `svoyak-clip-service.ts` →
+  `supabase-clip-storage.ts` (bucket `svoyak-clips`). The browser sends the file straight to storage, and it
+  counts only after `ready` checked it. Rules: `domain/svoyak/clip.ts`. The editor has no upload yet, and a
+  cell with a clip cannot be played yet. Check on dev: `yarn svoyak:check-clips`.
 - Seats: the remote's `seat-editor.tsx` → PATCH `games/[gameId]/seats/[seatId]` (host; the phone's own
   check is `seat/[seatId]`). A late guest's score stays on its seat until an action saves it: read
   scores through `withStartScores`.
@@ -410,8 +414,9 @@ start (`# Workflow: …`); it is not repeated here.
 ## Common pitfalls
 
 1. Crossing layer boundaries (entities or Prisma types in components): run `/architecture-check`.
-2. Storage writes go only through the owner-checked media routes (ADR-028): `quiz-media` keeps
-   just its public read policy. Never add an INSERT, UPDATE or DELETE policy for `authenticated`;
+2. Storage writes go only through owner-checked routes (ADR-028): `quiz-media` keeps
+   just its public read policy, and `svoyak-clips` has none: a browser writes there only to an address from
+   the server (ADR-031). Never add an INSERT, UPDATE or DELETE policy for `authenticated`;
    with sign-ups open, any account could write into any quiz's folder. The `pg_policies` query in
    `docs/guides/MEDIA-UPLOADS.md` is the full check; `yarn media:check-non-owner` probes upload,
    overwrite, move and delete as a non-owner on dev. Sign-ups are on in both projects (production

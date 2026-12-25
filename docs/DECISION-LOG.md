@@ -991,6 +991,36 @@ plan; the migration is a row in `docs/parking-lot.md`.
 
 ---
 
+## ADR-031: Clips Go from the Browser to Storage, at an Address from the Server (2026-12-25)
+
+**Status**: ✅ **ACTIVE**
+**Date**: 2026-12-25
+**Decided by**: Vlad (spec: `docs/progress/plans/2026-12-25-svoyak-clips-upload-design.md`)
+**Extends**: ADR-028, for the `svoyak-clips` bucket only; `quiz-media` stays as it was
+
+### Decision
+- The browser sends a svoyak clip straight to storage, but only to an address for one file that the server
+  gave out after the owner check. The address lasts 2 hours and cannot overwrite a file.
+- A clip counts only after the server has read its size, declared type and first 4 KB from storage. A file
+  that is not as announced is deleted.
+- The space (25 MB a file, 400 MB and 200 files a host) is taken from the announced size before the upload,
+  under a lock per host.
+- The bucket is public and has no storage policies at all: files open by address, and nobody can list them.
+
+### Rationale
+- Vercel refuses request bodies over 4.5 MB, so a video cannot pass through a route as quiz images do.
+- A public read policy like the one of `quiz-media` would also let anybody list the file names.
+
+### Consequences
+- A wrong file is on the storage domain until it is checked, and stays until the host's next upload when
+  the browser never reports it. The bucket's own list of types keeps it from being served as a web page.
+- A host who deletes a clip within 2 hours can send another file to the old address, uncounted. Accepted
+  while only `SVOYAK_HOST_IDS` may host; close it before the mode opens to everybody.
+- The bucket must exist in a project before this code runs there: deleting any pack also asks it.
+- `yarn svoyak:check-clips` checks the bucket on dev.
+
+---
+
 ## Open ideas (not decisions)
 
 ### TBD: PostHog Analytics (R6)
