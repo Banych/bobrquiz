@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { untilInteractive } from './support/until-interactive';
 
 /** Needs the test host's user id in SVOYAK_HOST_IDS; see README.md. */
 
@@ -36,6 +37,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/host/svoyak');
   await page.getByRole('link', { name: 'New pack' }).click();
   await expect(page.getByLabel('Name of the pack')).toHaveValue('New pack');
+  await untilInteractive(pasteBox(page));
 });
 
 test.afterEach(async ({ page }) => {
@@ -59,7 +61,9 @@ test('a pasted pack is edited, saved and keeps its ticks', async ({ page }) => {
   await page.reload();
   await expect(button(page, 'Beavers, 100, checked')).toBeVisible();
   await expect(button(page, 'New game')).toBeDisabled();
-  await button(page, 'Beavers, 200, has a mistake').click();
+  const mistake = button(page, 'Beavers, 200, has a mistake');
+  await untilInteractive(mistake);
+  await mistake.click();
   await page.getByLabel('Answer', { exact: true }).fill('A lodge');
   await save(page).click();
   await expect(button(page, 'New game')).toBeEnabled();

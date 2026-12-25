@@ -5,6 +5,7 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
+import { untilInteractive } from './support/until-interactive';
 
 /**
  * A whole game on five screens: the TV, the remote and three phones. Needs the
@@ -83,19 +84,6 @@ const scoreOn = (screen: Locator, name: string) =>
     .locator('[data-m="score"]');
 const colorOf = (element: Locator) =>
   element.evaluate((node) => getComputedStyle(node).backgroundColor);
-
-/**
- * A server-rendered element looks ready before React listens to it, and what is
- * typed or clicked until then is lost. React marks the element when it is.
- */
-const untilInteractive = (element: Locator) =>
-  expect
-    .poll(() =>
-      element.evaluate((node) =>
-        Object.keys(node).some((key) => key.startsWith('__reactProps'))
-      )
-    )
-    .toBe(true);
 
 const openPhone = async (
   browser: Browser,
