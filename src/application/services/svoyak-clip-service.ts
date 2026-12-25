@@ -88,8 +88,9 @@ export class SvoyakClipService {
     if (!isClipContentType(contentType)) throw wrongType();
     if (bytes > MAX_CLIP_BYTES) throw tooBig();
 
-    const before = new Date(this.deps.now() - UNFINISHED_CLIP_MS);
-    await this.discard(await this.repo.listUnfinishedClips(ownerId, before));
+    await this.discard(
+      await this.repo.listUnfinishedClips(ownerId, this.cleanupLimit())
+    );
 
     const path = clipPath(packId, this.deps.newId(), contentType);
     // First, so that a failure here takes no space
@@ -123,8 +124,13 @@ export class SvoyakClipService {
       await this.discard([clip]);
       throw arrived;
     }
-    // False when it was deleted meanwhile
-    if (!(await this.repo.finishClip(clip.id, arrived.bytes))) throw notFound();
+    const isFinished = await this.repo.finishClip(
+      clip.id,
+      arrived.bytes,
+      this.cleanupLimit()
+    );
+    // It was deleted meanwhile, or is about to be
+    if (!isFinished) throw notFound();
     return this.toView(arrived);
   }
 
@@ -136,6 +142,11 @@ export class SvoyakClipService {
       throw new SvoyakError('clipInUse', 'The saved pack uses this clip');
     }
     await this.discard([clip]);
+  }
+
+  /** Unfinished clips reserved before this are deleted. */
+  private cleanupLimit(): Date {
+    return new Date(this.deps.now() - UNFINISHED_CLIP_MS);
   }
 
   /** The files first: when that fails, the rows are there to try again. */

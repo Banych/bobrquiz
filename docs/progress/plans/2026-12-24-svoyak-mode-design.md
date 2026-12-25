@@ -231,9 +231,12 @@ Without a supergame in the file, the game goes from the last round to the final 
 - **What Undo leaves alone:** seats that joined, presses, bids and typed answers stay stored.
   Undoing "close bidding" reopens it with the bids in place. Undoing "remove seat" brings the
   seat and its phone back. Undoing "Open buzzer" discards that opening; the next is a new one.
-  Joins, presses, bids and answers never make a host's tap out of date (my calls). One
-  exception: when a winner is found in the same instant as "Nobody knows" or another tap that
-  moves the game on, that tap is refused and the remote shows the winner.
+  Joins, presses, bids and answers never make a host's tap out of date (my calls). Two
+  exceptions: when a winner is found, or a clip starts on the TV, in the same instant as "Nobody
+  knows" or another tap that moves the game on, that tap is refused and the remote shows the news.
+- **Undo and a clip (my call):** Undo steps over the clip's start, Play, Pause and "From the start".
+  Undoing something done before the clip started, such as a score, closes the buzzer that the clip
+  had opened; the host opens it again.
 - **Removing a seat that is needed now:** a removed chooser is replaced by the lowest score; a
   removed winner counts as nobody pressing, and the buzzer opens again; a removed Beaver
   in a Bag player sends the host back to choosing one; strikes and reveals move to the next

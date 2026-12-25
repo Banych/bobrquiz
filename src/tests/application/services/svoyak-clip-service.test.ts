@@ -289,6 +289,61 @@ describe('remove and a save at the same moment', () => {
   });
 });
 
+describe('finish and a delete at the same moment', () => {
+  /** Runs once the file was looked at, before the clip is made ready. */
+  const whileChecking = (run: () => Promise<unknown>) => {
+    const inspect = storage.inspect.bind(storage);
+    storage.inspect = async (path) => {
+      const stored = await inspect(path);
+      await run();
+      return stored;
+    };
+  };
+
+  it('does not bring back a clip whose file is being deleted', async () => {
+    const { clipId } = await upload();
+    let endDelete = () => {};
+    const remove = storage.remove.bind(storage);
+    storage.remove = async (path) => {
+      await new Promise<void>((resolve) => (endDelete = resolve));
+      return remove(path);
+    };
+    let deleted: Promise<void> | undefined;
+    whileChecking(async () => {
+      deleted = clips.remove(HOST, packId, clipId);
+      await new Promise((resolve) => setImmediate(resolve));
+    });
+    await expect(clips.finish(HOST, packId, clipId)).rejects.toMatchObject(
+      NOT_FOUND
+    );
+    expect(await repo.listReadyClips(packId)).toEqual([]);
+    endDelete();
+    await deleted;
+    expect(await repo.findClip(packId, clipId)).toBeNull();
+  });
+
+  it('does not finish a clip that the cleanup may be deleting', async () => {
+    const { clipId } = await upload();
+    whileChecking(async () => {
+      repo.clock += 3 * HOUR + 1;
+    });
+    await expect(clips.finish(HOST, packId, clipId)).rejects.toMatchObject(
+      NOT_FOUND
+    );
+  });
+
+  it('the next upload cleans up a delete that storage refused', async () => {
+    const { clipId } = await upload();
+    await clips.finish(HOST, packId, clipId);
+    storage.isDown = true;
+    await expect(clips.remove(HOST, packId, clipId)).rejects.toThrow('down');
+    storage.isDown = false;
+    await clips.reserve(HOST, packId, MP3);
+    expect(storage.files.size).toBe(0);
+    expect(await repo.findClip(packId, clipId)).toBeNull();
+  });
+});
+
 describe('ofRound', () => {
   const gameWith = async (clipId: string, over: Partial<GameRecord> = {}) => {
     const content = makePack(2);

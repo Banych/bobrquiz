@@ -175,7 +175,7 @@ describe('packs', () => {
     expect(db.$queryRaw.mock.calls[0][0].join('?')).toContain('FOR UPDATE');
     expect(db.svoyakClip.updateMany).toHaveBeenCalledWith({
       where: { id: 'c1', packId: 'p1' },
-      data: { ready: false },
+      data: { ready: false, createdAt: new Date(0) },
     });
 
     locked(withClips());
@@ -642,13 +642,14 @@ describe('clips', () => {
 
   it('finishClip stores the real size, and is false for a deleted clip', async () => {
     db.svoyakClip.updateMany.mockResolvedValueOnce({ count: 1 });
-    expect(await repository.finishClip('c1', 90)).toBe(true);
+    const since = new Date();
+    expect(await repository.finishClip('c1', 90, since)).toBe(true);
     expect(db.svoyakClip.updateMany).toHaveBeenCalledWith({
-      where: { id: 'c1' },
+      where: { id: 'c1', createdAt: { gte: since } },
       data: { ready: true, bytes: 90 },
     });
     db.svoyakClip.updateMany.mockResolvedValueOnce({ count: 0 });
-    expect(await repository.finishClip('c1', 90)).toBe(false);
+    expect(await repository.finishClip('c1', 90, since)).toBe(false);
   });
 
   it('deleteClips deletes by id', async () => {

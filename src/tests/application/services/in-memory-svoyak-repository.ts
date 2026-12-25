@@ -144,8 +144,10 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
       .map(toClip);
   }
 
-  async finishClip(clipId: string, bytes: number) {
-    const clip = this.clips.find(({ id }) => id === clipId);
+  async finishClip(clipId: string, bytes: number, since: Date) {
+    const clip = this.clips.find(
+      (c) => c.id === clipId && c.createdAt >= since.getTime()
+    );
     if (clip) Object.assign(clip, { ready: true, bytes });
     return clip !== undefined;
   }
@@ -156,7 +158,8 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
       return false;
     }
     const clip = this.clips.find(({ id }) => id === clipId);
-    if (clip) clip.ready = false;
+    // Before every date: this `clock` starts close to 1970
+    if (clip) Object.assign(clip, { ready: false, createdAt: -Infinity });
     return true;
   }
 

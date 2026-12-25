@@ -1021,8 +1021,8 @@ plan; the migration is a row in `docs/parking-lot.md`.
   before the mode opens to everybody.
 - Saving a pack and deleting one of its clips wait for each other, under a lock on the pack's row. The delete
   first makes the clip not ready, which no save accepts, and removes the file only after that is stored, so
-  no storage call holds the lock. When storage fails, the clip stays unusable and the delete can be repeated;
-  the cleanup after 3 hours also finds it.
+  no storage call holds the lock. It also sets the clip's `createdAt` to 1970: a check of the upload that
+  still runs refuses such an old clip, and when storage fails, the host's next upload cleans it up.
 - A game looks its clips up in its pack, so a clip deleted while a game runs is missing in that game.
 - The bucket must exist in a project before this code runs there: deleting any pack also asks it.
 - `yarn svoyak:check-clips` checks the bucket on dev. It runs outside Next, so it missed that the check of an

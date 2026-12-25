@@ -134,7 +134,7 @@ describe('the clips of a pack', () => {
 
   it('saves a finished clip with its start and end', async () => {
     const id = await addClip(packId);
-    await repo.finishClip(id, 1);
+    await repo.finishClip(id, 1, new Date(0));
     const clip = { id, from: 12.5, to: 38 };
     await service.replace(HOST, packId, jsonWith(clip));
     const { content } = await service.get(HOST, packId);
@@ -146,7 +146,7 @@ describe('the clips of a pack', () => {
   it('refuses one that is unknown, unfinished or of another pack', async () => {
     const other = await service.create(HOST, jsonOf('Other'));
     const elsewhere = await addClip(other.packId);
-    await repo.finishClip(elsewhere, 1);
+    await repo.finishClip(elsewhere, 1, new Date(0));
     for (const id of ['nope', await addClip(packId), elsewhere]) {
       await expect(
         service.replace(HOST, packId, jsonWith({ id }))
@@ -157,7 +157,7 @@ describe('the clips of a pack', () => {
 
   it('refuses a start or an end for a picture', async () => {
     const id = await addClip(packId, 'image/png');
-    await repo.finishClip(id, 1);
+    await repo.finishClip(id, 1, new Date(0));
     for (const trim of [{ from: 0 }, { to: 5 }]) {
       await expect(
         service.replace(HOST, packId, jsonWith({ id, ...trim }))
@@ -168,7 +168,7 @@ describe('the clips of a pack', () => {
 
   it('refuses any clip in a new pack', async () => {
     const id = await addClip(packId);
-    await repo.finishClip(id, 1);
+    await repo.finishClip(id, 1, new Date(0));
     await expect(service.create(HOST, jsonWith({ id }))).rejects.toMatchObject({
       code: 'clipMissing',
     });

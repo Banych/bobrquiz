@@ -98,11 +98,15 @@ export interface ISvoyakRepository {
   clipBytes(ownerId: string): Promise<number>;
   /** Of all the owner's packs: never finished, and reserved before that time. */
   listUnfinishedClips(ownerId: string, before: Date): Promise<ClipRecord[]>;
-  /** Makes it ready, with its real size. False when it is gone. */
-  finishClip(clipId: string, bytes: number): Promise<boolean>;
   /**
-   * Before a clip's file is deleted: makes it not ready, so that no save can
-   * use it. False, and no change, when the stored pack uses it.
+   * Makes it ready, with its real size. False when it is gone, released, or
+   * reserved before `since`: its file may be being deleted.
+   */
+  finishClip(clipId: string, bytes: number, since: Date): Promise<boolean>;
+  /**
+   * Before a clip's file is deleted: no save can use the clip from here on, and
+   * the next cleanup of unfinished clips takes it. False, and no change, when
+   * the stored pack uses it.
    */
   releaseClip(packId: string, clipId: string): Promise<boolean>;
   deleteClips(clipIds: string[]): Promise<void>;

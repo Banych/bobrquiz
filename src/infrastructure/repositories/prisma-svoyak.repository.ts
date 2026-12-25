@@ -214,9 +214,13 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
     return clips.map(toClip);
   }
 
-  async finishClip(clipId: string, bytes: number): Promise<boolean> {
+  async finishClip(
+    clipId: string,
+    bytes: number,
+    since: Date
+  ): Promise<boolean> {
     const { count } = await prisma.svoyakClip.updateMany({
-      where: { id: clipId },
+      where: { id: clipId, createdAt: { gte: since } },
       data: { ready: true, bytes },
     });
     return count > 0;
@@ -230,7 +234,8 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
       if (pack && clipIdsIn(pack.content).includes(clipId)) return false;
       await tx.svoyakClip.updateMany({
         where: { id: clipId, packId },
-        data: { ready: false },
+        // Older than any `since`, so a check that still runs cannot finish it
+        data: { ready: false, createdAt: new Date(0) },
       });
       return true;
     }, TRANSACTION);
