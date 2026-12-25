@@ -89,6 +89,8 @@ export const RemoteViewSchema = z.object({
     })
   ),
   canUndo: z.boolean(),
+  /** Seats that wait for a new phone. */
+  moving: z.array(z.string()),
 });
 
 /**
@@ -145,6 +147,10 @@ export const CreateTestGameRequestSchema = z.object({
   tvLanguage: LanguageSchema,
 });
 
+const SeatNameSchema = PlayerNameSchema.refine(isPlainLine, PLAIN_LINE)
+  .refine(hasNoTurnedText, 'Text direction marks are not allowed')
+  .refine(isVisible, 'A name must be visible');
+
 export const JoinRequestSchema = z.object({
   joinCode: z
     .string()
@@ -153,10 +159,14 @@ export const JoinRequestSchema = z.object({
     .min(1)
     .max(20)
     .refine(isPlainLine, PLAIN_LINE),
-  name: PlayerNameSchema.refine(isPlainLine, PLAIN_LINE)
-    .refine(hasNoTurnedText, 'Text direction marks are not allowed')
-    .refine(isVisible, 'A name must be visible'),
+  name: SeatNameSchema,
 });
+
+/** What the host changes about a seat, one thing at a time. */
+export const ChangeSeatRequestSchema = z.union([
+  z.strictObject({ name: SeatNameSchema }),
+  z.strictObject({ moveOpen: z.boolean() }),
+]);
 
 export const PressRequestSchema = z.object({
   seatId: IdSchema,
@@ -179,6 +189,7 @@ export type PressResult = {
   behindMs?: number;
 };
 
+export type SeatChange = z.infer<typeof ChangeSeatRequestSchema>;
 export type PublicSeat = z.infer<typeof PublicSeatSchema>;
 export type PublicView = z.infer<typeof PublicViewSchema>;
 export type TvView = z.infer<typeof TvViewSchema>;

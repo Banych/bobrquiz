@@ -22,6 +22,22 @@ export const randomCell = (
   return unused[Math.floor(random() * unused.length)] ?? null;
 };
 
+const MAX_SCORE = 1_000_000;
+
+/** A typed score; null while it is not a whole number the server takes. */
+export const readScore = (typed: string): number | null => {
+  const text = typed.replace(/\s/g, '').replace(/^[−–]/, '-');
+  if (!/^[-+]?\d{1,7}$/.test(text)) return null;
+  const score = Number(text);
+  // Adding 0 turns -0 into 0
+  return Math.abs(score) <= MAX_SCORE ? score + 0 : null;
+};
+
+export const flipSign = (typed: string): string => {
+  const text = typed.trim();
+  return /^[-−–]/.test(text) ? text.slice(1) : `-${text}`;
+};
+
 /** With a real minus sign, which is as wide as a digit. */
 export const scoreText = (score: number): string =>
   score < 0 ? `−${-score}` : String(score);

@@ -1,4 +1,9 @@
 import type { Language, SvoyakErrorCode } from '@application/dtos/svoyak.dto';
+import type {
+  PackPlace,
+  PackProblem,
+  PackProblemCode,
+} from '@application/dtos/svoyak-pack.dto';
 
 /** 0.12, or 0.004 when two decimals would show nothing. */
 const inSeconds = (ms: number): string => (ms / 1000).toFixed(ms < 10 ? 3 : 2);
@@ -13,6 +18,12 @@ type ErrorTexts = Record<
   string
 >;
 
+/** `detail` is a field or a line of the file, as it is written there. */
+type ProblemTexts = Record<
+  PackProblemCode,
+  (detail?: string, limit?: number) => string
+>;
+
 const en = {
   gameName: 'Svoyak',
   loading: 'Loading…',
@@ -20,6 +31,7 @@ const en = {
   deviceLanguage: 'Language of this device',
   seconds: (ms: number) => `${inSeconds(ms)} s`,
   scores: 'Scores',
+  cancel: 'Cancel',
 
   join: {
     title: 'Join the game',
@@ -115,6 +127,87 @@ const en = {
     signIn: 'Sign in',
     roundOver: 'The round is over',
     gameOver: 'The game is over',
+    randomChooser: 'Random',
+    endRound: 'End round',
+    endRoundDetail: 'The cells that are left will not be played',
+    nextRound: 'Next round',
+    finish: 'Finish the game',
+    finishDetail: 'The TV shows the final table',
+    edit: 'Change',
+    editPlayer: (name: string) => `Change: ${name}`,
+    close: 'Close',
+    score: 'Score',
+    plusMinus: 'Plus or minus',
+    setScore: 'Set the score',
+    name: 'Name',
+    rename: 'Rename',
+    move: 'Move to another phone',
+    moveDetail: (name: string) =>
+      `Join on the new phone with the name ${name}. The old phone then stops working`,
+    moving: 'Waiting for the new phone',
+    cancelMove: 'Keep the old phone',
+    remove: 'Remove from the game',
+    removeDetail: 'Undo brings the player back',
+  },
+
+  packs: {
+    title: 'Packs of questions',
+    pageTitle: 'Pack of questions',
+    none: 'No packs yet',
+    create: 'New pack',
+    ready: 'Ready to play',
+    problemCount: (count: number) => `To fix: ${count}`,
+    back: 'All games',
+    howTo:
+      'Copy the prompt, add your wishes, give it to Claude, and paste the answer here',
+    copyPrompt: 'Copy prompt',
+    copied: 'Copied',
+    copyFailed: 'Copying did not work. Select the text and copy it yourself',
+    checkFacts: 'Check the facts yourself',
+    paste: 'Pack as text',
+    save: 'Save the pack',
+    saving: 'Saving…',
+    saved: 'Saved',
+    replaceTitle: 'Replace the questions?',
+    replaceDetail:
+      'The saved questions are gone after that. Started games keep theirs',
+    replace: 'Replace',
+    remove: 'Delete the pack',
+    removeTitle: 'Delete this pack?',
+    removeDetail: 'This cannot be undone. Games made from it stay',
+    toFix: 'To fix',
+    noProblems: 'No mistakes found',
+    preview: 'Preview',
+    answer: 'Answer',
+    note: 'Note for the host',
+    hasProblem: 'has a mistake',
+    longQuestion: (length: number) =>
+      `Long question, ${length} characters: it may be hard to read on the TV`,
+    supergameLater: 'The supergame is saved, but it cannot be played yet',
+    newGame: 'New game',
+    saveFirst: 'Save the pack first',
+    fixFirst: 'Fix the mistakes first',
+    pack: 'Pack',
+    supergame: 'Supergame',
+    round: (number: number) => `round ${number}`,
+    theme: (number: number) => `theme ${number}`,
+    cell: (number: number) => `cell ${number}`,
+    problems: {
+      notJson: (line) => `The text breaks off or has a typo at line ${line}`,
+      tooLong: (field, limit) =>
+        `Too long${field ? `: ${field}` : ''}, at most ${limit} characters`,
+      unknownField: (field) => `Unknown field: ${field}`,
+      wrongType: (field) => `Wrong kind of value${field ? `: ${field}` : ''}`,
+      badValue: (field) =>
+        `Missing or not allowed value${field ? `: ${field}` : ''}`,
+      questionMissing: () => 'The question is missing',
+      answerMissing: () => 'The answer is missing',
+      badPrice: (_, limit) =>
+        `The price must be a whole number from 1 to ${limit}`,
+      none: (field) => `Nothing here: ${field}`,
+      tooMany: (field, limit) => `Too many: ${field}, at most ${limit}`,
+      notSupportedYet: (field) => `Cannot be played yet: ${field}`,
+    } satisfies ProblemTexts as ProblemTexts,
   },
 
   games: {
@@ -144,6 +237,8 @@ const en = {
     busy: 'The game is busy. Try again',
     notNow: 'Not possible right now',
     packIncomplete: 'Some questions are not finished',
+    packInvalid: 'The pack has mistakes. Fix them first',
+    tooManyPacks: 'You have too many packs. Delete one first',
     badInput: 'Check what you typed',
     signedOut: 'You are signed out. Sign in again',
     rateLimited: 'Too many tries. Wait a minute',
@@ -164,6 +259,7 @@ const ru: SvoyakText = {
   deviceLanguage: 'Язык этого устройства',
   seconds: (ms) => `${inSecondsRu(ms)} с`,
   scores: 'Счёт',
+  cancel: 'Отмена',
 
   join: {
     title: 'Войти в игру',
@@ -259,6 +355,86 @@ const ru: SvoyakText = {
     signIn: 'Войти в аккаунт',
     roundOver: 'Раунд окончен',
     gameOver: 'Игра окончена',
+    randomChooser: 'Случайно',
+    endRound: 'Закончить раунд',
+    endRoundDetail: 'Оставшиеся вопросы не будут сыграны',
+    nextRound: 'Следующий раунд',
+    finish: 'Закончить игру',
+    finishDetail: 'На экране появятся итоги',
+    edit: 'Изменить',
+    editPlayer: (name) => `Изменить: ${name}`,
+    close: 'Закрыть',
+    score: 'Счёт',
+    plusMinus: 'Плюс или минус',
+    setScore: 'Поставить счёт',
+    name: 'Имя',
+    rename: 'Переименовать',
+    move: 'Перенести на другой телефон',
+    moveDetail: (name) =>
+      `Войди с нового телефона под именем ${name}. Старый телефон перестанет работать`,
+    moving: 'Ждём новый телефон',
+    cancelMove: 'Оставить старый телефон',
+    remove: 'Убрать из игры',
+    removeDetail: 'Отмена вернёт игрока',
+  },
+
+  packs: {
+    title: 'Наборы вопросов',
+    pageTitle: 'Набор вопросов',
+    none: 'Наборов пока нет',
+    create: 'Новый набор',
+    ready: 'Можно играть',
+    problemCount: (count) => `Исправить: ${count}`,
+    back: 'Все игры',
+    howTo:
+      'Скопируй запрос, допиши свои пожелания, отправь нейросети и вставь ответ сюда',
+    copyPrompt: 'Скопировать запрос',
+    copied: 'Скопировано',
+    copyFailed: 'Не получилось. Выдели текст и скопируй сам',
+    checkFacts: 'Проверь факты самостоятельно',
+    paste: 'Набор в виде текста',
+    save: 'Сохранить набор',
+    saving: 'Сохраняем…',
+    saved: 'Сохранено',
+    replaceTitle: 'Заменить вопросы?',
+    replaceDetail:
+      'Сохранённые вопросы пропадут. В начатых играх вопросы останутся',
+    replace: 'Заменить',
+    remove: 'Удалить набор',
+    removeTitle: 'Удалить этот набор?',
+    removeDetail: 'Вернуть его будет нельзя. Игры с ним останутся',
+    toFix: 'Нужно исправить',
+    noProblems: 'Ошибок нет',
+    preview: 'Как это выглядит',
+    answer: 'Ответ',
+    note: 'Заметка для ведущего',
+    hasProblem: 'есть ошибка',
+    longQuestion: (length) =>
+      `Длинный вопрос, символов: ${length}. На экране его будет трудно читать`,
+    supergameLater: 'Суперигра сохранена, но сыграть её пока нельзя',
+    newGame: 'Новая игра',
+    saveFirst: 'Сначала сохрани набор',
+    fixFirst: 'Сначала исправь ошибки',
+    pack: 'Набор',
+    supergame: 'Суперигра',
+    round: (number) => `раунд ${number}`,
+    theme: (number) => `тема ${number}`,
+    cell: (number) => `вопрос ${number}`,
+    problems: {
+      notJson: (line) => `Текст обрывается или в нём опечатка, строка ${line}`,
+      tooLong: (field, limit) =>
+        `Слишком длинно${field ? `: ${field}` : ''}, можно символов: ${limit}`,
+      unknownField: (field) => `Неизвестное поле: ${field}`,
+      wrongType: (field) => `Значение не того вида${field ? `: ${field}` : ''}`,
+      badValue: (field) =>
+        `Значения нет, или оно не подходит${field ? `: ${field}` : ''}`,
+      questionMissing: () => 'Нет вопроса',
+      answerMissing: () => 'Нет ответа',
+      badPrice: (_, limit) => `Цена должна быть целым числом от 1 до ${limit}`,
+      none: (field) => `Здесь пусто: ${field}`,
+      tooMany: (field, limit) => `Слишком много: ${field}, можно ${limit}`,
+      notSupportedYet: (field) => `Сыграть пока нельзя: ${field}`,
+    },
   },
 
   games: {
@@ -288,6 +464,8 @@ const ru: SvoyakText = {
     busy: 'Игра занята. Попробуй ещё раз',
     notNow: 'Сейчас это невозможно',
     packIncomplete: 'Не все вопросы готовы',
+    packInvalid: 'В наборе есть ошибки. Сначала исправь их',
+    tooManyPacks: 'Наборов слишком много. Сначала удали один',
     badInput: 'Проверь, что введено',
     signedOut: 'Нужно снова войти в аккаунт',
     rateLimited: 'Слишком много попыток. Подожди минуту',
@@ -306,6 +484,26 @@ export const errorText = (language: Language, code: string): string => {
     ? errors[code as keyof ErrorTexts]
     : errors.unknown;
 };
+
+/** "Round 1, Бобры, cell 2": names as written, else counted. */
+export const placeText = (
+  language: Language,
+  { supergame, round, theme, cell }: PackPlace
+): string => {
+  const { packs } = svoyakText[language];
+  const steps = [
+    supergame && packs.supergame,
+    round && (round.label ?? packs.round(round.index + 1)),
+    theme && (theme.label ?? packs.theme(theme.index + 1)),
+    cell && (cell.label ?? packs.cell(cell.index + 1)),
+  ];
+  return steps.filter(Boolean).join(', ') || packs.pack;
+};
+
+export const problemText = (
+  language: Language,
+  { code, detail, limit }: PackProblem
+): string => svoyakText[language].packs.problems[code](detail, limit);
 
 /** 'ru' when Russian is the browser's first choice, else 'en'. */
 export function languageOf(acceptLanguage: string | null): Language {

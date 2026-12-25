@@ -128,3 +128,28 @@ Final code: 1479 passed, 1 skipped, exit 0; lint 0 errors, 5 warnings, exit 0; b
 One browser round failed first ("Anna" expected, "Boris" won). The check was wrong: it tapped 33 ms apart, and phones see the opening up to 125 ms apart. In 18 measured openings the winner always had the best reaction. The check now leaves 150 ms
 Tried live: 45 joins at once give 30 seats; the forged long code no longer breaks the TV
 STOPPED at the PR text, waiting for the user's approval. PR text: pr-a.md in this folder
+PR A is open: https://github.com/Banych/bobrquiz/pull/187 (user approved the text, 2026-12-24), head c1e532f, CI green. Next, each with the user's go-ahead: production migration, SVOYAK_HOST_IDS, merge
+Production migration DONE by the user in their own terminal (2026-12-24): both svoyak migrations applied, 8 tables, RLS on for all. Production is quiz-game-prod, noyjptzwsagwofwsevwm, aws-0-eu-west-1. Next: SVOYAK_HOST_IDS (the user id from PRODUCTION auth, not dev's), then merge
+SVOYAK_HOST_IDS set in Vercel Production (2026-12-24, the user's production uid; stored as secret). DATABASE_POOL_MAX is not set there, so the pool is 2: watch late presses in the production run. Next: merge PR 187, after the user's go-ahead
+PR 187 MERGED (2026-12-24, user: "merge"), merge commit 576673b, deployed. Live checks: home, login, join and svoyak pages 200; /host/svoyak sends strangers to /login; x-vercel-id on /svoyak says dub1. Next: timing run on production with the user's game code
+Production run 1 (game EJER, 12 scripted phones plus 2 real ones, pool 2): 10 openings (target 20; the round ended), 10 winners, 110 presses, 0 lost, 0 wrong, 0 silent; median 620 ms, P95 = max 868 ms; late 27, of them 15 sent within 400 ms of the first SCRIPTED press; 37 views came by polling first. NOT a clean verdict: the script does not see when real phones press, so an earlier real press makes the time look shorter and scripted presses look late (likely, not proven). Next: a second run with scripted phones only, 20 openings (wrong, wrong, correct in each cell)
+Production run 2 PASSED (game FQ6X, scripted phones only, the remote played by the main session in the user's Chrome at his request): 20 of 20 openings, 221 presses, 0 lost, 0 wrong; median 577 ms, P95 605 ms, max 663 ms; 4 of 221 late although sent in time; exit 0. Taps on the remote: 171 ms median, max 393 ms, so no query cutting and the pool stays 2. Direct messaging is not needed
+Recorded in the findings and the Work index on feat/svoyak-packs (cut from origin/master for PR B). Test games EJER and FQ6X stay "In progress" in production: the remote has no Finish until Task 9
+Next: the real-phone test (3-5 phones, the plan's table), then the PR B plan in chat and the user's OK
+Real-phone test: the user runs it later (2026-12-24). PR B plan shown in chat, split into B1 (Tasks 8 and 9) and B2 (Task 10) because of its size; waiting for his OK, no code yet
+PR B plan APPROVED (user, 2026-12-24: "yes, start the first pull request", "plan is ok"): B1 = Tasks 8 and 9, standard lane, main session; B2 = Task 10 later. He also asked: watch the context and ask him for the handoff
+Tasks 8 and 9: built in 7e4a7f6. 1636 passed, 1 skipped, exit 0; lint 0 errors, 5 warnings; build exit 0. Browser round on yarn start, dev database: 16 of 16 steps, no console errors, test game and pack deleted. Two earlier runs failed on the check's own selectors, not on the app
+My choices that differ from the plan, all revisitable:
+- the reader and its schema are in application/dtos/svoyak-pack.dto.ts, not in domain pack.ts: the domain has no zod, and the screen may import DTOs only
+- a problem holds a place (round, theme, cell) instead of a path text, so both languages can name it and the preview can mark the cell
+- no GET routes for packs: the pages are server components and nothing would call them
+- the copied prompt asks only for normal cells: special ones block a game until PR D, which must extend the prompt
+- PATCH seat takes moveOpen false too, so the host can call a move off
+- a new code tooLong for texts over their limit
+B1 reviews on d6759a7: whole-branch (0 Critical, 0 Important, 7 Minor) and security (0 Critical, 0 Important, 2 Minor, one of them the same), both APPROVED, tree unchanged after them. Fixed in the main session, not re-reviewed (standard lane): duplicate pack or game by a second tap; a moved seat is untested again; the old phone checks its seat on a refresh; a late guest has 0 after an undo to the lobby (Start now stores 0 for every seat); a very large pack opens without indentation
+- Minor, fixed (user, 2026-12-25: "fix the swap and flip cells, then open the pull request"): swap and flip are in CellType and the pack schema and show as not playable yet. PR D adds their rules
+- Minor (accepted): while a move is open, whoever joins with that name gets the seat. Premise: private party, the spec asks for it. Before strangers can play: a one-time code and an expiry
+- Minor (deferred): no DOM tests for the new screens. Premise: the repository has no DOM test setup; the browser round now covers rapid tapping and the old phone noticing without a reload
+Final code of B1: 1640 passed, 1 skipped, exit 0; lint 0 errors, 5 warnings, exit 0; build exit 0; browser round 16 of 16, exit 0, no console errors, test game and pack deleted, server stopped. Script (gone after a reboot): /tmp/claude-1000/s/823981138880/scratchpad/pack-check.mts
+After swap and flip: 1648 passed, 1 skipped, exit 0; lint 0 errors, 5 warnings, exit 0; build exit 0; browser round 16 of 16, exit 0
+PR text APPROVED with the new numbers (user, 2026-12-25); text: pr-b1.md in this folder. Next: CI, then the merge after the user's go-ahead

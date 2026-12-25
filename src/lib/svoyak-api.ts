@@ -66,7 +66,11 @@ export async function svoyakRequest<T>(
   );
 }
 
-export const postSvoyak = <T>(
+export const packPath = (packId: string): string =>
+  `/api/svoyak/packs/${encodeURIComponent(packId)}`;
+
+export const sendSvoyak = <T>(
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body: unknown,
   headers: Record<string, string> = {},
@@ -75,12 +79,19 @@ export const postSvoyak = <T>(
   svoyakRequest<T>(
     path,
     {
-      method: 'POST',
+      method,
       headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
     },
     timeoutMs
   );
+
+export const postSvoyak = <T>(
+  path: string,
+  body: unknown,
+  headers?: Record<string, string>,
+  timeoutMs?: number
+): Promise<T> => sendSvoyak<T>('POST', path, body, headers, timeoutMs);
 
 /** What was typed or pasted, as one line without control characters. */
 export const cleanLine = (text: string): string =>

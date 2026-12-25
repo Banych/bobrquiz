@@ -17,17 +17,22 @@ export default async function SvoyakGamesPage() {
   // that ends between the proxy and the page
   const userId = await getCurrentUserId();
   if (!userId) redirect('/login?redirect=%2Fhost%2Fsvoyak');
-  const { svoyakService } = getServices();
+  const { svoyakService, svoyakPackService } = getServices();
   if (!svoyakService.mayHost(userId)) notFound();
 
-  const games = await svoyakService.listGames(userId);
+  const [games, packs] = await Promise.all([
+    svoyakService.listGames(userId),
+    svoyakPackService.list(userId),
+  ]);
   return (
     <GamesScreen
-      games={games.map(({ id, joinCode, state }) => ({
+      games={games.map(({ id, joinCode, content, state }) => ({
         id,
+        title: content.title,
         joinCode,
         phase: state.phase,
       }))}
+      packs={packs}
       initialLanguage={await requestLanguage()}
     />
   );

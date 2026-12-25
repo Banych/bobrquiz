@@ -6,7 +6,11 @@ import { useRouter } from 'next/navigation';
 import type { Language, PublicView } from '@application/dtos/svoyak.dto';
 import { useSvoyakBuzzer, type ButtonTone } from '@hooks/use-svoyak-buzzer';
 import { usePageTitle, useSvoyakLanguage } from '@hooks/use-svoyak-language';
-import { svoyakPublicKey, useSvoyakPublic } from '@hooks/use-svoyak-public';
+import {
+  svoyakPublicKey,
+  svoyakSeatKey,
+  useSvoyakPublic,
+} from '@hooks/use-svoyak-public';
 import { useWakeLock } from '@hooks/use-wake-lock';
 import { cn } from '@/lib/utils';
 import {
@@ -24,8 +28,6 @@ import { JoinForm } from './join-form';
 import { LanguageSwitch } from './language-switch';
 
 const SEAT_RETRY_MS = 3000;
-
-const seatKey = (gameId: string) => ['svoyak', gameId, 'seat'] as const;
 
 const TONES: Record<ButtonTone, string> = {
   go: 'bg-primary text-primary-foreground',
@@ -50,7 +52,7 @@ export function PhoneScreen({ gameId, initialLanguage }: PhoneScreenProps) {
   useEffect(() => setSeat(loadSeat(gameId)), [gameId]);
 
   const seatCheck = useQuery({
-    queryKey: [...seatKey(gameId), seat?.seatId],
+    queryKey: [...svoyakSeatKey(gameId), seat?.seatId],
     queryFn: async ({ signal }) =>
       seat
         ? svoyakRequest<{ seatId: string }>(seatPath(gameId, seat.seatId), {
@@ -68,13 +70,13 @@ export function PhoneScreen({ gameId, initialLanguage }: PhoneScreenProps) {
     networkMode: 'always',
   });
   const checkSeat = () =>
-    void client.invalidateQueries({ queryKey: seatKey(gameId) });
+    void client.invalidateQueries({ queryKey: svoyakSeatKey(gameId) });
 
   // A deleted game takes its seats with it
   const isGameMissing = isMissing(game.error);
   useEffect(() => {
     if (isGameMissing)
-      void client.invalidateQueries({ queryKey: seatKey(gameId) });
+      void client.invalidateQueries({ queryKey: svoyakSeatKey(gameId) });
   }, [client, gameId, isGameMissing]);
 
   const handleJoined = async (joined: Joined) => {
@@ -85,7 +87,7 @@ export function PhoneScreen({ gameId, initialLanguage }: PhoneScreenProps) {
     // First the state that holds the new seat: without it the phone would say
     // for a moment that the host removed it
     await client.invalidateQueries({ queryKey: svoyakPublicKey(gameId) });
-    client.removeQueries({ queryKey: seatKey(gameId) });
+    client.removeQueries({ queryKey: svoyakSeatKey(gameId) });
     setSeat({ seatId: joined.seatId, token: joined.token });
   };
 

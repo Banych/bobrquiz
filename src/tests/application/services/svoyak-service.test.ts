@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   StaleActionError,
   SvoyakService,
+  withStartScores,
 } from '@application/services/svoyak-service';
 import { SVOYAK_TEST_PACK } from '@application/services/svoyak-test-pack';
 import { toPublicView } from '@application/mappers/svoyak-views';
 import { SvoyakError, type SvoyakErrorCode } from '@domain/svoyak/error';
 import { packProblems } from '@domain/svoyak/pack';
-import type { HostAction } from '@domain/svoyak/state';
+import { initialState, type HostAction } from '@domain/svoyak/state';
+import { makePack } from '../../domain/svoyak/fixtures';
 import { InMemorySvoyakRepository } from './in-memory-svoyak-repository';
 
 const HOST = 'host-1';
@@ -630,7 +632,7 @@ describe('act', () => {
 
     expect((await game()).version).toBe(version);
     await service.undo(gameId, version);
-    expect((await game()).state.scores).toEqual({});
+    expect(Object.values((await game()).state.scores)).toEqual([0, 0, 0, 0]);
   });
 
   it('saves setScore although a winner is saved in the same moment', async () => {
@@ -705,7 +707,7 @@ describe('undo', () => {
 
       const { state } = await game();
       expect(state.question?.winner).toEqual(found);
-      expect(state.scores).toEqual({});
+      expect(Object.values(state.scores)).toEqual([0, 0, 0, 0]);
       expect(state.chooser).toBe(misha.seatId);
       await act({ type: 'judge', correct: true });
     }
@@ -737,7 +739,7 @@ describe('undo', () => {
       service.undo(gameId, (await game()).version)
     ).resolves.toBeUndefined();
 
-    expect((await game()).state.scores).toEqual({});
+    expect(Object.values((await game()).state.scores)).toEqual([0, 0, 0, 0]);
     expect(log).toHaveBeenCalledWith(expect.any(String), failure);
     log.mockRestore();
   });
@@ -811,6 +813,296 @@ describe('join', () => {
     );
     expect(seat.name).toBe('Аня');
     expect(JSON.stringify(seat)).not.toContain(token);
+  });
+});
+
+const scoresOf = async () => {
+  const { game: record, seats } = await service.load(gameId);
+  return Object.fromEntries(
+    toPublicView(record, seats).seats.map(({ name, score }) => [name, score])
+  );
+};
+
+const setScore = (seatId: string, score: number) =>
+  act({ type: 'setScore', seatId, score });
+
+/** Everybody has 300 and the buzzer is open. */
+const openGameAt300 = async () => {
+  const players = await openGame();
+  for (const { seatId } of Object.values(players)) await setScore(seatId, 300);
+  return players;
+};
+
+describe('a late arrival', () => {
+  it('starts with 0 in the lobby, whatever the host set there', async () => {
+    const misha = await join('Миша');
+    await setScore(misha.seatId, 500);
+    await join('Лена');
+    expect(await scoresOf()).toEqual({ Миша: 500, Лена: 0 });
+  });
+
+  it('starts with the lowest score, below 0 too, and is no news for a tap', async () => {
+    const { misha } = await openGame();
+    await setScore(misha.seatId, -100);
+    const { version } = await game();
+
+    await join('Поздний');
+
+    expect((await game()).version).toBe(version);
+    expect(await scoresOf()).toMatchObject({ Миша: -100, Поздний: -100 });
+    await service.act(gameId, version, { type: 'nobodyKnows' });
+  });
+
+  it('two in a row both get the lowest, without the removed seats', async () => {
+    const { lena, oleg } = await openGameAt300();
+    await setScore(lena.seatId, 400);
+    await setScore(oleg.seatId, 100);
+    await act({ type: 'removeSeat', seatId: oleg.seatId });
+
+    await join('Первый');
+    await join('Второй');
+
+    expect(await scoresOf()).toMatchObject({ Первый: 300, Второй: 300 });
+  });
+
+  it('keeps the score after an undo to before the join, and may play', async () => {
+    await openGameAt300();
+    await act({ type: 'nobodyKnows' });
+    const late = await join('Поздний');
+
+    await service.undo(gameId, (await game()).version);
+
+    expect(await scoresOf()).toMatchObject({ Поздний: 300 });
+    const { result } = await pressAt(late, 500, 300);
+    await passTime(450);
+    expect(await result).toEqual({ result: 'won' });
+    await act({ type: 'judge', correct: true });
+    expect(await scoresOf()).toMatchObject({ Поздний: 400 });
+  });
+
+  it('starts with 0 like everybody after an undo to the lobby', async () => {
+    const misha = await join('Миша');
+    await act({ type: 'start', chooser: misha.seatId });
+    await setScore(misha.seatId, -500);
+    await join('Поздний');
+    // The score, then the start
+    await service.undo(gameId, (await game()).version);
+    await service.undo(gameId, (await game()).version);
+    expect((await game()).state.phase).toBe('lobby');
+    expect(await scoresOf()).toEqual({ Миша: 0, Поздний: 0 });
+
+    await act({ type: 'start', chooser: misha.seatId });
+    expect(await scoresOf()).toEqual({ Миша: 0, Поздний: 0 });
+  });
+
+  it('setting the score it already has saves nothing', async () => {
+    await openGameAt300();
+    const late = await join('Поздний');
+    const { version } = await game();
+
+    await setScore(late.seatId, 300);
+    expect((await game()).version).toBe(version);
+    await setScore(late.seatId, 0);
+    expect(await scoresOf()).toMatchObject({ Поздний: 0 });
+  });
+
+  it('withStartScores returns the same state when nothing is missing', async () => {
+    await join('Миша');
+    const seats = await repo.listSeats(gameId);
+    const board = { ...initialState, phase: 'board' as const };
+    expect(withStartScores(board, seats)).toBe(board);
+    const [seat] = seats;
+    const late = [{ ...seat, startScore: 200 }];
+    expect(withStartScores(initialState, late)).toBe(initialState);
+    const filled = withStartScores(board, late);
+    expect(filled.scores).toEqual({ [seat.id]: 200 });
+    expect(withStartScores(filled, late)).toBe(filled);
+  });
+});
+
+describe('moving a seat to another phone', () => {
+  const setMove = (player: Player, open: boolean) =>
+    service.setSeatMove(gameId, player.seatId, open);
+  const check = (player: Player) =>
+    service.assertSeat(gameId, player.seatId, player.token);
+
+  it('keeps the seat and its score, once, and ends the old phone', async () => {
+    const { misha } = await openGame();
+    await setScore(misha.seatId, 700);
+    await setMove(misha, true);
+    expect((await check(misha)).moveOpen).toBe(true);
+
+    const moved = await join(' миша ');
+
+    expect(moved.seatId).toBe(misha.seatId);
+    expect(moved.token).not.toBe(misha.token);
+    expect((await check(moved)).moveOpen).toBe(false);
+    await expect(check(misha)).rejects.toThrow('Seat not found');
+    expect(await scoresOf()).toMatchObject({ Миша: 700 });
+    await expect(join('Миша')).rejects.toThrow('That name is taken');
+  });
+
+  it('asks the new phone to test its button', async () => {
+    const misha = await join('Миша');
+    await repo.markTested(misha.seatId);
+    expect((await check(misha)).tested).toBe(true);
+    await setMove(misha, true);
+    expect((await check(await join('Миша'))).tested).toBe(false);
+  });
+
+  it('gives the seat to one of two phones', async () => {
+    const misha = await join('Миша');
+    await setMove(misha, true);
+    const results = await Promise.allSettled([join('Миша'), join('Миша')]);
+    expect(results.map(({ status }) => status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
+  });
+
+  it('can be called off', async () => {
+    const misha = await join('Миша');
+    await setMove(misha, true);
+    await setMove(misha, false);
+    await expect(join('Миша')).rejects.toThrow('That name is taken');
+    await check(misha);
+  });
+
+  it('works in a full game', async () => {
+    const first = await join('Player 1');
+    for (let n = 2; n <= 30; n += 1) await join(`Player ${n}`);
+    await setMove(first, true);
+    expect((await join('Player 1')).seatId).toBe(first.seatId);
+  });
+
+  it('does not bring back a removed seat', async () => {
+    const { misha } = await openGame();
+    await setMove(misha, true);
+    await act({ type: 'removeSeat', seatId: misha.seatId });
+    await expect(join('Миша')).rejects.toThrow('That name is taken');
+    await expect(setMove(misha, true)).rejects.toThrow('Seat not found');
+  });
+
+  it('undoing the removal brings the seat and its phone back', async () => {
+    const { misha } = await openGame();
+    await act({ type: 'removeSeat', seatId: misha.seatId });
+    await service.undo(gameId, (await game()).version);
+    await check(misha);
+    expect((await game()).state.removed).toEqual([]);
+  });
+});
+
+describe('renaming a seat', () => {
+  it('changes the name and keeps the phone', async () => {
+    const misha = await join('Миша');
+    await service.renameSeat(gameId, misha.seatId, ' Михаил ');
+    const seat = await service.assertSeat(gameId, misha.seatId, misha.token);
+    expect(seat.name).toBe('Михаил');
+    await service.renameSeat(gameId, misha.seatId, 'михаил');
+  });
+
+  it("refuses another seat's name, a removed one's too", async () => {
+    const { misha, lena } = await openGame();
+    const rename = () => service.renameSeat(gameId, misha.seatId, 'лена');
+    await expect(rename()).rejects.toThrow('That name is taken');
+    await act({ type: 'removeSeat', seatId: lena.seatId });
+    await expect(rename()).rejects.toThrow('That name is taken');
+  });
+
+  it('does not reach a seat of another game', async () => {
+    const misha = await join('Миша');
+    const other = await service.createTestGame(HOST, 'en');
+    await expect(
+      service.renameSeat(other.gameId, misha.seatId, 'Чужой')
+    ).rejects.toThrow('Seat not found');
+    await expect(
+      service.setSeatMove(other.gameId, misha.seatId, true)
+    ).rejects.toThrow('Seat not found');
+  });
+});
+
+describe('a game from a pack', () => {
+  const store = async (title: string, ownerId = HOST) => {
+    const content = { ...makePack(2), title };
+    const pack = await repo.createPack({ ownerId, title, content, limit: 50 });
+    if (!pack) throw new Error('no pack');
+    return pack;
+  };
+  const edited = (title: string) => ({ ...makePack(3), title });
+
+  it('takes the pack as it is at the start, and no later edits', async () => {
+    const pack = await store('Draft');
+    ({ gameId } = await service.createGame(HOST, pack.id, 'ru'));
+    expect((await game()).state.tvLanguage).toBe('ru');
+    const misha = await join('Миша');
+    await repo.updatePack({ ...pack, content: edited('Final') });
+
+    await act({ type: 'start', chooser: misha.seatId });
+    expect((await game()).content).toEqual(edited('Final'));
+
+    await repo.updatePack({ ...pack, content: edited('Too late') });
+    await act({ type: 'endRound' });
+    await act({ type: 'nextRound' });
+    expect((await game()).content.title).toBe('Final');
+  });
+
+  it('does not start while the pack has a mistake', async () => {
+    const pack = await store('Draft');
+    ({ gameId } = await service.createGame(HOST, pack.id, 'en'));
+    const misha = await join('Миша');
+    const broken = makePack();
+    broken.rounds[0].themes[0].cells[0].answer = '';
+    await repo.updatePack({ ...pack, content: broken });
+
+    const refusal = { code: 'packIncomplete' };
+    await expect(
+      act({ type: 'start', chooser: misha.seatId })
+    ).rejects.toMatchObject(refusal);
+    await expect(service.createGame(HOST, pack.id, 'en')).rejects.toMatchObject(
+      refusal
+    );
+  });
+
+  it('keeps its own questions when the pack is deleted', async () => {
+    const pack = await store('Draft');
+    ({ gameId } = await service.createGame(HOST, pack.id, 'en'));
+    const misha = await join('Миша');
+    await repo.deletePack(pack.id, HOST);
+    await act({ type: 'start', chooser: misha.seatId });
+    expect((await game()).content.title).toBe('Draft');
+  });
+
+  it('plays two rounds to the end', async () => {
+    const pack = await store('Party');
+    ({ gameId } = await service.createGame(HOST, pack.id, 'en'));
+    const misha = await join('Миша');
+    await act({ type: 'start', chooser: misha.seatId });
+    for (const round of [0, 1]) {
+      expect((await game()).state).toMatchObject({ phase: 'board', round });
+      for (const theme of [0, 1]) {
+        for (const cell of [0, 1]) {
+          await act({ type: 'openCell', theme, cell });
+          await act({ type: 'nobodyKnows' });
+          await act({ type: 'backToBoard' });
+        }
+      }
+      expect((await game()).state.phase).toBe('roundEnd');
+      await act({ type: round === 0 ? 'nextRound' : 'finish' });
+    }
+    expect((await game()).state.phase).toBe('finished');
+  });
+
+  it("is not found for another host's pack, or a missing one", async () => {
+    const pack = await store('Theirs', OTHER_HOST);
+    for (const [userId, packId] of [
+      [HOST, pack.id],
+      [HOST, 'nope'],
+      [OTHER_HOST, pack.id],
+    ]) {
+      await expect(
+        service.createGame(userId, packId, 'en')
+      ).rejects.toMatchObject({ code: 'notFound' });
+    }
   });
 });
 

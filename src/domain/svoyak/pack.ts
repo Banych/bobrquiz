@@ -10,7 +10,9 @@ export type CellType =
   | 'double'
   | 'thief'
   | 'all'
-  | 'melt';
+  | 'melt'
+  | 'swap'
+  | 'flip';
 
 /** Shown with the right answer; `from` and `to` are seconds of a video. */
 export type AnswerLink = { url: string; from?: number; to?: number };
@@ -29,7 +31,14 @@ export type PackCell = {
 };
 
 export type PackTheme = { name: string; cells: PackCell[] };
-export type PackRound = { name: string; themes: PackTheme[] };
+export type PackRound = {
+  name: string;
+  /** A wrong answer costs nothing. */
+  noMinus?: boolean;
+  /** How many normal cells turn into special ones at the start. */
+  surprises?: number;
+  themes: PackTheme[];
+};
 
 export type SupergameTheme = Pick<
   PackCell,
@@ -42,54 +51,135 @@ export type PackContent = {
   supergame?: { themes: SupergameTheme[] };
 };
 
-/** `path` names the place the way the host sees it: "Round 1, Бобры, 300". */
-export type PackProblem = { path: string; message: string };
+export const PACK_PROBLEM_CODES = [
+  'notJson',
+  'tooLong',
+  'unknownField',
+  'wrongType',
+  'badValue',
+  'questionMissing',
+  'answerMissing',
+  'badPrice',
+  'none',
+  'tooMany',
+  'notSupportedYet',
+] as const;
+export type PackProblemCode = (typeof PACK_PROBLEM_CODES)[number];
+
+/** Counts from 0; `label` is its name or price, when it has a usable one. */
+export type PlaceStep = { index: number; label?: string };
+export type PackPlace = {
+  supergame?: true;
+  round?: PlaceStep;
+  theme?: PlaceStep;
+  cell?: PlaceStep;
+};
+
+/** People see a text chosen by `code`, in their language. */
+export type PackProblem = {
+  place: PackPlace;
+  code: PackProblemCode;
+  /** The field, the line or the kind of cell. */
+  detail?: string;
+  limit?: number;
+};
 
 export const MAX_ROUNDS = 20;
 export const MAX_THEMES = 8;
 export const MAX_CELLS = 8;
+export const MAX_PRICE = 100_000;
+
+const isPrice = (price: unknown): price is number =>
+  Number.isInteger(price) && Number(price) >= 1 && Number(price) <= MAX_PRICE;
+
+/** A name in a place stays short, whatever was pasted. */
+const MAX_LABEL = 80;
+
+export const namedStep = (index: number, name: unknown): PlaceStep =>
+  typeof name === 'string' && name.trim()
+    ? { index, label: name.trim().slice(0, MAX_LABEL) }
+    : { index };
+
+export const cellStep = (index: number, price: unknown): PlaceStep =>
+  isPrice(price) ? { index, label: String(price) } : { index };
+
+/** For logs and developers: "Round 1, Бобры, 300: questionMissing". */
+export const describeProblem = ({
+  place,
+  code,
+  detail,
+}: PackProblem): string => {
+  const steps = (['round', 'theme', 'cell'] as const).flatMap((what) => {
+    const step = place[what];
+    return step ? [step.label ?? `${what} ${step.index + 1}`] : [];
+  });
+  const where = steps.join(', ') || 'Pack';
+  return `${where}: ${code}${detail ? ` (${detail})` : ''}`;
+};
 
 const countProblem = (
-  path: string,
-  what: string,
+  place: PackPlace,
+  detail: 'rounds' | 'themes' | 'cells',
   count: number,
-  max: number
+  limit: number
 ): PackProblem[] => {
-  if (count === 0) return [{ path, message: `there are no ${what}` }];
-  if (count > max) {
-    return [{ path, message: `at most ${max} ${what} are allowed` }];
-  }
+  if (count === 0) return [{ place, code: 'none', detail }];
+  if (count > limit) return [{ place, code: 'tooMany', detail, limit }];
   return [];
 };
 
-const cellProblems = (path: string, cell: PackCell): PackProblem[] => {
-  const messages: string[] = [];
-  if (!Number.isInteger(cell.price) || cell.price < 1) {
-    messages.push('price must be a whole number above 0');
+const cellProblems = (place: PackPlace, cell: PackCell): PackProblem[] => {
+  const problems: PackProblem[] = [];
+  if (!isPrice(cell.price)) {
+    problems.push({ place, code: 'badPrice', limit: MAX_PRICE });
   }
   if (cell.type !== 'normal') {
-    messages.push('special cells are not supported yet');
+    problems.push({ place, code: 'notSupportedYet', detail: cell.type });
   }
-  if (!cell.question.trim()) messages.push('question is missing');
+  if (!cell.question.trim()) problems.push({ place, code: 'questionMissing' });
   if (!cell.answer.trim() && cell.type !== 'bonus') {
-    messages.push('answer is missing');
+    problems.push({ place, code: 'answerMissing' });
   }
-  return messages.map((message) => ({ path, message }));
+  return problems;
 };
 
-/** Everything that stops this pack from being played; empty when it is ready. */
+const roundRuleProblems = (
+  place: PackPlace,
+  { noMinus, surprises }: PackRound
+): PackProblem[] => {
+  const used = [
+    ...(noMinus ? ['noMinus'] : []),
+    ...(surprises ? ['surprises'] : []),
+  ];
+  return used.map((detail) => ({ place, code: 'notSupportedYet', detail }));
+};
+
+/**
+ * Everything that stops this pack from being played; empty when it is ready.
+ * A supergame is kept, but not played yet, so nothing in it counts.
+ */
 export const packProblems = (content: PackContent): PackProblem[] => [
-  ...countProblem('Pack', 'rounds', content.rounds.length, MAX_ROUNDS),
-  ...content.rounds.flatMap((round) => [
-    ...countProblem(round.name, 'themes', round.themes.length, MAX_THEMES),
-    ...round.themes.flatMap((theme) => {
-      const path = `${round.name}, ${theme.name}`;
-      return [
-        ...countProblem(path, 'cells', theme.cells.length, MAX_CELLS),
-        ...theme.cells.flatMap((cell) =>
-          cellProblems(`${path}, ${cell.price}`, cell)
-        ),
-      ];
-    }),
-  ]),
+  ...countProblem({}, 'rounds', content.rounds.length, MAX_ROUNDS),
+  ...content.rounds.flatMap((round, roundIndex) => {
+    const inRound = { round: namedStep(roundIndex, round.name) };
+    return [
+      ...roundRuleProblems(inRound, round),
+      ...countProblem(inRound, 'themes', round.themes.length, MAX_THEMES),
+      ...round.themes.flatMap((theme, themeIndex) => {
+        const inTheme = {
+          ...inRound,
+          theme: namedStep(themeIndex, theme.name),
+        };
+        return [
+          ...countProblem(inTheme, 'cells', theme.cells.length, MAX_CELLS),
+          ...theme.cells.flatMap((cell, cellIndex) =>
+            cellProblems(
+              { ...inTheme, cell: cellStep(cellIndex, cell.price) },
+              cell
+            )
+          ),
+        ];
+      }),
+    ];
+  }),
 ];

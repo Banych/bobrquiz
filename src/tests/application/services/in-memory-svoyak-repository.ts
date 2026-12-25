@@ -2,6 +2,7 @@ import {
   seatNameKey,
   type GameRecord,
   type ISvoyakRepository,
+  type PackRecord,
   type SeatRecord,
 } from '@domain/repositories/svoyak-repository';
 import type { Press } from '@domain/svoyak/buzzer';
@@ -30,9 +31,51 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
   takenCodes = 0;
 
   private games = new Map<string, StoredGame>();
+  private packs: PackRecord[] = [];
   private seats: SeatRecord[] = [];
   private presses: (Press & { openingId: string })[] = [];
   private lastId = 0;
+
+  async createPack({
+    limit,
+    ...input
+  }: Omit<PackRecord, 'id'> & { limit: number }) {
+    const own = this.packs.filter(({ ownerId }) => ownerId === input.ownerId);
+    if (own.length >= limit) return null;
+    const pack = structuredClone({ ...input, id: this.nextId('pack') });
+    this.packs.unshift(pack);
+    return structuredClone(pack);
+  }
+
+  async findPack(packId: string) {
+    const pack = this.packs.find(({ id }) => id === packId);
+    return pack ? structuredClone(pack) : null;
+  }
+
+  async listPacks(ownerId: string) {
+    return structuredClone(this.packs.filter((p) => p.ownerId === ownerId));
+  }
+
+  async updatePack(input: PackRecord) {
+    const index = this.packs.findIndex(
+      ({ id, ownerId }) => id === input.id && ownerId === input.ownerId
+    );
+    if (index < 0) return false;
+    this.packs[index] = structuredClone(input);
+    return true;
+  }
+
+  async deletePack(packId: string, ownerId: string) {
+    const pack = this.packs.find(
+      (p) => p.id === packId && p.ownerId === ownerId
+    );
+    if (!pack) return false;
+    this.packs = this.packs.filter((p) => p !== pack);
+    this.games.forEach((game) => {
+      if (game.packId === packId) game.packId = null;
+    });
+    return true;
+  }
 
   async createGame(input: {
     ownerId: string;
@@ -45,12 +88,13 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
       this.takenCodes -= 1;
       return null;
     }
-    const { ownerId, joinCode, content, state } = input;
+    const { ownerId, packId = null, joinCode, content, state } = input;
     const id = this.nextId('game');
     this.games.set(
       id,
       structuredClone({
         id,
+        packId,
         ownerId,
         joinCode,
         content,
@@ -113,7 +157,12 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
     return structuredClone(this.seats.filter((s) => s.gameId === gameId));
   }
 
-  async addSeat(input: { gameId: string; name: string; tokenHash: string }) {
+  async addSeat(input: {
+    gameId: string;
+    name: string;
+    tokenHash: string;
+    startScore: number;
+  }) {
     const taken = this.seats.some(
       (seat) =>
         seat.gameId === input.gameId &&
@@ -133,6 +182,30 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
     };
     this.seats.push(seat);
     return structuredClone(seat);
+  }
+
+  async renameSeat(seatId: string, name: string) {
+    const seat = this.requireSeat(seatId);
+    const taken = this.seats.some(
+      (other) =>
+        other !== seat &&
+        other.gameId === seat.gameId &&
+        seatNameKey(other.name) === seatNameKey(name)
+    );
+    if (taken) return 'taken';
+    seat.name = name;
+    return 'renamed';
+  }
+
+  async setMoveOpen(seatId: string, open: boolean) {
+    this.requireSeat(seatId).moveOpen = open;
+  }
+
+  async moveSeat(seatId: string, tokenHash: string) {
+    const seat = this.requireSeat(seatId);
+    if (!seat.moveOpen) return false;
+    Object.assign(seat, { tokenHash, moveOpen: false, tested: false });
+    return true;
   }
 
   async markTested(seatId: string) {
@@ -184,6 +257,12 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
   async listPresses(openingId: string) {
     this.calls.push('listPresses');
     return { presses: this.pressesOf(openingId), now: this.clock };
+  }
+
+  private requireSeat(seatId: string): SeatRecord {
+    const seat = this.seats.find(({ id }) => id === seatId);
+    if (!seat) throw new Error(`no seat ${seatId}`);
+    return seat;
   }
 
   private pressesOf(openingId: string): Press[] {

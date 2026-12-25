@@ -33,6 +33,15 @@ export const requireUser = async (): Promise<string> => {
   return userId;
 };
 
+/** A signed-in user who may host this mode. Call it before reading the body. */
+export const requireHost = async (): Promise<string> => {
+  const userId = await requireUser();
+  if (!getServices().svoyakService.mayHost(userId)) {
+    throw new SvoyakError('notFound', 'Not found');
+  }
+  return userId;
+};
+
 /**
  * Ids from the address. One that cannot exist, such as one with a NUL, is not
  * found: the database would fail on it.

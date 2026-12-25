@@ -1,5 +1,5 @@
 import { SvoyakError } from './error';
-import { packProblems, type PackContent } from './pack';
+import { describeProblem, packProblems, type PackContent } from './pack';
 
 /** Of the texts on a screen; the pack's content is shown as written. */
 export type Language = 'en' | 'ru';
@@ -184,11 +184,16 @@ const start = (
   requireActive(state, ctx, chooser);
   const [problem] = packProblems(ctx.content);
   if (problem)
-    throw new SvoyakError(
-      'packIncomplete',
-      `${problem.path}: ${problem.message}`
-    );
-  return { ...state, phase: 'board', chooser };
+    throw new SvoyakError('packIncomplete', describeProblem(problem));
+  // Written out, so that a seat which joined late before an undo to the lobby
+  // starts with 0 too
+  const zeros = Object.fromEntries(ctx.seatIds.map((id) => [id, 0]));
+  return {
+    ...state,
+    phase: 'board',
+    chooser,
+    scores: { ...zeros, ...state.scores },
+  };
 };
 
 const openCell = (

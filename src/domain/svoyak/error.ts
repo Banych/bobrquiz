@@ -8,6 +8,8 @@ export const SVOYAK_ERROR_CODES = [
   'busy',
   'notNow',
   'packIncomplete',
+  'packInvalid',
+  'tooManyPacks',
 ] as const;
 
 export type SvoyakErrorCode = (typeof SVOYAK_ERROR_CODES)[number];
