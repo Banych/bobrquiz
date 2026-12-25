@@ -1,5 +1,6 @@
 import {
   seatNameKey,
+  type ClipRecord,
   type GameRecord,
   type ISvoyakRepository,
   type PackRecord,
@@ -12,6 +13,24 @@ import { isGameFull, type GameState } from '@domain/svoyak/state';
 type StoredGame = Omit<GameRecord, 'canUndo' | 'now'> & {
   kept: GameState[];
 };
+
+const toClip = ({
+  id,
+  packId,
+  path,
+  contentType,
+  bytes,
+  name,
+  ready,
+}: ClipRecord): ClipRecord => ({
+  id,
+  packId,
+  path,
+  contentType,
+  bytes,
+  name,
+  ready,
+});
 
 /**
  * Behaves like the tables for the service's tests: `clock` is the database's
@@ -32,6 +51,7 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
 
   private games = new Map<string, StoredGame>();
   private packs: PackRecord[] = [];
+  private clips: (ClipRecord & { ownerId: string; createdAt: number })[] = [];
   private seats: SeatRecord[] = [];
   private presses: (Press & { openingId: string })[] = [];
   private lastId = 0;
@@ -71,10 +91,57 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
     );
     if (!pack) return false;
     this.packs = this.packs.filter((p) => p !== pack);
+    this.clips = this.clips.filter((clip) => clip.packId !== packId);
     this.games.forEach((game) => {
       if (game.packId === packId) game.packId = null;
     });
     return true;
+  }
+
+  async addClip({
+    maxClips,
+    maxBytes,
+    ...input
+  }: Omit<ClipRecord, 'id' | 'ready'> & {
+    ownerId: string;
+    maxClips: number;
+    maxBytes: number;
+  }) {
+    const own = this.clips.filter(({ ownerId }) => ownerId === input.ownerId);
+    const used = own.reduce((sum, { bytes }) => sum + bytes, 0);
+    if (own.length >= maxClips || used + input.bytes > maxBytes) return null;
+    const id = this.nextId('clip');
+    const clip = { ...input, id, ready: false, createdAt: this.clock };
+    this.clips.push(clip);
+    return toClip(clip);
+  }
+
+  async findClip(packId: string, clipId: string) {
+    const clip = this.clips.find((c) => c.id === clipId && c.packId === packId);
+    return clip ? toClip(clip) : null;
+  }
+
+  async listReadyClips(packId: string) {
+    return this.clips.filter((c) => c.packId === packId && c.ready).map(toClip);
+  }
+
+  async listUnfinishedClips(ownerId: string, before: Date) {
+    return this.clips
+      .filter(
+        (c) =>
+          c.ownerId === ownerId && !c.ready && c.createdAt < before.getTime()
+      )
+      .map(toClip);
+  }
+
+  async finishClip(clipId: string, bytes: number) {
+    const clip = this.clips.find(({ id }) => id === clipId);
+    if (clip) Object.assign(clip, { ready: true, bytes });
+    return clip !== undefined;
+  }
+
+  async deleteClips(clipIds: string[]) {
+    this.clips = this.clips.filter(({ id }) => !clipIds.includes(id));
   }
 
   async createGame(input: {

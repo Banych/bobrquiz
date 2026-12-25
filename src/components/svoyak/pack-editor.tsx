@@ -27,7 +27,7 @@ import {
   removeCell,
   removeRound,
   uncheckedCells,
-  withKeptChecks,
+  withKeptExtras,
   type CellPosition,
 } from '@lib/svoyak-pack-edit';
 import { errorText, svoyakText, type SvoyakText } from '@lib/svoyak-text';
@@ -207,7 +207,7 @@ export function PackEditor({
               isDraft={isDraft}
               language={language}
               onLoad={(pasted) => {
-                setContent(withKeptChecks([content, saved], pasted));
+                setContent(withKeptExtras([content, saved], pasted));
                 showRound(0);
               }}
             />

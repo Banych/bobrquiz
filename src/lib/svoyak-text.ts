@@ -223,7 +223,8 @@ const en = {
     replace: 'Replace',
     remove: 'Delete the pack',
     removeTitle: 'Delete this pack?',
-    removeDetail: 'This cannot be undone. Games made from it stay',
+    removeDetail:
+      'This cannot be undone. Games made from it stay, but lose its sounds, videos and pictures',
     noProblems: 'No mistakes found',
     preview: 'Preview',
     answer: 'Answer',
@@ -287,6 +288,13 @@ const en = {
     packIncomplete: 'Some questions are not finished',
     packInvalid: 'The pack has mistakes. Fix them first',
     tooManyPacks: 'You have too many packs. Delete one first',
+    clipType:
+      'This file does not fit. Use MP3, M4A, MP4, WebM, JPEG, PNG, GIF or WebP; convert an iPhone MOV to MP4',
+    clipTooBig: 'The file is too big, at most 25 MB',
+    clipsFull:
+      'No space left: all packs together hold 400 MB and 200 files. Delete some first',
+    clipMissing: 'A sound, video or picture is missing. Upload it again',
+    clipInUse: 'A question uses this file. Take it off there and save first',
     badInput: 'Check what you typed',
     signedOut: 'You are signed out. Sign in again',
     rateLimited: 'Too many tries. Wait a minute',
@@ -498,7 +506,8 @@ const ru: SvoyakText = {
     replace: 'Заменить',
     remove: 'Удалить набор',
     removeTitle: 'Удалить этот набор?',
-    removeDetail: 'Вернуть его будет нельзя. Игры с ним останутся',
+    removeDetail:
+      'Вернуть его будет нельзя. Игры с ним останутся, но без его звуков, видео и картинок',
     noProblems: 'Ошибок нет',
     preview: 'Как это выглядит',
     answer: 'Ответ',
@@ -561,6 +570,13 @@ const ru: SvoyakText = {
     packIncomplete: 'Не все вопросы готовы',
     packInvalid: 'В наборе есть ошибки. Сначала исправь их',
     tooManyPacks: 'Наборов слишком много. Сначала удали один',
+    clipType:
+      'Этот файл не подходит. Можно MP3, M4A, MP4, WebM, JPEG, PNG, GIF и WebP; MOV с айфона сначала преобразуй в MP4',
+    clipTooBig: 'Файл слишком большой, можно до 25 МБ',
+    clipsFull:
+      'Места нет: на все наборы 400 МБ и 200 файлов. Сначала удали лишние',
+    clipMissing: 'Не хватает звука, видео или картинки. Загрузи файл ещё раз',
+    clipInUse: 'Файл стоит в вопросе. Сначала убери его там и сохрани набор',
     badInput: 'Проверь, что введено',
     signedOut: 'Нужно снова войти в аккаунт',
     rateLimited: 'Слишком много попыток. Подожди минуту',

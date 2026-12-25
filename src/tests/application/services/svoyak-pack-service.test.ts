@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SvoyakPackService } from '@application/services/svoyak-pack-service';
-import { makePack } from '../../domain/svoyak/fixtures';
+import type { ClipRef } from '@domain/svoyak/pack';
+import { makeCell, makePack } from '../../domain/svoyak/fixtures';
+import { InMemoryClipStorage } from './in-memory-clip-storage';
 import { InMemorySvoyakRepository } from './in-memory-svoyak-repository';
 
 const HOST = 'host-1';
@@ -15,9 +17,13 @@ const unfinished = (title: string) => {
 };
 
 let service: SvoyakPackService;
+let repo: InMemorySvoyakRepository;
+let storage: InMemoryClipStorage;
 
 beforeEach(() => {
-  service = new SvoyakPackService(new InMemorySvoyakRepository(), (userId) =>
+  repo = new InMemorySvoyakRepository();
+  storage = new InMemoryClipStorage();
+  service = new SvoyakPackService(repo, storage, (userId) =>
     [HOST, OTHER].includes(userId)
   );
 });
@@ -93,5 +99,104 @@ describe('SvoyakPackService', () => {
       code: 'tooManyPacks',
     });
     await service.create(OTHER, jsonOf('Pack'));
+  });
+});
+
+describe('the clips of a pack', () => {
+  const jsonWith = (clip: ClipRef) => {
+    const pack = makePack();
+    pack.rounds[0].themes[0].cells[0] = makeCell(100, { clip });
+    return JSON.stringify(pack);
+  };
+  const addClip = async (
+    packId: string,
+    contentType: 'audio/mpeg' | 'image/png' = 'audio/mpeg'
+  ) => {
+    const path = `${packId}/${contentType}`;
+    storage.files.set(path, { bytes: 1, contentType, head: new Uint8Array() });
+    const clip = await repo.addClip({
+      ownerId: HOST,
+      packId,
+      path,
+      contentType,
+      bytes: 1,
+      name: 'file',
+      maxClips: 10,
+      maxBytes: 10,
+    });
+    return clip!.id;
+  };
+  let packId: string;
+
+  beforeEach(async () => {
+    ({ packId } = await service.create(HOST, jsonOf('Pack')));
+  });
+
+  it('saves a finished clip with its start and end', async () => {
+    const id = await addClip(packId);
+    await repo.finishClip(id, 1);
+    const clip = { id, from: 12.5, to: 38 };
+    await service.replace(HOST, packId, jsonWith(clip));
+    const { content } = await service.get(HOST, packId);
+    expect(content.rounds[0].themes[0].cells[0].clip).toEqual(clip);
+    // Not played in a game yet
+    expect(await service.list(HOST)).toMatchObject([{ problemCount: 1 }]);
+  });
+
+  it('refuses one that is unknown, unfinished or of another pack', async () => {
+    const other = await service.create(HOST, jsonOf('Other'));
+    const elsewhere = await addClip(other.packId);
+    await repo.finishClip(elsewhere, 1);
+    for (const id of ['nope', await addClip(packId), elsewhere]) {
+      await expect(
+        service.replace(HOST, packId, jsonWith({ id }))
+      ).rejects.toMatchObject({ code: 'clipMissing' });
+    }
+    expect((await service.get(HOST, packId)).title).toBe('Pack');
+  });
+
+  it('refuses a start or an end for a picture', async () => {
+    const id = await addClip(packId, 'image/png');
+    await repo.finishClip(id, 1);
+    for (const trim of [{ from: 0 }, { to: 5 }]) {
+      await expect(
+        service.replace(HOST, packId, jsonWith({ id, ...trim }))
+      ).rejects.toMatchObject({ code: 'packInvalid' });
+    }
+    await service.replace(HOST, packId, jsonWith({ id }));
+  });
+
+  it('refuses any clip in a new pack', async () => {
+    const id = await addClip(packId);
+    await repo.finishClip(id, 1);
+    await expect(service.create(HOST, jsonWith({ id }))).rejects.toMatchObject({
+      code: 'clipMissing',
+    });
+  });
+
+  it("does not tell another host about a pack's clips", async () => {
+    await expect(
+      service.replace(OTHER, packId, jsonWith({ id: 'nope' }))
+    ).rejects.toMatchObject({ code: 'notFound' });
+  });
+
+  it('deletes the files with the pack, and only for its owner', async () => {
+    await addClip(packId);
+    const other = await service.create(HOST, jsonOf('Other'));
+    await addClip(other.packId);
+    await expect(service.remove(OTHER, packId)).rejects.toMatchObject({
+      code: 'notFound',
+    });
+    expect(storage.files.size).toBe(2);
+
+    await service.remove(HOST, packId);
+    expect([...storage.files.keys()]).toEqual([`${other.packId}/audio/mpeg`]);
+  });
+
+  it('keeps the pack when its files cannot be deleted', async () => {
+    await addClip(packId);
+    storage.isDown = true;
+    await expect(service.remove(HOST, packId)).rejects.toThrow('down');
+    expect(await service.list(HOST)).toHaveLength(1);
   });
 });

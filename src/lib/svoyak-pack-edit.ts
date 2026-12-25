@@ -189,27 +189,41 @@ export const hasProblem = (
 const textKey = ({ question, answer }: Cell): string =>
   JSON.stringify([question.trim(), answer.trim()]);
 
+/** What a pack as text leaves out. */
+type Extras = Pick<Cell, 'checked' | 'clip' | 'answerClip'>;
+
 /**
- * A pasted pack with the ticks of the packs it replaces, where the question and
- * the answer are the same. The first of them that has the question decides.
- * Ticks in the pasted text itself don't count: a question may have been
- * rewritten under one.
+ * A pasted pack with the ticks and clips of the packs it replaces, where the
+ * question and the answer are the same. The first of them that has the question
+ * decides. Those in the pasted text itself don't count: a question may have been
+ * rewritten under a tick, and a clip may be another pack's.
  */
-export const withKeptChecks = (
+export const withKeptExtras = (
   replaced: PackContent[],
   pasted: PackContent
 ): PackContent => {
-  const ticks = replaced.map((content) => {
-    const byText = new Map<string, boolean>();
+  const kept = replaced.map((content) => {
+    const byText = new Map<string, Extras>();
     for (const cell of allCells(content)) {
       const key = textKey(cell);
-      byText.set(key, byText.get(key) || Boolean(cell.checked));
+      const same = byText.get(key);
+      byText.set(key, {
+        checked: same?.checked || Boolean(cell.checked),
+        clip: same?.clip ?? cell.clip,
+        answerClip: same?.answerClip ?? cell.answerClip,
+      });
     }
     return byText;
   });
-  const isChecked = (cell: Cell): boolean => {
+  const extrasOf = (cell: Cell): Extras => {
     const key = textKey(cell);
-    return ticks.find((byText) => byText.has(key))?.get(key) ?? false;
+    return (
+      kept.find((byText) => byText.has(key))?.get(key) ?? {
+        checked: false,
+        clip: undefined,
+        answerClip: undefined,
+      }
+    );
   };
   return {
     ...pasted,
@@ -217,10 +231,7 @@ export const withKeptChecks = (
       ...round,
       themes: round.themes.map((theme) => ({
         ...theme,
-        cells: theme.cells.map((cell) => ({
-          ...cell,
-          checked: isChecked(cell),
-        })),
+        cells: theme.cells.map((cell) => ({ ...cell, ...extrasOf(cell) })),
       })),
     })),
   };

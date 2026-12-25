@@ -4,22 +4,23 @@ import type {
   StoredMediaFile,
 } from '@domain/repositories/media-storage';
 
-const BUCKET = 'quiz-media';
 const LIST_LIMIT = 1000;
 
 /** Supabase creates this marker for empty folders; it is not a user file. */
 const FOLDER_PLACEHOLDER = '.emptyFolderPlaceholder';
 
 /**
- * The `quiz-media` bucket through the service-role key. The bucket's storage
- * policies no longer let a user session write, so every upload and delete
- * passes through here after the app's owner check.
+ * A bucket, `quiz-media` by default, through the service-role key. No storage
+ * policy lets a user session write, so every upload and delete passes through
+ * here after the app's owner check.
  *
  * A missing key fails the request loudly instead of falling back to anything
  * (unlike the realtime server client, which returns null).
  */
 export class SupabaseMediaStorage implements IMediaStorage {
   private client: SupabaseClient | null = null;
+
+  constructor(private readonly bucketName = 'quiz-media') {}
 
   private projectUrl(): string {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -29,7 +30,7 @@ export class SupabaseMediaStorage implements IMediaStorage {
     return url.replace(/\/+$/, '');
   }
 
-  private bucket() {
+  protected bucket() {
     if (!this.client) {
       const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
       if (!serviceKey) {
@@ -44,7 +45,7 @@ export class SupabaseMediaStorage implements IMediaStorage {
         auth: { persistSession: false, autoRefreshToken: false },
       });
     }
-    return this.client.storage.from(BUCKET);
+    return this.client.storage.from(this.bucketName);
   }
 
   async upload(
@@ -114,6 +115,6 @@ export class SupabaseMediaStorage implements IMediaStorage {
   }
 
   getPublicUrl(path: string): string {
-    return `${this.projectUrl()}/storage/v1/object/public/${BUCKET}/${path}`;
+    return `${this.projectUrl()}/storage/v1/object/public/${this.bucketName}/${path}`;
   }
 }

@@ -1,4 +1,5 @@
 import type { Press } from '@domain/svoyak/buzzer';
+import type { ClipContentType } from '@domain/svoyak/clip';
 import type { PackContent } from '@domain/svoyak/pack';
 import type { GameState } from '@domain/svoyak/state';
 
@@ -7,6 +8,19 @@ export type PackRecord = {
   ownerId: string;
   title: string;
   content: PackContent;
+};
+
+/** An uploaded file of a pack, or a place kept for one until it is `ready`. */
+export type ClipRecord = {
+  id: string;
+  packId: string;
+  path: string;
+  contentType: ClipContentType;
+  /** As announced until the file is there, then its real size. */
+  bytes: number;
+  /** The name of the file on the host's device. */
+  name: string;
+  ready: boolean;
 };
 
 export type GameRecord = {
@@ -64,6 +78,24 @@ export interface ISvoyakRepository {
   updatePack(input: PackRecord): Promise<boolean>;
   /** Its games stay. False when this owner has no such pack. */
   deletePack(packId: string, ownerId: string): Promise<boolean>;
+  /**
+   * Null when the owner's clips, unfinished ones too, would pass a limit. An
+   * owner's calls wait for each other, like in `createPack`.
+   */
+  addClip(
+    input: Omit<ClipRecord, 'id' | 'ready'> & {
+      ownerId: string;
+      maxClips: number;
+      maxBytes: number;
+    }
+  ): Promise<ClipRecord | null>;
+  findClip(packId: string, clipId: string): Promise<ClipRecord | null>;
+  listReadyClips(packId: string): Promise<ClipRecord[]>;
+  /** Of all the owner's packs: never finished, and reserved before that time. */
+  listUnfinishedClips(ownerId: string, before: Date): Promise<ClipRecord[]>;
+  /** Makes it ready, with its real size. False when it is gone. */
+  finishClip(clipId: string, bytes: number): Promise<boolean>;
+  deleteClips(clipIds: string[]): Promise<void>;
   /** Null when the join code is taken. */
   createGame(input: {
     ownerId: string;

@@ -26,6 +26,11 @@ describe('packProblems', () => {
     [{ question: '  ' }, { code: 'questionMissing' }],
     [{ answer: '' }, { code: 'answerMissing' }],
     [{ type: 'cat' }, { code: 'notSupportedYet', detail: 'cat' }],
+    [{ clip: { id: 'c' } }, { code: 'notSupportedYet', detail: 'clip' }],
+    [
+      { answerClip: { id: 'c' } },
+      { code: 'notSupportedYet', detail: 'answerClip' },
+    ],
   ])('names the cell for %o', (cell, problem) => {
     expect(packProblems(packWith(cell))).toEqual([
       { place: { ...inTheme, cell: { index: 0, label: '300' } }, ...problem },
