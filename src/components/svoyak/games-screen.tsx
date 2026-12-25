@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import type { Language, PublicView } from '@application/dtos/svoyak.dto';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { usePageTitle, useSvoyakLanguage } from '@hooks/use-svoyak-language';
 import { svoyakText } from '@lib/svoyak-text';
+import { KeyButton, LIGHT_CARD } from './key-button';
 import { LanguageSwitch } from './language-switch';
 import { NewGameButton } from './new-game-button';
 
@@ -37,11 +37,14 @@ export function GamesScreen({
 
   return (
     <main
+      data-theme="pine-light"
       lang={language}
       className="mx-auto min-h-dvh max-w-2xl space-y-6 px-4 py-6"
     >
       <header className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{text.games.title}</h1>
+        <h1 className="text-3xl leading-tight font-black">
+          {text.games.title}
+        </h1>
         <LanguageSwitch
           value={language}
           onChange={setLanguage}
@@ -49,7 +52,7 @@ export function GamesScreen({
         />
       </header>
       <section className="space-y-3">
-        <h2 className="text-xl font-semibold">{text.packs.title}</h2>
+        <h2 className="text-xl font-extrabold">{text.packs.title}</h2>
         {packs.length === 0 ? <p>{text.packs.none}</p> : null}
         <ul className="space-y-2">
           {packs.map(({ id, title, problemCount }) => (
@@ -58,11 +61,9 @@ export function GamesScreen({
                   button asks before it drops unsaved changes */}
               <a
                 href={packPage(id)}
-                className="flex min-h-14 items-center justify-between gap-3 rounded-xl border px-4 py-3 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
+                className="flex min-h-14 items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
               >
-                <span className="min-w-0 font-semibold break-words">
-                  {title}
-                </span>
+                <span className="min-w-0 font-bold break-words">{title}</span>
                 <span
                   className={cn(
                     'shrink-0 text-sm',
@@ -77,39 +78,37 @@ export function GamesScreen({
             </li>
           ))}
         </ul>
-        <Button asChild className="h-14 w-full text-lg">
+        <KeyButton asChild tone="plain" className="w-full">
           <a href={packPage('new')}>{text.packs.create}</a>
-        </Button>
+        </KeyButton>
       </section>
       <NewGameButton language={language} />
       {games.length === 0 ? <p>{text.games.none}</p> : null}
       <ul className="space-y-4">
         {games.map(({ id, title, joinCode, phase }) => (
-          <li key={id} className="space-y-3 rounded-xl border p-4">
+          <li key={id} className={cn(LIGHT_CARD, 'space-y-3 p-4')}>
             <div className="flex items-baseline justify-between gap-3">
-              <h2 className="font-mono text-xl font-bold tracking-widest">
-                {joinCode}
-              </h2>
+              <h2 className="text-xl font-black tracking-widest">{joinCode}</h2>
               <p>{text.games.phases[phase]}</p>
             </div>
             <p className="break-words">{title}</p>
             <div className="grid grid-cols-2 gap-3">
-              <Button asChild className="h-16 text-lg">
+              <KeyButton asChild className="h-16">
                 <Link
                   href={`/host/svoyak/${id}/tv`}
                   aria-label={`${text.games.tv}, ${joinCode}`}
                 >
                   {text.games.tv}
                 </Link>
-              </Button>
-              <Button asChild variant="secondary" className="h-16 text-lg">
+              </KeyButton>
+              <KeyButton asChild className="h-16">
                 <Link
                   href={`/host/svoyak/${id}/remote`}
                   aria-label={`${text.games.remote}, ${joinCode}`}
                 >
                   {text.games.remote}
                 </Link>
-              </Button>
+              </KeyButton>
             </div>
           </li>
         ))}

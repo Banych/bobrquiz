@@ -7,7 +7,6 @@ import {
   type PackContent,
   type PackProblem,
 } from '@application/dtos/svoyak-pack.dto';
-import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
@@ -15,6 +14,7 @@ import { hasProblem, isBlank } from '@lib/svoyak-pack-edit';
 import { SVOYAK_PROMPT } from '@lib/svoyak-prompt';
 import { svoyakText, type SvoyakText } from '@lib/svoyak-text';
 import { ConfirmButton } from './confirm-button';
+import { KeyButton, LIGHT_FIELD } from './key-button';
 import { PackProblems } from './pack-problems';
 
 type PackPasteProps = {
@@ -76,12 +76,15 @@ export function PackPaste({
         spellCheck={false}
         autoCapitalize="off"
         autoComplete="off"
-        className="field-sizing-fixed h-48 font-mono text-base"
+        className={cn(
+          LIGHT_FIELD,
+          'field-sizing-fixed h-48 font-mono text-base font-normal'
+        )}
       />
       {isBlank(content) ? (
-        <Button disabled={!pasted} onClick={load} className={loadClass}>
+        <KeyButton disabled={!pasted} onClick={load} className={loadClass}>
           {packs.load}
-        </Button>
+        </KeyButton>
       ) : (
         <ConfirmButton
           variant="default"
@@ -104,8 +107,8 @@ export function PackPaste({
           className={loadClass}
         />
       ) : (
-        <Button
-          variant="outline"
+        <KeyButton
+          tone="plain"
           onClick={() => {
             onShowText();
             setIsLoaded(false);
@@ -113,7 +116,7 @@ export function PackPaste({
           className={loadClass}
         >
           {packs.showText}
-        </Button>
+        </KeyButton>
       )}
       <p role="status" className="text-center empty:hidden">
         {isLoaded ? packs.loaded : null}
@@ -146,13 +149,13 @@ function CopyPrompt({ packs }: { packs: SvoyakText['packs'] }) {
   };
   return (
     <div className="space-y-2">
-      <Button
-        variant="secondary"
+      <KeyButton
+        tone="plain"
         onClick={() => void copy()}
         className="h-12 w-full text-base"
       >
         {packs.copyPrompt}
-      </Button>
+      </KeyButton>
       <p role="status" className="text-center empty:hidden">
         {result ? packs[result] : null}
       </p>
@@ -162,7 +165,7 @@ function CopyPrompt({ packs }: { packs: SvoyakText['packs'] }) {
           aria-label={packs.copyPrompt}
           value={SVOYAK_PROMPT}
           onFocus={(event) => event.target.select()}
-          className="field-sizing-fixed h-40"
+          className={cn(LIGHT_FIELD, 'field-sizing-fixed h-40 font-normal')}
         />
       ) : null}
     </div>
@@ -181,7 +184,7 @@ function Preview({
 }) {
   return (
     <section className="space-y-4">
-      <h3 className="text-lg font-semibold">{packs.preview}</h3>
+      <h3 className="text-lg font-extrabold">{packs.preview}</h3>
       {content.rounds.map(({ name, themes }, round) => (
         <div key={round} className="space-y-2">
           <h4 className="font-bold break-words">

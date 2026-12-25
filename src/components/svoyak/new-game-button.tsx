@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Language } from '@application/dtos/svoyak.dto';
-import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { postSvoyak, requestCode } from '@lib/svoyak-api';
 import { errorText, svoyakText } from '@lib/svoyak-text';
+import { ALERT, KeyButton, LIGHT_CARD } from './key-button';
 import { LanguageSwitch } from './language-switch';
 
 type NewGameButtonProps = {
@@ -53,7 +54,7 @@ export function NewGameButton({
   };
 
   return (
-    <div className="space-y-3 rounded-xl border p-4">
+    <div className={cn(LIGHT_CARD, 'space-y-3 p-4')}>
       <div className="flex items-center justify-between gap-3">
         <span>{text.tvLanguage}</span>
         <LanguageSwitch
@@ -63,16 +64,16 @@ export function NewGameButton({
           disabled={isCreating}
         />
       </div>
-      <Button
-        variant={packId ? 'default' : 'secondary'}
+      <KeyButton
+        tone={packId ? 'main' : 'plain'}
         disabled={isCreating || blocked !== null}
         onClick={() => void create()}
-        className="h-14 w-full text-lg"
+        className="w-full"
       >
         {isCreating ? text.creating : packId ? packs.newGame : text.newTestGame}
-      </Button>
+      </KeyButton>
       {blocked ? <p className="text-center">{blocked}</p> : null}
-      <p role="alert" className="text-center text-destructive empty:hidden">
+      <p role="alert" className={ALERT}>
         {errorCode ? errorText(language, errorCode) : null}
       </p>
     </div>

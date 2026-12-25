@@ -9,6 +9,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import type { SvoyakText } from '@lib/svoyak-text';
+import { KeyButton, SMALL_KEY } from './key-button';
 import { QuestionText } from './question-text';
 
 /** One question as large as the TV shows it, to be read from the sofa. */
@@ -24,9 +25,9 @@ export function PackTvPreview({
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="secondary" disabled={!question.trim()}>
+        <KeyButton disabled={!question.trim()} className={SMALL_KEY}>
           {packs.showOnTv}
-        </Button>
+        </KeyButton>
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}

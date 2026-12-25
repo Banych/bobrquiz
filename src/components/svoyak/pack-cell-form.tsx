@@ -14,9 +14,11 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 import type { Cell } from '@lib/svoyak-pack-edit';
 import { problemText, svoyakText } from '@lib/svoyak-text';
 import { ConfirmButton } from './confirm-button';
+import { LIGHT_CARD, LIGHT_FIELD } from './key-button';
 import { PackTvPreview } from './pack-tv-preview';
 
 type PackCellFormProps = {
@@ -42,12 +44,14 @@ export function PackCellForm({
   const id = useId();
   const heading = `${themeName} · ${price || '?'}`;
   return (
-    <section
-      aria-label={heading}
-      className="space-y-4 rounded-xl border bg-card p-4"
-    >
-      <h3 className="text-lg font-bold break-words">{heading}</h3>
-      <ul role="status" className="space-y-1 text-destructive empty:hidden">
+    <section aria-label={heading} className={cn(LIGHT_CARD, 'space-y-4 p-4')}>
+      <h3 className="text-2xl leading-tight font-black break-words">
+        {heading}
+      </h3>
+      <ul
+        role="status"
+        className="space-y-1 font-semibold text-destructive empty:hidden"
+      >
         {problems.map((problem, index) => (
           <li key={index}>{problemText(language, problem)}</li>
         ))}
@@ -63,7 +67,10 @@ export function PackCellForm({
             onChange({ price: Number(target.value.replace(/\D/g, '')) })
           }
           maxLength={String(MAX_PRICE).length}
-          className="h-11 w-32 tabular-nums"
+          className={cn(
+            LIGHT_FIELD,
+            'h-11 w-32 text-base tabular-nums md:text-base'
+          )}
         />
       </div>
       <div className="space-y-1.5">
@@ -73,7 +80,7 @@ export function PackCellForm({
           value={question}
           maxLength={MAX_QUESTION}
           onChange={({ target }) => onChange({ question: target.value })}
-          className="min-h-28 text-base"
+          className={cn(LIGHT_FIELD, 'min-h-28 text-base md:text-base')}
         />
         {question.length > LONG_QUESTION ? (
           <p className="text-sm font-semibold">
@@ -89,7 +96,7 @@ export function PackCellForm({
           value={answer}
           maxLength={MAX_ANSWER}
           onChange={({ target }) => onChange({ answer: target.value })}
-          className="min-h-11 text-base"
+          className={cn(LIGHT_FIELD, 'min-h-11 text-base md:text-base')}
         />
       </div>
       <div className="space-y-1.5">
@@ -101,7 +108,7 @@ export function PackCellForm({
           onChange={({ target }) =>
             onChange({ note: target.value || undefined })
           }
-          className="min-h-11 text-base"
+          className={cn(LIGHT_FIELD, 'min-h-11 text-base md:text-base')}
         />
       </div>
       <div className="flex min-h-11 items-center gap-3">
@@ -117,12 +124,13 @@ export function PackCellForm({
         </Label>
       </div>
       <ConfirmButton
+        variant="link"
         label={packs.removeCell}
         detail={packs.removeCellDetail}
         confirm={packs.confirmRemove}
         cancel={cancel}
         onConfirm={onRemove}
-        className="h-11 w-full text-destructive"
+        className="h-11 px-0 text-base font-bold text-destructive underline"
       />
     </section>
   );
