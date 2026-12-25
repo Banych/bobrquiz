@@ -6,12 +6,7 @@ import {
   MAX_CLIPS_PER_OWNER,
 } from '@domain/svoyak/clip';
 import { LAST_WINNER_DELAY_MS } from '@domain/svoyak/buzzer';
-import {
-  errorText,
-  languageOf,
-  problemText,
-  svoyakText,
-} from '@lib/svoyak-text';
+import { errorText, languageOf, svoyakText } from '@lib/svoyak-text';
 
 /** The same in every language. */
 const WITHOUT_CYRILLIC = ['languages.en', 'languages.ru'];
@@ -83,18 +78,6 @@ describe('clips', () => {
     expect(clips.size(500)).toBe('0.1 MB');
     expect(svoyakText.ru.packs.clips.size(3.14 * 1024 * 1024)).toBe('3,1 МБ');
     expect(clips.space(0, MAX_CLIP_BYTES_PER_OWNER)).toContain('0.0 of 400 MB');
-  });
-
-  it('names a clip that cannot be played yet in words', () => {
-    const place = {};
-    const code = 'notSupportedYet' as const;
-    expect(problemText('ru', { place, code, detail: 'answerClip' })).toBe(
-      'Сыграть пока нельзя: звук, видео или картинка в ответе'
-    );
-    expect(problemText('en', { place, code, detail: 'cat' })).toContain('cat');
-    expect(
-      problemText('ru', { place, code: 'unknownField', detail: 'clip' })
-    ).toContain('clip');
   });
 });
 

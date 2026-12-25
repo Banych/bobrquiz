@@ -112,6 +112,7 @@ const en = {
     pressNow: 'Press!',
     answers: (name: string) => `${name} answers`,
     rightAnswer: 'Right answer',
+    noClip: 'This clip cannot be played',
     roundOver: 'The round is over',
     finalTable: 'Final table',
   },
@@ -280,7 +281,7 @@ const en = {
         image: 'Picture for the answer',
       },
       kinds: { sound: 'sound', video: 'video', image: 'picture' },
-      /** What cannot be played yet. */
+      /** While its kind is not known. */
       fields: {
         clip: 'a sound, video or picture in the question',
         answerClip: 'a sound, video or picture in the answer',
@@ -447,6 +448,7 @@ const ru: SvoyakText = {
     pressNow: 'Жмите!',
     answers: (name) => `Отвечает ${name}`,
     rightAnswer: 'Правильный ответ',
+    noClip: 'Этот клип не играет',
     roundOver: 'Раунд окончен',
     finalTable: 'Итоги игры',
   },
@@ -722,12 +724,7 @@ export const problemText = (
   language: Language,
   { code, detail, limit }: PackProblem
 ): string => {
-  const { problems, clips } = svoyakText[language].packs;
-  // The other codes name a field as it is written in the text
-  const isClip =
-    code === 'notSupportedYet' &&
-    (detail === 'clip' || detail === 'answerClip');
-  return problems[code](isClip ? clips.fields[detail] : detail, limit);
+  return svoyakText[language].packs.problems[code](detail, limit);
 };
 
 /** 'ru' when Russian is the browser's first choice, else 'en'. */

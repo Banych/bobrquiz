@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { usePageTitle } from '@hooks/use-svoyak-language';
 import { useSvoyakTv } from '@hooks/use-svoyak-host';
 import { useSvoyakShow } from '@hooks/use-svoyak-show';
+import { useSvoyakTvClips, type TvClips } from '@hooks/use-svoyak-tv-clips';
 import { useWakeLock } from '@hooks/use-wake-lock';
 import { requestCode } from '@lib/svoyak-api';
 import type { Show } from '@lib/svoyak-show';
@@ -56,7 +57,7 @@ export function TvScreen({ gameId, initialLanguage }: TvScreenProps) {
           </p>
         </div>
       ) : data ? (
-        <TvStage view={data} text={text} />
+        <TvStage gameId={gameId} view={data} text={text} />
       ) : (
         <p className="m-auto text-[5vmin]">{text.loading}</p>
       )}
@@ -72,12 +73,21 @@ export function TvScreen({ gameId, initialLanguage }: TvScreenProps) {
   );
 }
 
-function TvStage({ view, text }: { view: TvView; text: SvoyakText }) {
+function TvStage({
+  gameId,
+  view,
+  text,
+}: {
+  gameId: string;
+  view: TvView;
+  text: SvoyakText;
+}) {
   const root = useRef<HTMLDivElement>(null);
-  const show = useSvoyakShow(view, root);
+  const { clips, isPlaying } = useSvoyakTvClips(gameId, view);
+  const show = useSvoyakShow(view, root, isPlaying);
   return (
     <div ref={root} className="absolute inset-0 overflow-hidden">
-      <TvPhase view={view} show={show} text={text} />
+      <TvPhase view={view} show={show} clips={clips} text={text} />
       <div
         data-m="confetti"
         aria-hidden
@@ -90,10 +100,12 @@ function TvStage({ view, text }: { view: TvView; text: SvoyakText }) {
 export function TvPhase({
   view,
   show,
+  clips,
   text,
 }: {
   view: TvView;
   show: Show;
+  clips: TvClips;
   text: SvoyakText;
 }) {
   const game = view.public;
@@ -111,7 +123,7 @@ export function TvPhase({
               <TvBoard game={show.before} text={text} />
             </div>
           ) : null}
-          <TvQuestion view={view} show={show} text={text} />
+          <TvQuestion view={view} show={show} clips={clips} text={text} />
         </>
       );
     case 'roundEnd':

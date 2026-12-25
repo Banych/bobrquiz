@@ -4,21 +4,28 @@ import type {
   PublicView,
   TvView,
 } from '@application/dtos/svoyak.dto';
+import type { TvClips } from '@hooks/use-svoyak-tv-clips';
 import { cn } from '@/lib/utils';
 import type { SvoyakText } from '@lib/svoyak-text';
 import { isAnswerShown, type Show } from '@lib/svoyak-show';
 import { fitText } from '@lib/svoyak-tv-size';
 import { QuestionText } from './question-text';
+import { CLIP_HEADING, ClipSpace, TvClip } from './tv-clip';
 import { SeatStrip, seatStyle } from './tv-seat-strip';
 
-type TvQuestionProps = { view: TvView; show: Show; text: SvoyakText };
+type TvQuestionProps = {
+  view: TvView;
+  show: Show;
+  clips: TvClips;
+  text: SvoyakText;
+};
 
 /**
  * The question on pine. A press lies over it in the player's colour, so that
  * the colour can flood in and drain away.
  */
-export function TvQuestion({ view, show, text }: TvQuestionProps) {
-  const { public: game } = view;
+export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
+  const { public: game, clip } = view;
   const { question } = game;
   if (!question) return null;
   const shown = question.warmUp
@@ -27,7 +34,8 @@ export function TvQuestion({ view, show, text }: TvQuestionProps) {
   const seatOf = (id: string | undefined): PublicSeat | undefined =>
     game.seats.find((seat) => seat.id === id);
   const held = seatOf(show.held?.seatId);
-  const common = { text, questionText: shown.question ?? '' };
+  const hasClip = clip !== null;
+  const common = { text, questionText: shown.question ?? '', hasClip };
 
   const hasAnswer = isAnswerShown(view);
   const { moment, before } = show;
@@ -60,16 +68,34 @@ export function TvQuestion({ view, show, text }: TvQuestionProps) {
           <Slide
             name="question"
             heading={headingOf(game, text)}
+            hasClip={hasClip}
             isHidden={held !== undefined}
           >
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-[4vmin] text-center text-balance break-words">
-              <h1 className="max-w-full">
-                <QuestionText>{common.questionText}</QuestionText>
+              <h1
+                className={cn(
+                  'max-w-full',
+                  hasClip && [
+                    clipQuestionSize(common.questionText, false),
+                    'max-h-full leading-tight font-extrabold whitespace-pre-line',
+                  ]
+                )}
+              >
+                {hasClip ? (
+                  common.questionText
+                ) : (
+                  <QuestionText>{common.questionText}</QuestionText>
+                )}
               </h1>
             </div>
             <p
               aria-hidden
-              className="my-[2vmin] flex h-[13vmin] shrink-0 items-center justify-center text-[7vmin] leading-tight font-black"
+              className={cn(
+                'flex shrink-0 items-center justify-center leading-tight font-black',
+                hasClip
+                  ? 'h-[9vmin] text-[6vmin]'
+                  : 'my-[2vmin] h-[13vmin] text-[7vmin]'
+              )}
             >
               {question.openingId && !held ? text.tv.pressNow : null}
             </p>
@@ -96,6 +122,16 @@ export function TvQuestion({ view, show, text }: TvQuestionProps) {
           reactionMs={past.reactionMs}
         />
       ) : null}
+      {clip ? (
+        <TvClip
+          clip={clip}
+          clips={clips}
+          isAnswer={hasAnswer}
+          isHeld={question.winner !== null || (question.revealed && !hasAnswer)}
+          isOnColor={held !== undefined}
+          text={text}
+        />
+      ) : null}
     </>
   );
 }
@@ -109,6 +145,7 @@ function Slide({
   name,
   heading,
   seat,
+  hasClip,
   isHidden = false,
   className,
   children,
@@ -117,6 +154,8 @@ function Slide({
   heading: string;
   /** Whose colour fills it. */
   seat?: PublicSeat;
+  /** Leaves room for it under the heading. */
+  hasClip: boolean;
   isHidden?: boolean;
   className?: string;
   children: ReactNode;
@@ -132,9 +171,15 @@ function Slide({
         className
       )}
     >
-      <p className="mb-[2vmin] shrink-0 text-[4.6vmin] leading-tight font-black break-words">
+      <p
+        className={cn(
+          'mb-[2vmin] shrink-0 text-[4.6vmin] leading-tight font-black break-words',
+          hasClip && CLIP_HEADING
+        )}
+      >
         {heading}
       </p>
+      {hasClip ? <ClipSpace /> : null}
       {children}
     </div>
   );
@@ -146,6 +191,7 @@ function PressSlide({
   seat,
   reactionMs,
   questionText,
+  hasClip,
   text,
 }: {
   name: 'press' | 'drain';
@@ -153,6 +199,7 @@ function PressSlide({
   seat: PublicSeat;
   reactionMs: number | null;
   questionText: string;
+  hasClip: boolean;
   text: SvoyakText;
 }) {
   const isDrain = name === 'drain';
@@ -161,6 +208,7 @@ function PressSlide({
       name={name}
       heading={headingOf(game, text)}
       seat={seat}
+      hasClip={hasClip}
       isHidden={isDrain}
       // Gone already; only its motion shows it once more
       className={isDrain ? '[clip-path:circle(0)]' : undefined}
@@ -170,7 +218,7 @@ function PressSlide({
           data-m="name"
           data-testid={isDrain ? undefined : 'svoyak-winner'}
           className="min-w-0 truncate leading-[1.2] font-black tracking-tight"
-          style={{ fontSize: fitText(seat.name, 27, 76) }}
+          style={{ fontSize: fitText(seat.name, hasClip ? 12 : 27, 76) }}
         >
           {seat.name}
         </p>
@@ -182,8 +230,11 @@ function PressSlide({
       </div>
       <p
         className={cn(
-          smallQuestionSize(questionText),
-          'max-h-[38vmin] shrink-0 overflow-hidden px-[6vmin] pb-[3vmin] text-center leading-tight font-bold text-balance break-words whitespace-pre-line'
+          hasClip
+            ? clipQuestionSize(questionText, true)
+            : smallQuestionSize(questionText),
+          'shrink-0 overflow-hidden px-[6vmin] text-center leading-tight font-bold text-balance break-words whitespace-pre-line',
+          hasClip ? 'mb-[1.5vmin] max-h-[10vmin]' : 'max-h-[38vmin] pb-[3vmin]'
         )}
       >
         {questionText}
@@ -205,10 +256,24 @@ const answerSize = ({ length }: string): string => {
   return length > 14 ? 'text-[11vmin]' : 'text-[17vmin]';
 };
 
+/** Below a clip, where the winner's name leaves room for three lines. */
+const clipQuestionSize = ({ length }: string, isPressed: boolean): string => {
+  if (length > 300) return isPressed ? 'text-[2vmin]' : 'text-[2.6vmin]';
+  if (length > 90) return isPressed ? 'text-[2.7vmin]' : 'text-[3.8vmin]';
+  return isPressed ? 'text-[4vmin]' : 'text-[5vmin]';
+};
+
+/** Below a clip. */
+const barAnswerSize = ({ length }: string): string => {
+  if (length > 100) return 'text-[3.2vmin]';
+  return length > 40 ? 'text-[5vmin]' : 'text-[9vmin]';
+};
+
 function AnswerSlide({
   game,
   seat,
   questionText,
+  hasClip,
   answer,
   gain,
   text,
@@ -216,28 +281,42 @@ function AnswerSlide({
   game: PublicView;
   seat: PublicSeat | undefined;
   questionText: string;
+  hasClip: boolean;
   answer: string;
   gain: number | null;
   text: SvoyakText;
 }) {
   return (
-    <Slide name="answer-slide" heading={headingOf(game, text)} seat={seat}>
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[2.5vmin] overflow-hidden px-[4vmin] text-center text-balance break-words">
-        <p
-          className={cn(
-            smallQuestionSize(questionText),
-            'max-h-[30vmin] min-h-0 max-w-full overflow-hidden leading-tight font-semibold whitespace-pre-line'
-          )}
-        >
-          {questionText}
-        </p>
+    <Slide
+      name="answer-slide"
+      heading={headingOf(game, text)}
+      seat={seat}
+      hasClip={hasClip}
+    >
+      <div
+        className={cn(
+          'flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden px-[4vmin] text-center text-balance break-words',
+          hasClip ? 'gap-[0.5vmin]' : 'gap-[2.5vmin]'
+        )}
+      >
+        {/* A clip takes its place */}
+        {hasClip ? null : (
+          <p
+            className={cn(
+              smallQuestionSize(questionText),
+              'max-h-[30vmin] min-h-0 max-w-full overflow-hidden leading-tight font-semibold whitespace-pre-line'
+            )}
+          >
+            {questionText}
+          </p>
+        )}
         <p className="shrink-0 text-[3.5vmin] leading-tight opacity-80">
           {text.tv.rightAnswer}
         </p>
         <h1
           data-m="answer"
           className={cn(
-            answerSize(answer),
+            hasClip ? barAnswerSize(answer) : answerSize(answer),
             'max-w-full shrink-0 leading-[1.05] font-black tracking-tight'
           )}
         >

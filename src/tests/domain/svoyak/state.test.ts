@@ -469,15 +469,9 @@ describe('a clip in a question', () => {
     const [first, second] = content.rounds[0].themes[0].cells;
     Object.assign(first, { clip: { id: 'c1' }, answerClip: { id: 'c2' } });
     Object.assign(second, { clip: { id: 'c3' } });
-    const ctx = makeContext();
-    // A pack with clips cannot start a game yet
+    const ctx = { ...makeContext(), content };
     return actions.reduce(
-      (state, action) =>
-        reduce(
-          state,
-          action,
-          action.type === 'start' ? ctx : { ...ctx, content }
-        ),
+      (state, action) => reduce(state, action, ctx),
       initialState
     );
   };

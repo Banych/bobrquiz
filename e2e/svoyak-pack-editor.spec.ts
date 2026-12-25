@@ -118,9 +118,9 @@ test('a sound is uploaded, trimmed, saved, previewed and deleted', async ({
   await save(page).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await page.reload();
-  const marked = button(page, 'Beavers, 100, has a mistake, sound');
+  const marked = button(page, 'Beavers, 100, sound');
   await untilInteractive(marked);
-  await expect(button(page, 'New game')).toBeDisabled();
+  await expect(button(page, 'New game')).toBeEnabled();
   await marked.click();
   await expect(start).toHaveValue('1.5');
 

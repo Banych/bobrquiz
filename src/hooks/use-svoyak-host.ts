@@ -50,6 +50,12 @@ const keptClip = (
     ? shown.clip
     : null;
 
+/** The TV holds the question's clip in its place until the answer arrives. */
+const clipUntilAnswer = (shown: TvView, next: PublicView): OpenClip | null =>
+  isSameQuestion(shown.public, next) && next.question?.revealed
+    ? shown.clip
+    : keptClip(shown, next);
+
 /**
  * The TV's view with a newer public part. Drops what belongs to another
  * question, and an answer that an undo has hidden again.
@@ -60,7 +66,7 @@ export const tvWithPublic = (shown: TvView, next: PublicView): TvView => {
     public: next,
     questionText: same ? shown.questionText : null,
     answer: same && next.question?.revealed ? shown.answer : null,
-    clip: keptClip(shown, next),
+    clip: clipUntilAnswer(shown, next),
     loadAhead: shown.loadAhead,
   };
 };

@@ -139,8 +139,7 @@ describe('the clips of a pack', () => {
     await service.replace(HOST, packId, jsonWith(clip));
     const { content } = await service.get(HOST, packId);
     expect(content.rounds[0].themes[0].cells[0].clip).toEqual(clip);
-    // Not played in a game yet
-    expect(await service.list(HOST)).toMatchObject([{ problemCount: 1 }]);
+    expect(await service.list(HOST)).toMatchObject([{ problemCount: 0 }]);
   });
 
   it('refuses one that is unknown, unfinished or of another pack', async () => {

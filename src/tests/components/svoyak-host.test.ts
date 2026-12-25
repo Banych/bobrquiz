@@ -108,6 +108,51 @@ describe('the remote', () => {
     expect(html).toContain('Плотины');
   });
 
+  describe('with a clip', () => {
+    const clipOf = (over: Partial<NonNullable<RemoteView['clip']>> = {}) => ({
+      startId: 's1',
+      playing: true,
+      file: { kind: 'sound' as const, url: 'https://files/a' },
+      ...over,
+    });
+    const asked = makeQuestionView({ openingId: 'o1' });
+
+    it('has a key to pause or play it, and one for the start', () => {
+      const playing = remote(asked, { clip: clipOf() });
+      expect(keyOf(playing, 'Pause')).not.toBe('');
+      expect(keyOf(playing, 'From the start')).not.toBe('');
+      const paused = remote(asked, { clip: clipOf({ playing: false }) }, 'ru');
+      expect(keyOf(paused, 'Играть')).not.toBe('');
+      expect(keyOf(paused, 'Пауза')).toBe('');
+    });
+
+    it('has them for the clip of the answer too', () => {
+      const html = remote(makeQuestionView({ revealed: true }), {
+        clip: clipOf(),
+      });
+      expect(keyOf(html, 'Pause')).not.toBe('');
+    });
+
+    it('has none for a picture, or while somebody answers', () => {
+      const image = { kind: 'image' as const, url: 'https://files/a' };
+      const winner = { seatId: 'lena', reactionMs: 310 };
+      for (const html of [
+        remote(asked, { clip: clipOf({ file: image }) }),
+        remote(makeQuestionView({ openingId: 'o1', winner }), {
+          clip: clipOf(),
+        }),
+        remote(asked),
+      ])
+        expect(keyOf(html, 'From the start')).toBe('');
+    });
+
+    it('says when the file was deleted', () => {
+      const html = remote(asked, { clip: clipOf({ file: null }) });
+      expect(html).toContain('This clip cannot be played');
+      expect(keyOf(html, 'Pause')).toBe('');
+    });
+  });
+
   it('shows an error on red, not as red text', () => {
     host.errorCode = 'notFound';
     const alert = /<p role="alert"[^>]*>[^<]+</.exec(remote(makeView()))?.[0];

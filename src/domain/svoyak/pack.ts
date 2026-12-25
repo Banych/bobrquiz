@@ -141,10 +141,6 @@ const cellProblems = (place: PackPlace, cell: PackCell): PackProblem[] => {
   if (cell.type !== 'normal') {
     problems.push({ place, code: 'notSupportedYet', detail: cell.type });
   }
-  // Its question would be silent in the game
-  for (const detail of ['clip', 'answerClip'] as const) {
-    if (cell[detail]) problems.push({ place, code: 'notSupportedYet', detail });
-  }
   if (!cell.question.trim()) problems.push({ place, code: 'questionMissing' });
   if (!cell.answer.trim() && cell.type !== 'bonus') {
     problems.push({ place, code: 'answerMissing' });

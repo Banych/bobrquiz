@@ -755,7 +755,7 @@ describe('act', () => {
 });
 
 describe('a clip in a game', () => {
-  /** On the board, with a clip in the 100 cell. A pack with one cannot start yet. */
+  /** On the board, with a clip in the 100 cell. */
   const startWithClip = async () => {
     const misha = await join('Миша');
     await join('Лена');

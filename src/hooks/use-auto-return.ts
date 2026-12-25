@@ -12,6 +12,8 @@ type Pending = { version: number; secondsLeft: number };
  */
 export function useAutoReturn(
   shownVersion: number | undefined,
+  /** There is something to look at: the host goes on by hand. */
+  isOff: boolean,
   onTime: (version: number) => void
 ): {
   /** Null when nothing is counting down. */
@@ -23,7 +25,9 @@ export function useAutoReturn(
 } {
   const [pending, setPending] = useState<Pending | null>(null);
   const active =
-    pending && (shownVersion ?? 0) <= pending.version ? pending : null;
+    pending && !isOff && (shownVersion ?? 0) <= pending.version
+      ? pending
+      : null;
 
   const tick = useEffectEvent(({ version, secondsLeft }: Pending) => {
     if (secondsLeft > 1) {
