@@ -1,6 +1,6 @@
 # Svoyak clips, first half: upload, trim and preview in the editor
 
-Status: In progress (approved by Vlad, 2026-12-25; both PRs are built, a real upload on production is still to do)
+Status: ✅ Complete — PR #197, PR #198
 
 This is step C2 of `2026-12-24-svoyak-buzzer-plan.md`. The rules come from "Clips on the question" in
 `2026-12-24-svoyak-mode-design.md`, approved on 2026-12-24. "Decided" marks what stands there or on the
@@ -186,9 +186,11 @@ alone.
 2. PR 1: reviews, Vlad's OK on its text.
 3. The bucket on production, after a separate OK and **before** PR 1 is merged. Also check there that the
    project's own file limit is at least 25 MB.
-4. Merge PR 1, then PR 2 the same way. Then one real upload on production.
+4. Merge PR 1, then PR 2 the same way. Then one real upload on production. Done 2026-12-25: Vlad uploaded a
+   23.5 MB file there and played it in the editor. The exact file limit of the project was not read.
 
-Undoing it: revert the PR. The bucket and rows can stay; no game reads them yet.
+Undoing it: revert the PR. The bucket and rows can stay. Since PR #200 games play these clips, so that PR goes
+first.
 
 ## Left to the builder
 
