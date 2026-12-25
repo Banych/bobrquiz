@@ -4,6 +4,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --color-pine-edge: var(--pine-edge);
+  --color-pine-down: var(--pine-down);
+  --color-pine-ink: var(--pine-ink);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -124,6 +127,41 @@
   --mascot-teeth: oklch(0.95 0.02 80);
   --mascot-eye: oklch(0.15 0.01 50);
   --mascot-nose: oklch(0.28 0.05 40);
+}
+
+/*
+ * The "pine" look of the svoyak mode. Set on the whole page while a screen with
+ * the marker is on it, so that dialogs and lists outside that screen get it too.
+ * A player's colour is not here: it comes from `lib/svoyak-color.ts`.
+ */
+:root:has([data-theme='pine']) {
+  --background: #0d4f4a;
+  --foreground: #ffffff;
+  --card: #17645e;
+  --card-foreground: #ffffff;
+  --popover: #17645e;
+  --popover-foreground: #ffffff;
+  --primary: #ffffff;
+  --primary-foreground: #0d4f4a;
+  --secondary: #17645e;
+  --secondary-foreground: #ffffff;
+  --muted: #17645e;
+  --muted-foreground: #c3dfda;
+  --accent: #17645e;
+  --accent-foreground: #ffffff;
+  --destructive: #f0475b;
+  --border: #93c9c0;
+  --input: #93c9c0;
+  --ring: #ffffff;
+
+  /* The side of a thick key, a key that is pushed in, text on a player's colour */
+  --pine-edge: #93c9c0;
+  --pine-down: #0a3f3b;
+  --pine-ink: #14151a;
+}
+
+:root:has([data-theme='pine']) body {
+  font-family: var(--font-onest), system-ui, sans-serif;
 }
 
 @layer base {
