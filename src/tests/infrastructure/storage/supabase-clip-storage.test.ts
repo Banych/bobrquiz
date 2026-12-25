@@ -26,9 +26,11 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
-/** A file that arrives in parts, and whether the rest was refused. */
+/**
+ * A file that arrives in parts. Inside Next it is one of two copies unless the
+ * request has a signal, and cancelling one copy waits for the other for ever.
+ */
 const streamOf = (...parts: number[]) => {
-  const cancel = vi.fn();
   const left = [...parts];
   const stream = new ReadableStream<Uint8Array>(
     {
@@ -37,15 +39,16 @@ const streamOf = (...parts: number[]) => {
         if (size === undefined) controller.close();
         else controller.enqueue(new Uint8Array(size).fill(7));
       },
-      cancel,
+      cancel: () => new Promise(() => undefined),
     },
     { highWaterMark: 0 }
   );
   bucket.download.mockReturnValue({
     asStream: async () => ({ data: stream, error: null }),
   });
-  return cancel;
 };
+const signalOfDownload = (): AbortSignal | undefined =>
+  bucket.download.mock.calls[0][2]?.signal;
 
 describe('SupabaseClipStorage', () => {
   it('asks for an address that cannot overwrite', async () => {
@@ -75,11 +78,12 @@ describe('SupabaseClipStorage', () => {
       data: { size: 9000, contentType: 'audio/mpeg' },
       error: null,
     });
-    const cancel = streamOf(3000, 3000, 3000);
+    streamOf(3000, 3000, 3000);
     const stored = await storage.inspect(PATH);
     expect(stored).toMatchObject({ bytes: 9000, contentType: 'audio/mpeg' });
     expect(stored?.head).toEqual(new Uint8Array(4096).fill(7));
-    expect(cancel).toHaveBeenCalled();
+    expect(bucket.download.mock.calls[0][0]).toBe(PATH);
+    expect(signalOfDownload()?.aborted).toBe(true);
   });
 
   it('reads a file shorter than that', async () => {
