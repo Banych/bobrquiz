@@ -41,7 +41,7 @@ export const PublicViewSchema = z.object({
   /** Counts from 1. */
   roundNumber: z.number(),
   roundCount: z.number(),
-  /** The current round's; empty in the lobby. */
+  /** The current round's; empty before the start. */
   board: z.array(
     z.object({
       theme: z.string(),
@@ -53,7 +53,8 @@ export const PublicViewSchema = z.object({
   chooser: z.string().nullable(),
   question: z
     .object({
-      theme: z.string(),
+      /** Null in the warm-up. */
+      theme: z.string().nullable(),
       price: z.number(),
       /** Stays set while the winner of this opening is judged. */
       openingId: z.string().nullable(),
@@ -63,6 +64,10 @@ export const PublicViewSchema = z.object({
         .object({ seatId: z.string(), reactionMs: z.number() })
         .nullable(),
       revealed: z.boolean(),
+      /** Its texts are the dictionary's, and it gives no points. */
+      warmUp: z.boolean(),
+      /** The last winner, while the host makes them start later. */
+      slowed: z.string().nullable(),
     })
     .nullable(),
 });
@@ -91,6 +96,8 @@ export const RemoteViewSchema = z.object({
   canUndo: z.boolean(),
   /** Seats that wait for a new phone. */
   moving: z.array(z.string()),
+  /** The switch that makes the last winner start later. */
+  slowLastWinner: z.boolean(),
 });
 
 /**
@@ -119,6 +126,7 @@ const MAX_SCORE = 1_000_000;
 
 /** What the remote may send; the server alone names a winner. */
 export const HostActionSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('warmUp') }),
   z.object({ type: z.literal('start'), chooser: IdSchema }),
   z.object({
     type: z.literal('openCell'),
@@ -137,6 +145,7 @@ export const HostActionSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('removeSeat'), seatId: IdSchema }),
   z.object({ type: z.literal('setTvLanguage'), language: LanguageSchema }),
+  z.object({ type: z.literal('setSlowLastWinner'), on: z.boolean() }),
   z.object({ type: z.literal('endRound') }),
   z.object({ type: z.literal('nextRound') }),
   z.object({ type: z.literal('finish') }),

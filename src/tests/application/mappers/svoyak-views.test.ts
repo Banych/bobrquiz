@@ -296,6 +296,8 @@ describe('toPublicView', () => {
       mayPress: [],
       winner: null,
       revealed: false,
+      warmUp: false,
+      slowed: null,
     });
   });
 
@@ -351,6 +353,69 @@ describe('toPublicView', () => {
   });
 });
 
+describe('the warm-up', () => {
+  const opened = play(lobby, { type: 'warmUp' }, { type: 'openBuzzer' });
+  const won = play(opened, lenaWins('opening-1'));
+  const over = play(won, { type: 'judge', correct: true });
+
+  it.each([
+    ['open', opened],
+    ['won', won],
+    ['revealed', over],
+  ])('tells nothing of round 1: %s', (_, state) => {
+    const game = makeGame(state);
+    const publicView = toPublicView(game, SEATS);
+    expect(publicView).toMatchObject({
+      phase: 'question',
+      board: [],
+      chooser: null,
+      question: { theme: null, price: 0, warmUp: true },
+    });
+    const views = [
+      publicView,
+      toTvView(game, SEATS),
+      toRemoteView(game, SEATS, []),
+    ];
+    for (const view of views) {
+      expect(markersIn(view)).toEqual([]);
+      expect(JSON.stringify(view)).not.toMatch(/Бобры|Еда|100|200/);
+    }
+    expect(toTvView(game, SEATS)).toMatchObject({
+      questionText: null,
+      answer: null,
+    });
+    expect(PublicViewSchema.parse(publicView)).toEqual(publicView);
+  });
+});
+
+describe('the slowed last winner', () => {
+  const next = play(
+    revealed,
+    { type: 'setSlowLastWinner', on: true },
+    { type: 'backToBoard' },
+    { type: 'openCell', theme: 0, cell: 0 }
+  );
+
+  it('is named in the question, and the switch only to the host', () => {
+    const game = makeGame(next);
+    const view = toPublicView(game, SEATS);
+    expect(view.question?.slowed).toBe('lena');
+    expect(toRemoteView(game, SEATS, []).slowLastWinner).toBe(true);
+    expect(JSON.stringify(view)).not.toMatch(/slowLastWinner|lastCorrect/);
+  });
+
+  it('is nobody with the switch off, or in a game saved before it', () => {
+    const { slowLastWinner, lastCorrect, ...old } = next;
+    expect([slowLastWinner, lastCorrect]).toEqual([true, 'lena']);
+    const off = play(next, { type: 'setSlowLastWinner', on: false });
+    for (const state of [off, old]) {
+      const game = makeGame(state);
+      expect(toPublicView(game, SEATS).question?.slowed).toBeNull();
+      expect(toRemoteView(game, SEATS, []).slowLastWinner).toBe(false);
+    }
+  });
+});
+
 describe('toTvView', () => {
   it('adds the open question to the public view', () => {
     const game = makeGame(winner);
@@ -373,6 +438,7 @@ describe('toRemoteView', () => {
       presses: [],
       canUndo: false,
       moving: [],
+      slowLastWinner: false,
     });
   });
 

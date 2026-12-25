@@ -37,6 +37,8 @@ export const makeQuestion = (
   mayPress: [],
   winner: null,
   revealed: false,
+  warmUp: false,
+  slowed: null,
   ...over,
 });
 

@@ -563,6 +563,92 @@ describe('load', () => {
   });
 });
 
+describe('the slower last winner', () => {
+  /** Misha was right about the first cell; the buzzer of the second is open. */
+  const afterMisha = async (on: boolean) => {
+    const players = await openGame();
+    await act({ type: 'setSlowLastWinner', on });
+    await pressAt(players.misha, 500, 300);
+    await passTime(450);
+    await act({ type: 'judge', correct: true });
+    await act({ type: 'backToBoard' });
+    await act({ type: 'openCell', theme: 0, cell: 1 });
+    await act({ type: 'openBuzzer' });
+    return players;
+  };
+  const stored = async () => {
+    const { presses } = await repo.listPresses(await openingId());
+    return presses.map(({ reactionMs }) => reactionMs);
+  };
+
+  it('counts 300 ms as 500, so 450 wins, and the gap agrees', async () => {
+    const { misha, lena } = await afterMisha(true);
+    const first = await pressAt(misha, 400, 300);
+    const second = await pressAt(lena, 550, 450);
+    expect(await stored()).toEqual([500, 450]);
+    await passTime(700);
+
+    expect(await second.result).toEqual({ result: 'won' });
+    expect(await first.result).toEqual({
+      result: 'lost',
+      winnerName: 'Лена',
+      behindMs: 50,
+    });
+  });
+
+  it('is added after the clamp', async () => {
+    const { misha } = await afterMisha(true);
+    await pressAt(misha, 320, 300);
+    expect(await stored()).toEqual([500]);
+  });
+
+  it('adds nothing while the switch is off', async () => {
+    const { misha, lena } = await afterMisha(false);
+    const first = await pressAt(misha, 400, 300);
+    await pressAt(lena, 550, 450);
+    expect(await stored()).toEqual([300, 450]);
+    await passTime(700);
+    expect(await first.result).toEqual({ result: 'won' });
+  });
+
+  it('is switched in the newest state', async () => {
+    const { misha } = await afterMisha(false);
+    const { version } = await game();
+    await service.act(gameId, version - 1, {
+      type: 'setSlowLastWinner',
+      on: true,
+    });
+    expect((await game()).state.slowLastWinner).toBe(true);
+    await pressAt(misha, 400, 300);
+    expect(await stored()).toEqual([500]);
+  });
+});
+
+describe('the warm-up', () => {
+  it('names a real winner for nothing, and the game starts after it', async () => {
+    const misha = await join('Миша');
+    await act({ type: 'warmUp' });
+    await act({ type: 'openBuzzer' });
+    const { result } = await pressAt(misha, 500, 300);
+    await passTime(450);
+    expect(await result).toEqual({ result: 'won' });
+    await act({ type: 'judge', correct: true });
+    await act({ type: 'backToBoard' });
+    expect((await game()).state).toEqual(initialState);
+    await act({ type: 'start', chooser: misha.seatId });
+    expect((await game()).state.scores).toEqual({ [misha.seatId]: 0 });
+  });
+
+  it('who joins during it starts with 0, whatever the host set', async () => {
+    const misha = await join('Миша');
+    await act({ type: 'setScore', seatId: misha.seatId, score: -500 });
+    await act({ type: 'warmUp' });
+    const late = await join('Поздний');
+    const seats = await repo.listSeats(gameId);
+    expect(seats.find(({ id }) => id === late.seatId)?.startScore).toBe(0);
+  });
+});
+
 describe('act', () => {
   const misha300 = async () => {
     const players = await openGame();

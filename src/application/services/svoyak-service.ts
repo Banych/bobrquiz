@@ -10,6 +10,7 @@ import {
 import {
   clampReaction,
   isLate,
+  LAST_WINNER_DELAY_MS,
   pickWinner,
   windowLeft,
   type Press,
@@ -18,9 +19,11 @@ import { SvoyakError } from '@domain/svoyak/error';
 import { packProblems, type PackContent } from '@domain/svoyak/pack';
 import {
   initialState,
+  isBeforeStart,
   mayPress,
   reduce,
   scoreOf,
+  slowedSeat,
   type GameState,
   type HostAction,
   type Language,
@@ -46,6 +49,7 @@ const APPLIES_TO_NEWEST: readonly HostAction['type'][] = [
   'setChooser',
   'removeSeat',
   'setTvLanguage',
+  'setSlowLastWinner',
 ];
 
 /** The action was based on a version that is no longer the newest. */
@@ -86,14 +90,14 @@ const ownsSeat = (seat: SeatRecord, token: string): boolean => {
 /**
  * The state with the scores of late arrivals, whose seats hold them until an
  * action saves them. So a join never changes the game's version, and an undo
- * to before it keeps the score. In the lobby everybody has 0, also after an
- * undo of the start. The same object when nothing is missing.
+ * to before it keeps the score. Before the start everybody has 0, also after
+ * an undo of it. The same object when nothing is missing.
  */
 export const withStartScores = (
   state: GameState,
   seats: SeatRecord[]
 ): GameState => {
-  if (state.phase === 'lobby') return state;
+  if (isBeforeStart(state)) return state;
   const missing = seats.filter(
     ({ id, startScore }) => startScore !== 0 && !(id in state.scores)
   );
@@ -107,7 +111,7 @@ export const withStartScores = (
 
 /** What a seat that joins now starts with. */
 const startScoreFor = (state: GameState, seats: SeatRecord[]): number => {
-  if (state.phase === 'lobby') return 0;
+  if (isBeforeStart(state)) return 0;
   const filled = withStartScores(state, seats);
   const scores = seats
     .filter(({ id }) => !state.removed.includes(id))
@@ -392,12 +396,14 @@ export class SvoyakService {
       return { result: 'closed' };
     }
 
+    const delay = slowedSeat(game.state) === seatId ? LAST_WINNER_DELAY_MS : 0;
     // The second statement: presses queueing for the pool would arrive late
     await this.repo.addPress({
       gameId,
       seatId,
       openingId,
-      reactionMs: clampReaction(reactionMs, game.now - opening.openedAt),
+      reactionMs:
+        clampReaction(reactionMs, game.now - opening.openedAt) + delay,
     });
 
     const { presses, now } = await this.repo.listPresses(openingId);
@@ -409,14 +415,14 @@ export class SvoyakService {
 
     const rivals = competing(game.state, presses);
     const isFirst = rivals.every(({ arrivedAt }) => arrivedAt >= own.arrivedAt);
-    const delay = isFirst ? 0 : HELPER_DELAY_MS;
-    const untilDue = windowLeft(rivals, now) + delay;
+    const helperDelay = isFirst ? 0 : HELPER_DELAY_MS;
+    const untilDue = windowLeft(rivals, now) + helperDelay;
     if (untilDue > 0) await this.deps.wait(untilDue);
     let settled = await this.settleTogether(gameId, openingId);
     // Not decided yet: the first presser was removed meanwhile, which moves the
     // window, or the shared settle had read the presses before this one
     while (settled.dueIn > 0 || isUnseen(settled, own, openingId)) {
-      if (settled.dueIn > 0) await this.deps.wait(settled.dueIn + delay);
+      if (settled.dueIn > 0) await this.deps.wait(settled.dueIn + helperDelay);
       settled = await this.settleTogether(gameId, openingId);
     }
     if (settled.saved) await notify('onSaved', onSaved);

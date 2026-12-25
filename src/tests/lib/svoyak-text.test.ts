@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { SVOYAK_ERROR_CODES } from '@application/dtos/svoyak.dto';
+import { LAST_WINNER_DELAY_MS } from '@domain/svoyak/buzzer';
 import { errorText, languageOf, svoyakText } from '@lib/svoyak-text';
 
 /** The same in every language. */
 const WITHOUT_CYRILLIC = ['languages.en', 'languages.ru'];
+/** It names how the quiz's codes begin. */
+const WITH_LATIN = ['join.unknownCode', ...WITHOUT_CYRILLIC];
 
 /** Every text of a dictionary with its key; functions get sample values. */
 const textsOf = (value: unknown, key = ''): [string, string][] => {
@@ -36,7 +39,7 @@ describe('svoyakText', () => {
     const mixed = textsOf(svoyakText.ru)
       .filter(([, text]) => /[a-z]/i.test(text))
       .map(([key]) => key);
-    expect(mixed.sort()).toEqual(WITHOUT_CYRILLIC);
+    expect(mixed.sort()).toEqual(WITH_LATIN);
   });
 
   it('has no Cyrillic in an English text', () => {
@@ -44,6 +47,15 @@ describe('svoyakText', () => {
       /[а-яё]/i.test(text)
     );
     expect(mixed).toEqual([]);
+  });
+
+  it('tells the delay of the last winner as it is', () => {
+    const seconds = String(LAST_WINNER_DELAY_MS / 1000);
+    expect(svoyakText.en.phone.slowed).toContain(`${seconds} s`);
+    expect(svoyakText.en.remote.slowLastWinner).toContain(`${seconds} s`);
+    const ru = `${seconds.replace('.', ',')} с`;
+    expect(svoyakText.ru.phone.slowed).toContain(ru);
+    expect(svoyakText.ru.remote.slowLastWinner).toContain(ru);
   });
 
   it('writes times as each language does', () => {

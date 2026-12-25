@@ -961,6 +961,36 @@ plan; the migration is a row in `docs/parking-lot.md`.
 
 ---
 
+## ADR-030: Svoyak Has Its Own Tables and One State per Game (2026-12-24)
+
+**Status**: ✅ **ACTIVE**
+**Date**: 2026-12-24 (recorded 2026-12-25)
+**Decided by**: Vlad (spec: `docs/progress/plans/2026-12-24-svoyak-mode-design.md`, "Approaches")
+**Supersedes**: N/A
+
+### Decision
+- «Своя игра» is a separate mode in the same app, with its own tables, routes and screens. It shares
+  sign-in, hosting, the UI primitives, join codes, the rate limiter and the player name rules with the quiz.
+- A game is one JSON state with a rising version, changed only by the pure `reduce` in
+  `src/domain/svoyak/state.ts`. Every host action keeps the state before it, which is what Undo restores.
+- Presses are rows of their own, one per seat and opening. The winner is written into the state by an
+  update that succeeds only on the version it was read from.
+
+### Rationale
+- The quiz has everyone answer at once by typing, and its phones receive unopened questions. Changing
+  that would have risked a working mode a week before the party.
+- One state makes Undo exact and a double tap harmless, and lets several server instances agree.
+- Presses in the shared state would make 12 phones rewrite one record at the same moment.
+
+### Consequences
+- Joining and live updates exist twice, once per mode. A four-character code typed on `/join` is handed
+  over to this mode; quiz codes start with `JOIN-`.
+- The database does not check the shape of a state. A field added later is missing in games that are
+  already saved, so its type is optional and the code must read "missing" (as `slowLastWinner` does).
+- Merging the two modes later would need a data migration.
+
+---
+
 ## Open ideas (not decisions)
 
 ### TBD: PostHog Analytics (R6)

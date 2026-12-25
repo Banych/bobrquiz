@@ -30,6 +30,8 @@ const publicView = {
     mayPress: [],
     winner: { seatId: 'lena', reactionMs: 310 },
     revealed: false,
+    warmUp: false,
+    slowed: null,
   },
 };
 
@@ -66,6 +68,7 @@ describe('svoyak view schemas', () => {
       presses: [],
       canUndo: false,
       moving: [],
+      slowLastWinner: false,
     };
     expect(TvViewSchema.safeParse(texts).success).toBe(false);
     expect(RemoteViewSchema.safeParse(remote).success).toBe(false);
@@ -83,6 +86,8 @@ const ACTIONS: { [T in HostAction['type']]: Extract<HostAction, { type: T }> } =
   {
     start: { type: 'start', chooser: 's1' },
     openCell: { type: 'openCell', theme: 0, cell: 2 },
+    warmUp: { type: 'warmUp' },
+    setSlowLastWinner: { type: 'setSlowLastWinner', on: true },
     openBuzzer: { type: 'openBuzzer' },
     judge: { type: 'judge', correct: false },
     nobodyKnows: { type: 'nobodyKnows' },
@@ -112,6 +117,7 @@ describe('HostActionSchema', () => {
     ['a negative cell', { ...ACTIONS.openCell, cell: -1 }],
     ['an unknown language', { ...ACTIONS.setTvLanguage, language: 'de' }],
     ['a start without a chooser', { type: 'start' }],
+    ['a switch that is neither', { type: 'setSlowLastWinner', on: 'yes' }],
     ['a very long seat id', { ...ACTIONS.removeSeat, seatId: 'x'.repeat(65) }],
   ])('refuses %s', (_, action) => {
     expect(HostActionSchema.safeParse(action).success).toBe(false);

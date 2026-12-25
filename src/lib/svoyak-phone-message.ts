@@ -72,7 +72,10 @@ function questionMessage(
   if (question.revealed) return say(text.wait, text.answerShown);
 
   if (winner?.seatId === seatId || (!winner && result?.result === 'won')) {
-    return say(text.answerAloud, text.forPrice(question.price));
+    return say(
+      text.answerAloud,
+      question.warmUp ? text.warmUp : text.forPrice(question.price)
+    );
   }
   // The answer to a press can arrive before the state that names the winner
   const first = winner
@@ -95,7 +98,8 @@ function questionMessage(
     }
   }
   if (now < clock.blockedUntil) return say(text.tooEarly, text.blocked, true);
-  return openingId === null
-    ? say(text.wait, text.waitForBuzzer, true)
-    : say(text.press, '', true);
+  const slowed = question.slowed === seatId ? text.slowed : '';
+  if (openingId !== null) return say(text.press, slowed, true);
+  const details = [text.waitForBuzzer, slowed].filter(Boolean);
+  return say(text.wait, details.join('. '), true);
 }
