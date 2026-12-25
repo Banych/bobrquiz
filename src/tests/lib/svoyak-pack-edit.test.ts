@@ -215,7 +215,7 @@ describe('withKeptChecks', () => {
   it('finds the same question and answer wherever they moved', () => {
     const before = packWith({ ...first, checked: true }, second);
     const pasted = packWith(second, { ...first, price: 900 });
-    expect(checksOf(withKeptChecks(before, pasted))).toEqual([false, true]);
+    expect(checksOf(withKeptChecks([before], pasted))).toEqual([false, true]);
   });
 
   it('drops the tick when the question or the answer changed', () => {
@@ -227,16 +227,34 @@ describe('withKeptChecks', () => {
       { ...first, question: 'Other' },
       { ...second, answer: 'Other' }
     );
-    expect(checksOf(withKeptChecks(before, pasted))).toEqual([false, false]);
+    expect(checksOf(withKeptChecks([before], pasted))).toEqual([false, false]);
   });
 
   it('ignores ticks that come with the pasted text', () => {
     const pasted = packWith({ ...first, checked: true });
-    expect(checksOf(withKeptChecks(packWith(first), pasted))).toEqual([false]);
+    expect(checksOf(withKeptChecks([packWith(first)], pasted))).toEqual([
+      false,
+    ]);
   });
 
   it('ignores spaces at the ends, which are not stored', () => {
     const before = packWith({ ...first, question: ' Q100 ', checked: true });
-    expect(checksOf(withKeptChecks(before, packWith(first)))).toEqual([true]);
+    expect(checksOf(withKeptChecks([before], packWith(first)))).toEqual([true]);
+  });
+
+  it('finds a tick in the stored pack after a paste without the question', () => {
+    const stored = packWith({ ...first, checked: true });
+    const inEditor = packWith(second);
+    expect(
+      checksOf(withKeptChecks([inEditor, stored], packWith(first, second)))
+    ).toEqual([true, false]);
+  });
+
+  it('a tick taken away in the editor does not come back', () => {
+    const stored = packWith({ ...first, checked: true });
+    const inEditor = packWith({ ...first, checked: false });
+    expect(
+      checksOf(withKeptChecks([inEditor, stored], packWith(first)))
+    ).toEqual([false]);
   });
 });

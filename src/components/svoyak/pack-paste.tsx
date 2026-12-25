@@ -3,7 +3,6 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import type { Language } from '@application/dtos/svoyak.dto';
 import {
-  packText,
   readPack,
   type PackContent,
   type PackProblem,
@@ -21,15 +20,29 @@ import { PackProblems } from './pack-problems';
 type PackPasteProps = {
   /** What is in the editor now. */
   content: PackContent;
+  /** The text in the box. The editor holds it, to protect it from being lost. */
+  json: string;
+  onJsonChange: (json: string) => void;
+  /** Puts the pack of the editor into the box. */
+  onShowText: () => void;
+  /** It holds something that is not in the editor. */
+  isDraft: boolean;
   onLoad: (pasted: PackContent) => void;
   language: Language;
 };
 
 /** A whole pack as text: into the editor, or out of it to change it elsewhere. */
-export function PackPaste({ content, onLoad, language }: PackPasteProps) {
+export function PackPaste({
+  content,
+  json,
+  onJsonChange,
+  onShowText,
+  isDraft,
+  onLoad,
+  language,
+}: PackPasteProps) {
   const text = svoyakText[language];
   const { packs } = text;
-  const [json, setJson] = useState('');
   const [isLoaded, setIsLoaded] = useState(false);
   // A long text must not slow the typing down
   const shownJson = useDeferredValue(json);
@@ -40,13 +53,13 @@ export function PackPaste({ content, onLoad, language }: PackPasteProps) {
   const pasted = shownJson === json ? (read?.content ?? null) : null;
 
   const change = (value: string) => {
-    setJson(value);
+    onJsonChange(value);
     setIsLoaded(false);
   };
   const load = () => {
     if (!pasted) return;
     onLoad(pasted);
-    setJson('');
+    onJsonChange('');
     setIsLoaded(true);
   };
 
@@ -82,13 +95,26 @@ export function PackPaste({ content, onLoad, language }: PackPasteProps) {
           className={loadClass}
         />
       )}
-      <Button
-        variant="outline"
-        onClick={() => change(packText(content))}
-        className={loadClass}
-      >
-        {packs.showText}
-      </Button>
+      {isDraft ? (
+        <ConfirmButton
+          label={packs.clearText}
+          detail={packs.clearTextDetail}
+          cancel={text.cancel}
+          onConfirm={() => change('')}
+          className={loadClass}
+        />
+      ) : (
+        <Button
+          variant="outline"
+          onClick={() => {
+            onShowText();
+            setIsLoaded(false);
+          }}
+          className={loadClass}
+        >
+          {packs.showText}
+        </Button>
+      )}
       <p role="status" className="text-center empty:hidden">
         {isLoaded ? packs.loaded : null}
       </p>

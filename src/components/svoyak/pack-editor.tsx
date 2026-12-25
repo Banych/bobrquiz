@@ -7,6 +7,7 @@ import type { Language } from '@application/dtos/svoyak.dto';
 import {
   MAX_NAME,
   MAX_ROUNDS,
+  packText,
   readPack,
   type PackContent,
 } from '@application/dtos/svoyak-pack.dto';
@@ -62,6 +63,9 @@ export function PackEditor({
     () => savedContent ?? emptyPack(svoyakText[initialLanguage].packs)
   );
   const [content, setContent] = useState(saved);
+  const [pasteText, setPasteText] = useState('');
+  /** This pack as text, when the host asked to see it: nothing to lose. */
+  const [shownText, setShownText] = useState('');
   const [round, setRound] = useState(0);
   const [selected, setSelected] = useState<CellPosition | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -74,12 +78,15 @@ export function PackEditor({
     [shownContent]
   );
   const isChanged = content !== saved;
+  // Pasted or corrected, but not in the editor: Save would leave it behind
+  const isDraft = pasteText.trim() !== '' && pasteText !== shownText;
   const maySave =
     !isBusy &&
+    !isDraft &&
     (isChanged || packId === null) &&
     shownContent === content &&
     readable !== null;
-  useLeaveWarning(isChanged);
+  useLeaveWarning(isChanged || isDraft);
 
   const select = (position: CellPosition | null) => {
     if (position) setRound(position.round);
@@ -135,7 +142,7 @@ export function PackEditor({
       className="mx-auto min-h-dvh max-w-6xl space-y-6 px-4 py-6"
     >
       <header className="flex items-center justify-between gap-3">
-        {isChanged ? (
+        {isChanged || isDraft ? (
           <ConfirmButton
             variant="link"
             label={packs.back}
@@ -187,9 +194,16 @@ export function PackEditor({
           <div className="max-w-3xl pt-3">
             <PackPaste
               content={content}
+              json={pasteText}
+              onJsonChange={setPasteText}
+              onShowText={() => {
+                setShownText(packText(content));
+                setPasteText(packText(content));
+              }}
+              isDraft={isDraft}
               language={language}
               onLoad={(pasted) => {
-                setContent(withKeptChecks(content, pasted));
+                setContent(withKeptChecks([content, saved], pasted));
                 showRound(0);
               }}
             />
@@ -300,7 +314,7 @@ export function PackEditor({
           {isBusy ? packs.saving : packs.save}
         </Button>
         <p role="status" className="text-center">
-          {isChanged ? packs.unsaved : packId ? packs.saved : null}
+          {statusText(packs, { isDraft, isChanged, isStored: packId !== null })}
         </p>
         <p role="alert" className="text-center text-destructive empty:hidden">
           {errorCode ? errorText(language, errorCode) : null}
@@ -312,7 +326,7 @@ export function PackEditor({
           <NewGameButton
             language={language}
             packId={packId}
-            blocked={blockedReason(packs, isChanged, problems.length)}
+            blocked={blockedReason(packs, isDraft, isChanged, problems.length)}
           />
           <ConfirmButton
             variant="destructive"
@@ -339,11 +353,26 @@ const emptyPack = (packs: PackTexts): PackContent =>
     capitalized(packs.theme(1))
   );
 
+const statusText = (
+  packs: PackTexts,
+  {
+    isDraft,
+    isChanged,
+    isStored,
+  }: { isDraft: boolean; isChanged: boolean; isStored: boolean }
+): string | null => {
+  if (isDraft) return packs.pasteFirst;
+  if (isChanged) return packs.unsaved;
+  return isStored ? packs.saved : null;
+};
+
 const blockedReason = (
   packs: PackTexts,
+  isDraft: boolean,
   isChanged: boolean,
   problemCount: number
 ): string | null => {
+  if (isDraft) return packs.pasteFirst;
   if (isChanged) return packs.saveFirst;
   return problemCount > 0 ? packs.fixFirst : null;
 };

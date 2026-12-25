@@ -190,19 +190,27 @@ const textKey = ({ question, answer }: Cell): string =>
   JSON.stringify([question.trim(), answer.trim()]);
 
 /**
- * A pasted pack with the ticks of the one it replaces, where the question and
- * the answer are the same. Ticks in the pasted text itself don't count: a
- * question may have been rewritten under one.
+ * A pasted pack with the ticks of the packs it replaces, where the question and
+ * the answer are the same. The first of them that has the question decides.
+ * Ticks in the pasted text itself don't count: a question may have been
+ * rewritten under one.
  */
 export const withKeptChecks = (
-  before: PackContent,
+  replaced: PackContent[],
   pasted: PackContent
 ): PackContent => {
-  const checked = new Set(
-    allCells(before)
-      .filter((cell) => cell.checked)
-      .map(textKey)
-  );
+  const ticks = replaced.map((content) => {
+    const byText = new Map<string, boolean>();
+    for (const cell of allCells(content)) {
+      const key = textKey(cell);
+      byText.set(key, byText.get(key) || Boolean(cell.checked));
+    }
+    return byText;
+  });
+  const isChecked = (cell: Cell): boolean => {
+    const key = textKey(cell);
+    return ticks.find((byText) => byText.has(key))?.get(key) ?? false;
+  };
   return {
     ...pasted,
     rounds: pasted.rounds.map((round) => ({
@@ -211,7 +219,7 @@ export const withKeptChecks = (
         ...theme,
         cells: theme.cells.map((cell) => ({
           ...cell,
-          checked: checked.has(textKey(cell)),
+          checked: isChecked(cell),
         })),
       })),
     })),

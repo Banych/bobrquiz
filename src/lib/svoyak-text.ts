@@ -200,6 +200,9 @@ const en = {
     pasteTitle: 'Paste a whole pack',
     showText: 'Show this pack as text',
     load: 'Put it into the editor',
+    clearText: 'Clear the text',
+    clearTextDetail: 'What you pasted or corrected here will be lost',
+    pasteFirst: 'Put the pasted text into the editor first, or clear it',
     loaded: 'It is in the editor. Look through it and save',
     howTo:
       'Copy the prompt, add your wishes, give it to Claude, and paste the answer here',
@@ -469,6 +472,9 @@ const ru: SvoyakText = {
     pasteTitle: 'Вставить готовый набор',
     showText: 'Показать этот набор текстом',
     load: 'Перенести в редактор',
+    clearText: 'Очистить текст',
+    clearTextDetail: 'Всё, что вставлено или исправлено здесь, пропадёт',
+    pasteFirst: 'Сначала перенеси вставленный текст в редактор или очисти его',
     loaded: 'Набор в редакторе. Просмотри его и сохрани',
     howTo:
       'Скопируй запрос, допиши свои пожелания, отправь нейросети и вставь ответ сюда',
