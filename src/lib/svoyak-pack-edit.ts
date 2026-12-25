@@ -197,33 +197,35 @@ type Extras = Pick<Cell, 'checked' | 'clip' | 'answerClip'>;
  * question and the answer are the same. The first of them that has the question
  * decides. Those in the pasted text itself don't count: a question may have been
  * rewritten under a tick, and a clip may be another pack's.
+ *
+ * Cells with the same text get their clips in order. Empty cells get none:
+ * nothing tells which of them a clip was in.
  */
 export const withKeptExtras = (
   replaced: PackContent[],
   pasted: PackContent
 ): PackContent => {
   const kept = replaced.map((content) => {
-    const byText = new Map<string, Extras>();
+    const byText = new Map<string, Cell[]>();
     for (const cell of allCells(content)) {
       const key = textKey(cell);
-      const same = byText.get(key);
-      byText.set(key, {
-        checked: same?.checked || Boolean(cell.checked),
-        clip: same?.clip ?? cell.clip,
-        answerClip: same?.answerClip ?? cell.answerClip,
-      });
+      byText.set(key, [...(byText.get(key) ?? []), cell]);
     }
     return byText;
   });
+  const timesSeen = new Map<string, number>();
   const extrasOf = (cell: Cell): Extras => {
     const key = textKey(cell);
-    return (
-      kept.find((byText) => byText.has(key))?.get(key) ?? {
-        checked: false,
-        clip: undefined,
-        answerClip: undefined,
-      }
-    );
+    const at = timesSeen.get(key) ?? 0;
+    timesSeen.set(key, at + 1);
+    const same = kept.find((byText) => byText.has(key))?.get(key) ?? [];
+    const hasText = (cell.question + cell.answer).trim() !== '';
+    const source = hasText ? same[at] : undefined;
+    return {
+      checked: same.some(({ checked }) => checked),
+      clip: source?.clip,
+      answerClip: source?.answerClip,
+    };
   };
   return {
     ...pasted,

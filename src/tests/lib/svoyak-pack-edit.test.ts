@@ -276,6 +276,25 @@ describe('withKeptExtras', () => {
     }
   });
 
+  it('gives clips of repeated text in order, and none to empty cells', () => {
+    const empty = makeCell(300, { question: '', answer: ' ' });
+    const [x, y, z] = ['x', 'y', 'z'].map((id) => ({ id }));
+    const before = packWith(
+      { ...first, clip: x },
+      { ...first, clip: y },
+      { ...empty, clip: z }
+    );
+    const pasted = packWith(first, first, first, empty, empty);
+    const { cells } = withKeptExtras([before], pasted).rounds[0].themes[0];
+    expect(cells.map(({ clip }) => clip)).toEqual([
+      x,
+      y,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it('a clip taken off in the editor does not come back', () => {
     const stored = packWith({ ...first, clip: { id: 'c' } });
     const after = withKeptExtras([packWith(first), stored], packWith(first));
