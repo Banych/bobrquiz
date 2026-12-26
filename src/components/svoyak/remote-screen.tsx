@@ -865,7 +865,8 @@ function JudgeButtons({
 const useFocusOnMount = (isWanted: boolean) => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (isWanted) ref.current?.focus();
+    // A scroll would move the keys under the finger
+    if (isWanted) ref.current?.focus({ preventScroll: true });
   }, [isWanted]);
   return ref;
 };
