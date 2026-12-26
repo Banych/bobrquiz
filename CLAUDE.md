@@ -167,7 +167,7 @@ browser and server Realtime clients. Spec and plan:
   `application/dtos/svoyak-pack.dto.ts` in the browser and again on the server
   (`svoyak-pack-service.ts`). A pasted pack goes into the editor first, and `withKeptExtras` decides
   which "checked" ticks and clips stay. `question-text.tsx` sizes a question for the TV and for the editor's
-  preview of it. What stops a pack from being
+  preview of it (`pack-tv-preview.tsx`). What stops a pack from being
   played is `packProblems` in `domain/svoyak/pack.ts`; a cell type that becomes playable is removed
   from there and added to the prompt (`lib/svoyak-prompt.ts`), which asks only for what can be played.
   A game copies its pack at Start.
@@ -218,6 +218,8 @@ browser and server Realtime clients. Spec and plan:
   broadcast to everybody, so it never holds a question, an answer or a cell's type.
 - Every visible text is in `lib/svoyak-text.ts`, English and Russian; errors carry a code that
   chooses the text.
+- Places in the ranking, the random cell, reading a typed score and writing one out (`−300`, `+100`):
+  `lib/svoyak-board.ts`.
 - A whole game in a browser (TV, remote, three phones), and one with clips: `e2e/svoyak-game.spec.ts`. The unit tests don't
   cover the two hooks that play the show and tell a phone its points; this spec does.
 - Timing with 12 scripted phones: `yarn svoyak:buzz-test` (`tests/load/README.md`), numbers in
@@ -356,6 +358,9 @@ Every feature needs:
   change that touches only Markdown files or `docs/`, where it doesn't run (`paths-ignore` in
   `.github/workflows/ci.yml`). CI doesn't run e2e: for a UI or flow change, run `yarn test:e2e`
   locally.
+- On a PR, CI runs only when its base is `master` (it also runs on each push to `master`). A stacked PR
+  moves to `master` by itself when the PR under it merges, but that starts no run: close and reopen it,
+  then wait for CI before merging (seen 2026-12-26).
 
 ## Key patterns
 
