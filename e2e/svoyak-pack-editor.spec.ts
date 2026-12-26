@@ -120,6 +120,33 @@ test('a link on the answer is checked, tested and saved', async ({ page }) => {
   await expect(end).toHaveValue('55');
 });
 
+test('a normal question becomes a gift with points', async ({ page }) => {
+  await pasteBox(page).fill(packOf(FIRST));
+  await button(page, 'Put it into the editor').click();
+  await button(page, 'Beavers, 100').click();
+  const points = page.getByLabel('Points of the gift, plus or minus');
+  await expect(points).toHaveCount(0);
+  const kind = page.getByRole('combobox', { name: 'Kind of question' });
+  await kind.click();
+  await page.getByRole('option', { name: 'Beaver’s Gift' }).click();
+  await page.getByLabel('Answer', { exact: true }).fill('');
+  await expect(page.getByText('Empty means the price: 100')).toBeVisible();
+  await points.fill('100001');
+  await expect(points).toHaveAttribute('aria-invalid', 'true');
+  await points.fill('50');
+  await button(page, 'Plus or minus').click();
+  await expect(points).toHaveValue('-50');
+
+  await saveNew(page);
+  await page.reload();
+  const gift = button(page, 'Beavers, 100, Beaver’s Gift');
+  await untilInteractive(gift);
+  await expect(button(page, 'New game')).toBeEnabled();
+  await gift.click();
+  await expect(kind).toHaveText('Beaver’s Gift');
+  await expect(points).toHaveValue(/^[-−]50$/);
+});
+
 const MELODY = 'e2e/fixtures/melody.mp3';
 /** The server asks storage about the file, and a dev server compiles first. */
 const SLOW = { timeout: 20_000 };

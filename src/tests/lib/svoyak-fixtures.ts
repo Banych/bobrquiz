@@ -39,6 +39,10 @@ export const makeQuestion = (
   revealed: false,
   warmUp: false,
   slowed: null,
+  special: null,
+  intro: false,
+  robbed: null,
+  gift: null,
   ...over,
 });
 

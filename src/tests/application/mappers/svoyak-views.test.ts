@@ -327,6 +327,10 @@ describe('toPublicView', () => {
       revealed: false,
       warmUp: false,
       slowed: null,
+      special: null,
+      intro: false,
+      robbed: null,
+      gift: null,
     });
   });
 
@@ -562,6 +566,79 @@ describe('the link of an answer', () => {
   });
 });
 
+describe('a special cell', () => {
+  const content = markedContent();
+  // 0-0-0 is a gift for 777, 0-0-1 costs double; the others keep their marks
+  content.rounds[0].themes[0].cells[0].type = 'bonus';
+  content.rounds[0].themes[0].cells[1].type = 'double';
+  const act = (from: GameState, ...actions: HostAction[]): GameState =>
+    actions.reduce(
+      (state, action) =>
+        reduce(state, action, {
+          content,
+          seatIds: SEATS.map(({ id }) => id),
+          now: 1000,
+          newId: () => 'start-1',
+        }),
+      from
+    );
+  const viewsOf = (state: GameState) => {
+    const game = makeGame(state, { content });
+    return {
+      open: toPublicView(game, SEATS),
+      tv: toTvView(game, SEATS, CLIPS),
+      remote: toRemoteView(game, SEATS, [], CLIPS),
+    };
+  };
+  const surprise = act(board, { type: 'openCell', theme: 0, cell: 1 });
+  const gift = act(
+    board,
+    { type: 'openCell', theme: 0, cell: 0 },
+    { type: 'showQuestion' }
+  );
+
+  it('is not marked on the board, before or after it was opened', () => {
+    for (const state of [board, surprise, gift]) {
+      const { open } = viewsOf(state);
+      expect(JSON.stringify(open.board)).not.toMatch(
+        /special|"type"|bonus|double/
+      );
+    }
+    expect(JSON.stringify(viewsOf(board))).not.toMatch(/bonus|double|777/);
+  });
+
+  it('tells its kind once open, and the question to the remote only', () => {
+    const { open, tv, remote } = viewsOf(surprise);
+    expect(open.question).toMatchObject({
+      special: 'double',
+      intro: true,
+      price: 400,
+    });
+    expect(markersIn({ ...tv, loadAhead: [] })).toEqual([]);
+    expect(tv.clip).toBeNull();
+    expect(remote).toMatchObject({ questionText: 'Q-0-0-1', giftPoints: null });
+  });
+
+  it('gives the TV the question and its clip after the surprise', () => {
+    const { open, tv } = viewsOf(act(surprise, { type: 'showQuestion' }));
+    expect(open.question).toMatchObject({ special: 'double', intro: false });
+    expect(markersIn({ ...tv, loadAhead: [] })).toEqual(['Q-0-0-1', 'C-0-0-1']);
+  });
+
+  it('tells what a gift brings to the remote, and to all once given', () => {
+    const { open, tv, remote } = viewsOf(gift);
+    expect(remote.giftPoints).toBe(777);
+    expect(JSON.stringify([open, tv])).not.toContain('777');
+    const given = viewsOf(act(gift, { type: 'giveGift', give: true }));
+    expect(given.open.question?.gift).toEqual({
+      seatId: 'misha',
+      points: 777,
+    });
+    expect(TvViewSchema.parse(given.tv)).toEqual(given.tv);
+    expect(RemoteViewSchema.parse(given.remote)).toEqual(given.remote);
+  });
+});
+
 describe('toRemoteView', () => {
   it('has no note when the cell has none', () => {
     const game = makeGame(question, { content: makePack(2) });
@@ -576,6 +653,7 @@ describe('toRemoteView', () => {
       slowLastWinner: false,
       clip: null,
       hasAnswerLink: false,
+      giftPoints: null,
     });
   });
 

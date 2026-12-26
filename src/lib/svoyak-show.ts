@@ -67,4 +67,4 @@ export const isAnswerShown = ({ public: game, answer }: TvView): boolean =>
 
 /** A wrong answer that reveals drains at once, whenever the text arrives. */
 export const isReadyToPlay = (moment: Moment, hasAnswer: boolean): boolean =>
-  hasAnswer || (moment.kind !== 'right' && moment.kind !== 'reveal');
+  hasAnswer || !['right', 'gift', 'reveal'].includes(moment.kind);

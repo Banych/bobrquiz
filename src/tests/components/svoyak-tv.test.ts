@@ -268,6 +268,55 @@ describe('the TV', () => {
     });
   });
 
+  describe('a special cell', () => {
+    it('is a full-screen surprise with its rule, without the question', () => {
+      const surprise = makeQuestionView({ special: 'thief', intro: true });
+      const html = render([surprise], null, 'ru');
+      expect(layer(html, 'special')).toBeDefined();
+      expect(html).toContain('Бобр-воришка');
+      expect(html).toContain('За верный ответ очки заберут у лидера');
+      expect(html).not.toContain('Что строят бобры?');
+      expect(layer(html, 'question')).toBeUndefined();
+    });
+
+    it('is named over its question, and says who was robbed', () => {
+      const thief = { special: 'thief' as const };
+      const asked = makeQuestionView({ ...thief, openingId: 'o1' });
+      expect(render([asked])).toContain('Бобры · 200 · Beaver Thief');
+      const over = makeQuestionView(
+        { ...thief, revealed: true, robbed: 'misha' },
+        { version: 4, chooser: 'lena', seats: lenaAt(300) }
+      );
+      const won = { ...pressed, question: { ...pressed.question!, ...thief } };
+      const html = render([asked, won, over], 'Плотины');
+      expect(html).toContain('Лена +200 · Миша −200');
+      expect(layer(html, 'answer-slide')).toContain(LENA);
+    });
+
+    const given = (points: number) =>
+      makeQuestionView({
+        special: 'bonus',
+        revealed: true,
+        gift: { seatId: 'lena', points },
+      });
+
+    it('shows what a gift brought in the place of an answer', () => {
+      const html = render([given(-300)], '');
+      expect(html).toMatch(/<h1 data-m="answer"[^>]*>Лена −300</);
+      expect(html).not.toContain('Right answer');
+      expect(layer(html, 'answer-slide')).toContain(LENA);
+      const withAnswer = render([given(500)], 'Плотины');
+      expect(withAnswer).toMatch(/<h1 data-m="answer"[^>]*>Плотины</);
+      expect(withAnswer).toContain('Лена +500');
+    });
+
+    it('stays plain when the gift brought nothing', () => {
+      const html = render([given(0)], '');
+      expect(html).toMatch(/<h1 data-m="answer"[^>]*>No points</);
+      expect(layer(html, 'answer-slide')).not.toContain(LENA);
+    });
+  });
+
   it('uses its own texts in the warm-up', () => {
     const html = render([makeQuestionView({ theme: null, warmUp: true })]);
     expect(html).toContain(svoyakText.en.warmUp.question);

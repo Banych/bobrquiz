@@ -156,6 +156,38 @@ describe('playMotion', () => {
     }
   );
 
+  it('grows a surprise out of its key, then moves its parts', () => {
+    reduceMotion(false);
+    const names = ['special', 'special-icon', 'special-name', 'special-rule'];
+    const [slide, ...inside] = names.map((m) => makeElement({ m }));
+    const board = makeElement({ cell: '0.1' });
+    const root = makeElement({}, [board, slide, ...inside]);
+    playMotion(asElement(root), {
+      kind: 'special',
+      cell: { theme: 0, cell: 1 },
+    });
+    for (const part of [board, slide, ...inside])
+      expect(part.animate).toHaveBeenCalledOnce();
+  });
+
+  it('counts the score of the robbed player down too', () => {
+    reduceMotion(false);
+    const lena = makeSeat('100');
+    const mishaScore = makeElement({ m: 'score' }, [], '−100');
+    const misha = makeElement({ seat: 'misha' }, [mishaScore]);
+    playMotion(asElement(makeElement({}, [lena.seat, misha])), {
+      kind: 'right',
+      seatId: 'lena',
+      from: 0,
+      to: 100,
+      robbed: { seatId: 'misha', from: 0, to: -100 },
+    });
+    expect([lena.number.textContent, mishaScore.textContent]).toEqual([
+      '0',
+      '0',
+    ]);
+  });
+
   it('survives a screen without the parts it moves', () => {
     reduceMotion(false);
     const root = asElement(makeElement());

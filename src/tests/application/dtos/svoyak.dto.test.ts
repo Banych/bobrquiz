@@ -32,6 +32,10 @@ const publicView = {
     revealed: false,
     warmUp: false,
     slowed: null,
+    special: null,
+    intro: false,
+    robbed: null,
+    gift: null,
   },
 };
 
@@ -71,6 +75,7 @@ describe('svoyak view schemas', () => {
       moving: [],
       slowLastWinner: false,
       hasAnswerLink: false,
+      giftPoints: null,
     };
     expect(TvViewSchema.safeParse(tv).success).toBe(false);
     expect(RemoteViewSchema.safeParse(remote).success).toBe(false);
@@ -90,8 +95,10 @@ const ACTIONS: { [T in HostAction['type']]: Extract<HostAction, { type: T }> } =
     openCell: { type: 'openCell', theme: 0, cell: 2 },
     warmUp: { type: 'warmUp' },
     setSlowLastWinner: { type: 'setSlowLastWinner', on: true },
+    showQuestion: { type: 'showQuestion' },
     openBuzzer: { type: 'openBuzzer' },
     judge: { type: 'judge', correct: false },
+    giveGift: { type: 'giveGift', give: true },
     nobodyKnows: { type: 'nobodyKnows' },
     backToBoard: { type: 'backToBoard' },
     playClip: { type: 'playClip' },
@@ -119,6 +126,8 @@ describe('HostActionSchema', () => {
       'a score below minus a million',
       { ...ACTIONS.setScore, score: -1_000_001 },
     ],
+    ['a gift that is neither given nor not', { type: 'giveGift' }],
+    ['points the remote names', { ...ACTIONS.giveGift, give: 500 }],
     ['half a point', { ...ACTIONS.setScore, score: 0.5 }],
     ['a negative cell', { ...ACTIONS.openCell, cell: -1 }],
     ['an unknown language', { ...ACTIONS.setTvLanguage, language: 'de' }],

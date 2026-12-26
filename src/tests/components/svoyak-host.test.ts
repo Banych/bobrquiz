@@ -8,7 +8,9 @@ import { GamesScreen } from '@components/svoyak/games-screen';
 import { ALERT, KeyButton } from '@components/svoyak/key-button';
 import { PackEditor } from '@components/svoyak/pack-editor';
 import { PackProblems } from '@components/svoyak/pack-problems';
+import { PackTypeBox } from '@components/svoyak/pack-type-box';
 import { RemoteScreen } from '@components/svoyak/remote-screen';
+import { svoyakText } from '@lib/svoyak-text';
 import { makeQuestionView, makeView } from '../lib/svoyak-fixtures';
 
 const LENA = '#ffab9f';
@@ -45,6 +47,7 @@ const remote = (
     slowLastWinner: false,
     clip: null,
     hasAnswerLink: false,
+    giftPoints: null,
     ...over,
   } satisfies RemoteView;
   return renderToStaticMarkup(
@@ -107,6 +110,36 @@ describe('the remote', () => {
       new RegExp(`<p style="--pc:${LENA}"[^>]*>Отвечает Лена</p>`)
     );
     expect(html).toContain('Плотины');
+  });
+
+  describe('with a special cell', () => {
+    it('shows the question after its surprise', () => {
+      const html = remote(makeQuestionView({ special: 'double', intro: true }));
+      expect(html).toContain('Right and wrong both count double');
+      expect(html).toContain('Что строят бобры?');
+      expect(keyOf(html, 'Show question')).not.toBe('');
+      expect(keyOf(html, 'Open buzzer')).toBe('');
+      expect(keyOf(html, 'Nobody knows')).toBe('');
+    });
+
+    it('gives a gift or not, with no buzzer', () => {
+      const html = remote(
+        makeQuestionView({ special: 'bonus' }, { chooser: 'lena' }),
+        { giftPoints: -300, answer: '' }
+      );
+      expect(html).toContain('Лена −300');
+      expect(keyOf(html, 'Give points')).toContain('bg-pine-good');
+      expect(keyOf(html, 'No points')).not.toBe('');
+      expect(html).not.toContain('Right answer');
+      expect(keyOf(html, 'Open buzzer')).toBe('');
+    });
+
+    it('cannot give a gift to nobody', () => {
+      const view = makeQuestionView({ special: 'bonus' }, { chooser: null });
+      const html = remote(view, { giftPoints: 500 });
+      expect(keyOf(html, 'Give points')).toContain('disabled=""');
+      expect(keyOf(html, 'No points')).not.toContain('disabled=""');
+    });
   });
 
   describe('with a clip', () => {
@@ -216,6 +249,40 @@ describe('the light screens', () => {
     expect(good).not.toContain('destructive)');
     expect(bad).toContain('has a mistake');
     expect(bad).toContain('[--side:var(--destructive)]');
+  });
+
+  it('mark a special cell in the grid, and offer its kind', () => {
+    const themes = [
+      { name: 'Beavers', cells: [{ ...cell, type: 'thief' as const }] },
+    ];
+    const savedContent = { ...pack, rounds: [{ name: 'Round 1', themes }] };
+    const html = renderToStaticMarkup(
+      createElement(PackEditor, {
+        packId: 'p',
+        savedContent,
+        savedClips: { clips: [], usedBytes: 0 },
+        initialLanguage: 'en',
+      })
+    );
+    expect(html).toContain('aria-label="Beavers, 100, Beaver Thief"');
+  });
+
+  it.each([
+    ['normal', undefined, []],
+    ['bonus', undefined, ['The points go to', 'Empty means the price: 100']],
+    ['bonus', -50, ['value="-50"']],
+    ['double', undefined, ['both count double']],
+  ] as const)('ask for what a %s cell needs (%s)', (type, points, parts) => {
+    const html = renderToStaticMarkup(
+      createElement(PackTypeBox, {
+        cell: { ...cell, type, points },
+        onChange: () => undefined,
+        text: svoyakText.en,
+      })
+    );
+    expect(html).toContain('Kind of question');
+    for (const part of parts) expect(html).toContain(part);
+    expect(html.includes('Points of the gift')).toBe(type === 'bonus');
   });
 
   it('list the mistakes in red', () => {

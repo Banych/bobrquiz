@@ -118,7 +118,8 @@ export function TvPhase({
       return (
         <>
           {/* The key that the question grows out of */}
-          {show.moment?.kind === 'open' && show.before?.phase === 'board' ? (
+          {(show.moment?.kind === 'open' || show.moment?.kind === 'special') &&
+          show.before?.phase === 'board' ? (
             <div aria-hidden>
               <TvBoard game={show.before} text={text} />
             </div>

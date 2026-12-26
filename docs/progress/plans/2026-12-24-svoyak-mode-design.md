@@ -143,6 +143,15 @@ English and Russian. Only «Бобр в мешке» is Vlad's wording; the othe
 - After a special question the seat that answered correctly chooses next; otherwise, and after
   Beaver's Gift and Everyone Writes, the chooser stays.
 
+Built on 2026-12-26: Double, Beaver Thief and Beaver's Gift. The rest still stop a pack as "cannot be
+played yet". Decided while building:
+
+- "Show question" is a step of its own for Undo: one tap brings the surprise back.
+- The TV gets the question's text, and a clip starts, only after "Show question". A touch during the
+  surprise is not an early press.
+- A gift without `points` in the pack brings the cell's price. After a gift the board waits for the
+  host's tap, as after "Nobody knows".
+
 Details, all proposed:
 
 - **Beaver Thief:** the leader is the highest score among the *other* players, so a leader who

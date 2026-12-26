@@ -14,6 +14,17 @@ export type CellType =
   | 'swap'
   | 'flip';
 
+/** The special cells that can be played so far; the rest stop a pack. */
+export const SPECIAL_TYPES = [
+  'bonus',
+  'double',
+  'thief',
+] as const satisfies readonly CellType[];
+export type SpecialType = (typeof SPECIAL_TYPES)[number];
+
+export const specialOf = (type: CellType): SpecialType | null =>
+  SPECIAL_TYPES.find((special) => special === type) ?? null;
+
 /** Shown with the right answer; `from` and `to` are seconds of a video. */
 export type AnswerLink = { url: string; from?: number; to?: number };
 
@@ -27,6 +38,7 @@ export type PackCell = {
   answer: string;
   /** For the host only. */
   note?: string;
+  /** What a gift (`bonus`) brings, also less than 0; its price when missing. */
   points?: number;
   clip?: ClipRef;
   answerClip?: ClipRef;
@@ -55,6 +67,9 @@ export type PackContent = {
   rounds: PackRound[];
   supergame?: { themes: SupergameTheme[] };
 };
+
+export const giftPoints = ({ points, price }: PackCell): number =>
+  points ?? price;
 
 export const PACK_PROBLEM_CODES = [
   'notJson',
@@ -138,7 +153,7 @@ const cellProblems = (place: PackPlace, cell: PackCell): PackProblem[] => {
   if (!isPrice(cell.price)) {
     problems.push({ place, code: 'badPrice', limit: MAX_PRICE });
   }
-  if (cell.type !== 'normal') {
+  if (cell.type !== 'normal' && !specialOf(cell.type)) {
     problems.push({ place, code: 'notSupportedYet', detail: cell.type });
   }
   if (!cell.question.trim()) problems.push({ place, code: 'questionMissing' });

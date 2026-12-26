@@ -309,6 +309,130 @@ test('a game from joining to the final table', async ({
   for (const phone of Object.values(phones)) await phone.context().close();
 });
 
+test('a double price, a thief and a gift, with their surprises', async ({
+  browser,
+  context,
+  page: remote,
+}) => {
+  test.setTimeout(240_000);
+
+  const cells = [
+    { price: 100, type: 'double', question: 'Question 1', answer: 'Answer 1' },
+    { price: 200, type: 'thief', question: 'Question 2', answer: 'Answer 2' },
+    { price: 300, type: 'bonus', question: 'Sing a song', points: -50 },
+  ];
+  const rounds = [{ name: 'Round 1', themes: [{ name: 'Beavers', cells }] }];
+  const { request } = remote;
+  const saved = await request.post('/api/svoyak/packs', {
+    data: { json: JSON.stringify({ title: 'E2E special', rounds }) },
+  });
+  expect(saved.status(), await saved.text()).toBe(200);
+  packId = ((await saved.json()) as { packId: string }).packId;
+  const created = await request.post('/api/svoyak/games', {
+    data: { packId, tvLanguage: 'en' },
+  });
+  expect(created.status(), await created.text()).toBe(200);
+  const { gameId } = (await created.json()) as { gameId: string };
+
+  const tv = await context.newPage();
+  await recordShow(tv);
+  await tv.goto(`/host/svoyak/${gameId}/tv`);
+  await untilInteractive(button(tv, 'Start the show'));
+  await button(tv, 'Start the show').click();
+  const code = await tv.getByRole('heading', { level: 1 }).innerText();
+  await remote.goto(`/host/svoyak/${gameId}/remote`);
+  const ann = await openPhone(browser, code, 'Ann', 'en-US');
+  const bob = await openPhone(browser, code, 'Bob', 'en-US');
+  await remote.getByRole('combobox', { name: 'Who chooses' }).click();
+  await remote.getByRole('option', { name: 'Ann' }).click();
+  await button(remote, 'Start the game').click();
+  await expect(tv.getByText('Ann chooses')).toBeVisible();
+  await expectPlayed(tv, 'key');
+
+  const special = slide(tv, 'special');
+  const question = slide(tv, 'question');
+  const answer = slide(tv, 'answer-slide');
+  const answers = async (phone: Page, name: string, verdict: string) => {
+    await expect(roundKey(phone)).toHaveText('Press');
+    await area(phone).click();
+    await expect(tv.getByTestId('svoyak-winner')).toHaveText(name);
+    await button(remote, verdict).click();
+  };
+
+  // Double: the surprise comes alone, and a touch during it blocks nobody
+  await button(remote, 'Beavers, 100').click();
+  await expect(special).toContainText('Right and wrong both count double');
+  await expect(question).toHaveCount(0);
+  await expectPlayed(tv, 'special', 'special-name', 'tone 554');
+  await expect(area(bob)).toContainText('Double');
+  await area(bob).dispatchEvent('pointerdown');
+  await expect(button(remote, 'Open buzzer')).toHaveCount(0);
+  await button(remote, 'Show question').click();
+  await expect(question).toContainText('Question 1');
+  await expect(question).toContainText('Beavers · 200 · Double');
+  await expect(area(bob)).toContainText('Press when the button lights up');
+  await button(remote, 'Open buzzer').click();
+  await answers(bob, 'Bob', 'Wrong');
+  await expect(scoreOn(question, 'Bob')).toHaveText('−200');
+  await answers(ann, 'Ann', 'Correct');
+  await button(remote, 'Stay').click();
+  await expect(answer).toContainText('Ann +200');
+  await button(remote, 'Back to the board').click();
+
+  // The thief: wrong costs the price only, right robs the leader; both undone
+  await button(remote, 'Beavers, 200').click();
+  await expect(special).toContainText('Beaver Thief');
+  await button(remote, 'Show question').click();
+  await button(remote, 'Open buzzer').click();
+  await answers(bob, 'Bob', 'Wrong');
+  await expect(scoreOn(question, 'Bob')).toHaveText('−400');
+  await expect(scoreOn(question, 'Ann')).toHaveText('200');
+  await button(remote, 'Undo').click();
+  await expect(tv.getByTestId('svoyak-winner')).toHaveText('Bob');
+  await button(remote, 'Correct').click();
+  await button(remote, 'Stay').click();
+  await expect(answer).toContainText('Bob +200 · Ann −200');
+  await expect(scoreOn(answer, 'Bob')).toHaveText('0');
+  await expect(scoreOn(answer, 'Ann')).toHaveText('0');
+  await expect(area(ann)).toContainText('The beaver robbed you');
+  await expect(area(bob)).toContainText('+200');
+  await button(remote, 'Undo').click();
+  await expect(tv.getByTestId('svoyak-winner')).toHaveText('Bob');
+  await expect(scoreOn(slide(tv, 'press'), 'Ann')).toHaveText('200');
+  await button(remote, 'Correct').click();
+  await button(remote, 'Stay').click();
+  await expect(answer).toContainText('Bob +200 · Ann −200');
+  await button(remote, 'Back to the board').click();
+  await expect(tv.getByText('Bob chooses')).toBeVisible();
+
+  // The gift: no buzzer; Undo takes back the question, then the points
+  await button(remote, 'Beavers, 300').click();
+  await expect(special).toContainText('Beaver’s Gift');
+  await button(remote, 'Show question').click();
+  await expect(question).toContainText('Sing a song');
+  await button(remote, 'Undo').click();
+  await expect(special).toContainText('Beaver’s Gift');
+  await button(remote, 'Show question').click();
+  await expect(area(bob)).toContainText('A gift for you');
+  await expect(area(ann)).toContainText('For Bob');
+  await expect(remote.getByText('Bob −50')).toBeVisible();
+  await expect(button(remote, 'Open buzzer')).toHaveCount(0);
+  await button(remote, 'Give points').click();
+  await expect(slide(tv, 'answer')).toHaveText('Bob −50');
+  await expect(scoreOn(answer, 'Bob')).toHaveText('−50');
+  await expect(area(bob)).toContainText('−50');
+  await button(remote, 'Undo').click();
+  await expect(scoreOn(question, 'Bob')).toHaveText('0');
+  await button(remote, 'No points').click();
+  await expect(slide(tv, 'answer')).toHaveText('No points');
+  await button(remote, 'Back to the board').click();
+  await expect(
+    tv.getByRole('heading', { name: 'The round is over' })
+  ).toBeVisible();
+
+  for (const phone of [ann, bob]) await phone.context().close();
+});
+
 /** Uploads a fixture as the pack editor does, and answers the clip's id. */
 const addClip = async (
   { request }: Page,

@@ -1,4 +1,8 @@
-import type { Language, SvoyakErrorCode } from '@application/dtos/svoyak.dto';
+import type {
+  Language,
+  SpecialType,
+  SvoyakErrorCode,
+} from '@application/dtos/svoyak.dto';
 import type {
   PackPlace,
   PackProblem,
@@ -30,6 +34,8 @@ type ProblemTexts = Record<
   (detail?: string, limit?: number) => string
 >;
 
+type SpecialTexts = Record<SpecialType, { name: string; rule: string }>;
+
 const en = {
   gameName: 'Svoyak',
   loading: 'Loading…',
@@ -45,6 +51,20 @@ const en = {
     question: 'Which animal builds dams across rivers?',
     answer: 'The beaver',
   },
+
+  /** What kind of cell was opened: its name, and what it changes. */
+  special: {
+    bonus: {
+      name: 'Beaver’s Gift',
+      rule: 'The points go to the player who chose',
+    },
+    double: { name: 'Double', rule: 'Right and wrong both count double' },
+    thief: {
+      name: 'Beaver Thief',
+      rule: 'A right answer takes its points from the leader',
+    },
+  } satisfies SpecialTexts as SpecialTexts,
+  noPoints: 'No points',
 
   join: {
     title: 'Join the game',
@@ -86,6 +106,9 @@ const en = {
     answerShown: 'The answer is on the TV',
     right: 'Correct',
     wrong: 'Wrong',
+    giftForYou: 'A gift for you',
+    giftFor: (name: string) => `For ${name}`,
+    robbed: 'The beaver robbed you',
     yourTurn: 'Your turn',
     yourTurnDetail: 'Say a theme and a price',
     chooses: (name: string) => `${name} chooses`,
@@ -135,6 +158,8 @@ const en = {
     question: 'Question',
     rightAnswer: 'Right answer',
     note: 'Note for the host',
+    showQuestion: 'Show question',
+    givePoints: 'Give points',
     openBuzzer: 'Open buzzer',
     buzzerOpen: 'The buzzer is open',
     nobodyKnows: 'Nobody knows',
@@ -197,6 +222,12 @@ const en = {
     removeQuestionsDetail: 'Its questions go with it',
     pickCell: 'Pick a price to edit its question',
     price: 'Price',
+    type: 'Kind of question',
+    normal: 'Normal',
+    points: 'Points of the gift, plus or minus',
+    noPointsYet: (price: number) => `Empty means the price: ${price}`,
+    badPoints: (limit: number) =>
+      `Not used: a whole number up to ${limit} is needed`,
     question: 'Question',
     checked: 'I checked the facts',
     isChecked: 'checked',
@@ -401,6 +432,22 @@ const ru: SvoyakText = {
     answer: 'Бобр',
   },
 
+  special: {
+    bonus: {
+      name: 'Подарок от бобра',
+      rule: 'Очки получает тот, кто выбирал',
+    },
+    double: {
+      name: 'Двойная цена',
+      rule: 'Верно и неверно считаются вдвойне',
+    },
+    thief: {
+      name: 'Бобр-воришка',
+      rule: 'За верный ответ очки заберут у лидера',
+    },
+  },
+  noPoints: 'Без очков',
+
   join: {
     title: 'Войти в игру',
     code: 'Код игры',
@@ -441,6 +488,9 @@ const ru: SvoyakText = {
     answerShown: 'Ответ на экране',
     right: 'Верно',
     wrong: 'Неверно',
+    giftForYou: 'Подарок тебе',
+    giftFor: (name) => `Получает ${name}`,
+    robbed: 'Бобр тебя обокрал',
     yourTurn: 'Твой ход',
     yourTurnDetail: 'Назови тему и цену',
     chooses: (name) => `Выбирает ${name}`,
@@ -490,6 +540,8 @@ const ru: SvoyakText = {
     question: 'Вопрос',
     rightAnswer: 'Правильный ответ',
     note: 'Заметка для ведущего',
+    showQuestion: 'Показать вопрос',
+    givePoints: 'Дать очки',
     openBuzzer: 'Открыть кнопки',
     buzzerOpen: 'Кнопки открыты',
     nobodyKnows: 'Никто не знает',
@@ -552,6 +604,11 @@ const ru: SvoyakText = {
     removeQuestionsDetail: 'Вопросы удалятся вместе с названием',
     pickCell: 'Нажми на цену, чтобы изменить вопрос',
     price: 'Цена',
+    type: 'Вид вопроса',
+    normal: 'Обычный',
+    points: 'Очки за подарок, плюс или минус',
+    noPointsYet: (price) => `Пусто: столько, сколько цена, ${price}`,
+    badPoints: (limit) => `Не считается: нужно целое число до ${limit}`,
     question: 'Вопрос',
     checked: 'Факты проверены',
     isChecked: 'проверено',

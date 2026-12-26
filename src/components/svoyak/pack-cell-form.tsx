@@ -23,6 +23,7 @@ import { LIGHT_CARD, LIGHT_FIELD } from './key-button';
 import { PackClipBox } from './pack-clip-box';
 import { PackLinkBox } from './pack-link-box';
 import { PackTvPreview } from './pack-tv-preview';
+import { PackTypeBox } from './pack-type-box';
 
 type PackCellFormProps = {
   cell: Cell;
@@ -50,7 +51,8 @@ export function PackCellForm({
   onRemove,
   language,
 }: PackCellFormProps) {
-  const { packs, cancel } = svoyakText[language];
+  const text = svoyakText[language];
+  const { packs, cancel } = text;
   const id = useId();
   const { price, question, answer, note = '', checked = false } = cell;
   const heading = `${themeName} · ${price || '?'}`;
@@ -64,11 +66,11 @@ export function PackCellForm({
       language={language}
     />
   );
-  const preview = (field: ClipField, label: string, text: string) => (
+  const preview = (field: ClipField, label: string, shown: string) => (
     <PackTvPreview
       label={label}
       heading={heading}
-      question={text}
+      question={shown}
       clip={packClips.clips.find(({ id }) => id === cell[field]?.id)}
       clipRef={cell[field]}
       link={
@@ -107,6 +109,7 @@ export function PackCellForm({
           )}
         />
       </div>
+      <PackTypeBox cell={cell} onChange={onChange} text={text} />
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-question`}>{packs.question}</Label>
         <Textarea

@@ -155,13 +155,17 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
         )
       );
       break;
+    case 'special':
     case 'open': {
       const key =
         moment.cell &&
         root.querySelector<HTMLElement>(
           `[data-cell="${moment.cell.theme}.${moment.cell.cell}"]`
         );
-      const question = part(root, 'question');
+      const opened = part(
+        root,
+        moment.kind === 'special' ? 'special' : 'question'
+      );
       if (key) {
         const from = insetTo(screen, key.getBoundingClientRect());
         move(
@@ -170,7 +174,7 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
           { duration: 120, fill: 'both' }
         );
         move(
-          question,
+          opened,
           [
             { clipPath: from },
             { clipPath: 'inset(0px 0px 0px 0px round 0px)' },
@@ -178,7 +182,23 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
           { duration: 420, delay: 120, easing: OUT }
         );
       } else {
-        enter(question, { opacity: 0 }, { duration: 250 });
+        enter(opened, { opacity: 0 }, { duration: 250 });
+      }
+      if (moment.kind === 'special') {
+        move(
+          part(root, 'special-icon'),
+          [0, -5, 5, -4, 3, 0].map((turn) => ({
+            transform: `rotate(${turn}deg)`,
+          })),
+          { duration: 620, delay: 300 }
+        );
+        ['special-name', 'special-rule'].forEach((name, index) =>
+          enter(
+            part(root, name),
+            { transform: 'translateY(5vmin)', opacity: 0 },
+            { duration: 320, delay: 600 + index * 180, easing: OUT }
+          )
+        );
       }
       break;
     }
@@ -210,6 +230,7 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
         { duration: 320, easing: POP }
       );
       break;
+    case 'gift':
     case 'right': {
       const seat = seatIn(root, moment.seatId);
       enter(
@@ -227,7 +248,11 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
         { duration: 800, easing: OUT }
       );
       countScore(seat, moment.from, moment.to);
-      confetti(26);
+      if (moment.kind === 'right' && moment.robbed) {
+        const { seatId, from, to } = moment.robbed;
+        countScore(seatIn(root, seatId), from, to);
+      }
+      if (moment.to > moment.from) confetti(26);
       break;
     }
     case 'wrong':

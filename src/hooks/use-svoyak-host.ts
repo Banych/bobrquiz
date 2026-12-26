@@ -46,7 +46,8 @@ const keptClip = (
   next: PublicView
 ): OpenClip | null =>
   isSameQuestion(shown.public, next) &&
-  shown.public.question?.revealed === next.question?.revealed
+  shown.public.question?.revealed === next.question?.revealed &&
+  shown.public.question?.intro === next.question?.intro
     ? shown.clip
     : null;
 
@@ -91,6 +92,7 @@ export const remoteWithPublic = (
     slowLastWinner: shown.slowLastWinner,
     clip: keptClip(shown, next),
     hasAnswerLink: same && shown.hasAnswerLink,
+    giftPoints: same ? shown.giftPoints : null,
   };
 };
 

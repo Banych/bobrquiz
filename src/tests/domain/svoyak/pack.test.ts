@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   describeProblem,
   packProblems,
+  SPECIAL_TYPES,
   type PackCell,
   type PackProblem,
 } from '@domain/svoyak/pack';
@@ -38,9 +39,23 @@ describe('packProblems', () => {
   });
 
   it('does not ask for the answer of a bonus cell', () => {
-    const problems = packProblems(packWith({ type: 'bonus', answer: '' }));
-    expect(problems.map(({ code }) => code)).toEqual(['notSupportedYet']);
+    expect(packProblems(packWith({ type: 'bonus', answer: '' }))).toEqual([]);
+    expect(packProblems(packWith({ type: 'bonus', question: '' }))).toEqual([
+      expect.objectContaining({ code: 'questionMissing' }),
+    ]);
   });
+
+  it.each(SPECIAL_TYPES)('lets a %s cell be played', (type) =>
+    expect(packProblems(packWith({ type }))).toEqual([])
+  );
+
+  it.each(['cat', 'all', 'melt', 'swap', 'flip'] as const)(
+    'does not know yet how to play a %s cell',
+    (type) =>
+      expect(packProblems(packWith({ type }))).toEqual([
+        expect.objectContaining({ code: 'notSupportedYet', detail: type }),
+      ])
+  );
 
   it.each([0, -100, 10.5, 100_001])('refuses the price %d', (price) => {
     expect(packProblems(packWith({ price }))).toEqual([

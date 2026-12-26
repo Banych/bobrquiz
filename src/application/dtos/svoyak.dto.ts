@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SPECIAL_TYPES } from '@domain/svoyak/pack';
 import type { HostAction } from '@domain/svoyak/state';
 import { PlayerNameSchema } from './player.dto';
 
@@ -8,6 +9,7 @@ export {
   SvoyakError,
   type SvoyakErrorCode,
 } from '@domain/svoyak/error';
+export type { SpecialType } from '@domain/svoyak/pack';
 export {
   MAX_SEATS,
   type HostAction,
@@ -32,7 +34,7 @@ export const PublicSeatSchema = z.object({
 
 /**
  * What everybody may know: broadcast, and shown on the phones. It never holds
- * a question, an answer or the type of a cell.
+ * a question, an answer or the type of a cell that is not open yet.
  */
 export const PublicViewSchema = z.object({
   gameId: z.string(),
@@ -73,6 +75,14 @@ export const PublicViewSchema = z.object({
       warmUp: z.boolean(),
       /** The last winner, while the host makes them start later. */
       slowed: z.string().nullable(),
+      /** The kind of the open cell; null when it is a normal one. */
+      special: z.enum(SPECIAL_TYPES).nullable(),
+      /** The TV shows that kind, and the question comes later. */
+      intro: z.boolean(),
+      /** Who lost the price to the right answer. */
+      robbed: z.string().nullable(),
+      /** What a gift brought, once the host has decided; may be 0. */
+      gift: z.object({ seatId: z.string(), points: z.number() }).nullable(),
     })
     .nullable(),
 });
@@ -102,6 +112,7 @@ export const OpenLinkSchema = z.object({
 /** For the owner's TV: the open question, and its answer once revealed. */
 export const TvViewSchema = z.object({
   public: PublicViewSchema,
+  /** Null while the TV shows the surprise of a special cell. */
   questionText: z.string().nullable(),
   answer: z.string().nullable(),
   clip: OpenClipSchema.nullable(),
@@ -136,6 +147,8 @@ export const RemoteViewSchema = z.object({
   clip: OpenClipSchema.nullable(),
   /** The TV will show a link with the answer: the host goes on by hand. */
   hasAnswerLink: z.boolean(),
+  /** What the open gift would bring; null when none is open. */
+  giftPoints: z.number().nullable(),
 });
 
 /**
@@ -171,8 +184,10 @@ export const HostActionSchema = z.discriminatedUnion('type', [
     theme: IndexSchema,
     cell: IndexSchema,
   }),
+  z.object({ type: z.literal('showQuestion') }),
   z.object({ type: z.literal('openBuzzer') }),
   z.object({ type: z.literal('judge'), correct: z.boolean() }),
+  z.object({ type: z.literal('giveGift'), give: z.boolean() }),
   z.object({ type: z.literal('nobodyKnows') }),
   z.object({ type: z.literal('backToBoard') }),
   z.object({ type: z.literal('playClip') }),

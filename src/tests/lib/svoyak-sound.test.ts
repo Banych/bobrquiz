@@ -87,6 +87,10 @@ describe('svoyak sounds', () => {
     expect(soundOf(press)).toBe('press');
     expect(soundOf({ kind: 'buzzer' })).toBe('open');
     expect(soundOf({ kind: 'roundEnd' })).toBe('end');
+    expect(soundOf({ kind: 'special', cell: null })).toBe('special');
+    const gift = { kind: 'gift', seatId: 'lena', from: 100 } as const;
+    expect(soundOf({ ...gift, to: 300 })).toBe('right');
+    expect(soundOf({ ...gift, to: 0 })).toBe('wrong');
     expect(soundOf({ kind: 'reveal' })).toBeNull();
     expect(soundOf({ kind: 'join', seatIds: [] })).toBeNull();
   });
