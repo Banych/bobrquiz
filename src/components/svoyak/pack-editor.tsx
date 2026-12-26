@@ -12,6 +12,7 @@ import {
   readPack,
   type PackContent,
 } from '@application/dtos/svoyak-pack.dto';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
@@ -310,6 +311,22 @@ export function PackEditor({
                   className={SMALL_KEY}
                 />
               </div>
+              <Label className="min-h-11 gap-3 text-base">
+                <Checkbox
+                  checked={current.noMinus ?? false}
+                  onCheckedChange={(value) =>
+                    setContent(
+                      changeRound(content, round, {
+                        noMinus: value === true || undefined,
+                      })
+                    )
+                  }
+                  className="size-6"
+                />
+                <span>
+                  {text.noMinus.name}. {text.noMinus.rule}
+                </span>
+              </Label>
               <PackRoundGrid
                 content={content}
                 round={round}

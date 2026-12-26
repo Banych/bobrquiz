@@ -92,6 +92,20 @@ describe('the TV', () => {
     expect(html).toContain('Код для входа с телефона');
   });
 
+  it('shows the rule of a round only as the round starts', () => {
+    const lobby = makeView({ phase: 'lobby' });
+    const next = makeView({ version: 2, noMinus: true });
+    const html = render([lobby, next], null, 'ru');
+    expect(layer(html, 'rules')).toContain('circle(0)');
+    expect(html).toContain('За неверный ответ очки не снимают');
+    expect(html).toContain('Раунд 1 из 1 · Без минуса');
+    // Without motion the rule is read in the heading
+    expect(html).toMatch(/motion-reduce:not-sr-only[^>]*> За неверный ответ/);
+    expect(layer(render([next]), 'rules')).toBeUndefined();
+    const usual = makeView({ version: 2 });
+    expect(layer(render([lobby, usual]), 'rules')).toBeUndefined();
+  });
+
   it('gives a long list of players the place of the small QR', () => {
     const html = render([makeView({ seats: crowd(30) })]);
     expect(count(html, 'data-m="rank"')).toBe(30);
@@ -295,6 +309,44 @@ describe('the TV', () => {
       const reloaded = render([over], 'Плотины');
       expect(reloaded).toContain('Плотины');
       expect(reloaded).not.toContain('Миша −200');
+    });
+
+    it('names who got the question from the bag, with no colour over it', () => {
+      const given = makeQuestionView({ special: 'cat', answerer: 'lena' });
+      const html = render([given]);
+      expect(html).toContain('Что строят бобры?');
+      expect(html).toContain('Лена answers');
+      expect(html).not.toContain('Press!');
+      expect(layer(html, 'press')).toBeUndefined();
+    });
+
+    it('shows the price as it falls, and as it was at the press', () => {
+      const melt = { special: 'melt' as const, openingId: 'o1', price: 500 };
+      const falling = makeQuestionView({
+        ...melt,
+        leak: { full: 500, ms: 0, openMs: 5000 },
+      });
+      const html = render([falling], null, 'ru');
+      expect(html).toContain('Бобры · 400 · Плотина течёт');
+      const stopped = makeQuestionView(
+        {
+          ...melt,
+          price: 300,
+          winner,
+          leak: { full: 500, ms: 10_000, openMs: 0 },
+        },
+        { version: 2 }
+      );
+      expect(render([falling, stopped], null, 'ru')).toContain('Бобры · 300');
+    });
+
+    it('says in a round without minus that its rule is only half true', () => {
+      const surprise = { special: 'double' as const, intro: true };
+      const rule = 'A wrong answer costs nothing';
+      expect(render([makeQuestionView(surprise)])).not.toContain(rule);
+      expect(render([makeQuestionView(surprise, { noMinus: true })])).toContain(
+        rule
+      );
     });
 
     it('keeps the old score until a gift is shown', () => {

@@ -31,6 +31,15 @@ export function TvBoard({
       <header className="mb-[2vmin] flex items-baseline justify-between gap-[4vmin] text-[3.6vmin] leading-tight">
         <h1 className="shrink-0 text-[4.6vmin] font-black">
           {text.tv.round(game.roundNumber, game.roundCount)}
+          {game.noMinus ? (
+            <>
+              {` · ${text.noMinus.name}`}
+              {/* Without motion the rule never fills the screen */}
+              <span className="sr-only text-[2.8vmin] font-semibold motion-reduce:not-sr-only motion-reduce:block">
+                {` ${text.noMinus.rule}`}
+              </span>
+            </>
+          ) : null}
         </h1>
         {chooser ? (
           <p className="min-w-0 truncate font-semibold">

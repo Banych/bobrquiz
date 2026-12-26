@@ -3,6 +3,7 @@ import { SvoyakError, type SvoyakErrorCode } from '@domain/svoyak/error';
 import {
   initialState,
   mayPress,
+  receiversOf,
   reduce,
   slowedSeat,
   type GameState,
@@ -737,5 +738,280 @@ describe('special cells', () => {
           expect.objectContaining({ code: 'notNow' })
         );
     });
+  });
+
+  describe('the question from the bag', () => {
+    const cells = [
+      { type: 'cat' as const, clip: { id: 'c1' } },
+      { type: 'cat' as const },
+    ];
+    const opened = [start('a'), open(0, 0)];
+    const give = (seatId: string, price = 100): Action => ({
+      type: 'giveQuestion',
+      seatId,
+      price,
+    });
+    const refused = (code: SvoyakErrorCode, ...actions: Action[]) =>
+      expect(() => playSpecial(cells, actions)).toThrow(
+        expect.objectContaining({ code })
+      );
+
+    it('goes to one player, for the price the host has set', () => {
+      const state = playSpecial(cells, [...opened, give('b', 300)]);
+      expect(state.question).toMatchObject({
+        answerer: 'b',
+        price: 300,
+        opening: null,
+        winner: null,
+        clip: { startId: 'o1', playing: true },
+      });
+      expect(state.question).not.toHaveProperty('intro');
+      expect(['a', 'b', 'c'].some((seat) => mayPress(state, seat))).toBe(false);
+    });
+
+    it('right brings the price and the choice, but no later start', () => {
+      const state = playSpecial(cells, [
+        ...opened,
+        give('b', 300),
+        judge(true),
+      ]);
+      expect(state.scores).toEqual({ a: 0, b: 300, c: 0 });
+      expect(state).toMatchObject({ chooser: 'b', lastCorrect: null });
+      expect(state.question?.revealed).toBe(true);
+    });
+
+    it('wrong costs the price and shows the answer at once', () => {
+      const state = playSpecial(cells, [
+        ...opened,
+        give('b', 300),
+        judge(false),
+      ]);
+      expect(state.scores).toEqual({ a: 0, b: -300, c: 0 });
+      expect(state.chooser).toBe('a');
+      expect(state.question).toMatchObject({ revealed: true, opening: null });
+    });
+
+    it('never goes to the chooser, unless nobody else is left', () => {
+      refused('notNow', ...opened, give('a'));
+      const alone = [...opened, remove('b'), remove('c')];
+      expect(receiversOf(playSpecial(cells, alone), ['a', 'b', 'c'])).toEqual([
+        'a',
+      ]);
+      const state = playSpecial(cells, [...alone, give('a'), judge(true)]);
+      expect(state.scores.a).toBe(100);
+    });
+
+    it('can be given only during its surprise, once, to a player', () => {
+      const surprise = playSpecial(cells, opened);
+      expect(receiversOf(surprise, ['a', 'b', 'c'])).toEqual(['b', 'c']);
+      const given = playSpecial(cells, [give('b')], surprise);
+      expect(receiversOf(given, ['a', 'b', 'c'])).toEqual([]);
+      refused('notNow', ...opened, showQuestion);
+      refused('notNow', ...opened, give('b'), give('c'));
+      refused('notNow', start('a'), open(1, 0), give('b'));
+      refused('notNow', start('a'), give('b'));
+      refused('notFound', ...opened, give('z'));
+      refused('notFound', ...opened, remove('b'), give('b'));
+      for (const price of [0, -100, 1.5, 100_001])
+        refused('notNow', ...opened, give('b', price));
+    });
+
+    it('has no buzzer, not even when its clip starts', () => {
+      const state = playSpecial(cells, [...opened, give('b')]);
+      const started: Action = { type: 'clipStarted', startId: 'o1' };
+      expect(playSpecial(cells, [started], state)).toBe(state);
+      refused('notNow', ...opened, give('b'), openBuzzer);
+      refused('notNow', ...opened, give('b'), nobodyKnows);
+      refused('notNow', ...opened, give('b'), judge(false), judge(true));
+    });
+
+    it('comes back to the host when its player is removed', () => {
+      const actions = [...opened, give('b', 300), remove('b')];
+      const state = playSpecial(cells, actions);
+      expect(state.question).toMatchObject({ intro: true, price: 100 });
+      expect(state.question).not.toHaveProperty('answerer');
+      expect(state.question).not.toHaveProperty('clip');
+      expect(playSpecial(cells, [give('c')], state).question?.answerer).toBe(
+        'c'
+      );
+      const over = playSpecial(cells, [
+        ...opened,
+        give('b'),
+        judge(false),
+        remove('b'),
+      ]);
+      expect(over.question?.revealed).toBe(true);
+    });
+
+    it('stays where it is when somebody else is removed', () => {
+      const actions = [...opened, give('b'), remove('c'), remove('a')];
+      const state = playSpecial(cells, actions);
+      expect(state.question?.answerer).toBe('b');
+      expect(state.chooser).toBe('b');
+    });
+  });
+
+  describe('the leaky dam', () => {
+    const cells = [{ price: 500, type: 'melt' as const }];
+    const pressed = (seatId: string, reactionMs: number, openingId = 'o1') =>
+      ({ type: 'pressWon', openingId, seatId, reactionMs }) as const;
+
+    it('starts at its whole price', () => {
+      expect(playSpecial(cells, asked).question).toMatchObject({
+        price: 500,
+        melt: { full: 500, ms: 0 },
+      });
+    });
+
+    it.each([
+      [4999, 500],
+      [5000, 400],
+      [60_000, 100],
+    ])('after %i ms it is worth %i, right or wrong', (ms, price) => {
+      const state = playSpecial(cells, [...asked, pressed('b', ms)]);
+      expect(state.question?.price).toBe(price);
+      expect(playSpecial(cells, [judge(true)], state).scores.b).toBe(price);
+      expect(playSpecial(cells, [judge(false)], state).scores.b).toBe(-price);
+    });
+
+    it('goes on from where it stopped, never back up', () => {
+      const wrong = playSpecial(cells, [
+        ...asked,
+        pressed('b', 6000),
+        judge(false),
+      ]);
+      expect(wrong.question).toMatchObject({
+        price: 400,
+        melt: { full: 500, ms: 6000 },
+      });
+      const next = playSpecial(cells, [pressed('c', 4500, 'o2')], wrong);
+      expect(next.question?.price).toBe(300);
+      expect(playSpecial(cells, [judge(true)], next).scores).toEqual({
+        a: 0,
+        b: -400,
+        c: 300,
+      });
+    });
+
+    it.each([
+      // The buzzer opened at 1000; an honest phone may be a little behind
+      [4000, 1000 + 6500, 500],
+      [1000, 1000 + 20_000, 200],
+      [80, 1000 + 60_000, 100],
+      [12_000, 1000 + 12_000, 300],
+    ])('a time of %i ms that arrives at %i is worth %i', (ms, at, price) => {
+      const press = { ...pressed('b', ms), arrivedAt: at };
+      const state = playSpecial(cells, [...asked, press]);
+      expect(state.question?.price).toBe(price);
+      expect(state.question?.winner?.reactionMs).toBe(ms);
+    });
+
+    it('stays low when the last one who could press is removed', () => {
+      const content = makePack();
+      Object.assign(content.rounds[0].themes[0].cells[0], cells[0]);
+      const state = playSpecial(cells, [
+        ...asked,
+        pressed('b', 6000),
+        judge(false),
+        remove('a'),
+      ]);
+      const ctx = { ...makeContext(), content, now: 1000 + 9500 };
+      const over = reduce(state, { type: 'removeSeat', seatId: 'c' }, ctx);
+      expect(over.question).toMatchObject({ price: 200, revealed: true });
+    });
+
+    it('goes on also after its winner was removed', () => {
+      const state = playSpecial(cells, [
+        ...asked,
+        pressed('b', 6000),
+        remove('b'),
+      ]);
+      expect(state.question).toMatchObject({
+        price: 400,
+        winner: null,
+        opening: { id: 'o2' },
+      });
+    });
+
+    it('keeps the price everybody saw when nobody knows', () => {
+      const content = makePack();
+      Object.assign(content.rounds[0].themes[0].cells[0], cells[0]);
+      const state = playSpecial(cells, asked);
+      const ctx = { ...makeContext(), content, now: 1000 + 11_000 };
+      const over = reduce(state, nobodyKnows as HostAction, ctx);
+      expect(over.question).toMatchObject({ price: 300, revealed: true });
+      expect(over.scores).toEqual({ a: 0, b: 0, c: 0 });
+    });
+  });
+});
+
+describe('a round without minus', () => {
+  const playFree = (
+    actions: Action[],
+    cell: Partial<PackCell> = {}
+  ): GameState => {
+    const content = makePack(2);
+    content.rounds[0].noMinus = true;
+    Object.assign(content.rounds[0].themes[0].cells[0], cell);
+    const ctx = { ...makeContext(), content };
+    return actions.reduce(
+      (state, action) => reduce(state, action, ctx),
+      initialState
+    );
+  };
+  const zero = { a: 0, b: 0, c: 0 };
+
+  it('takes nothing for a wrong answer, and goes on as usual', () => {
+    const state = playFree([...open100, won('b'), judge(false)]);
+    expect(state.scores).toEqual(zero);
+    expect(mayPress(state, 'b')).toBe(false);
+    expect(mayPress(state, 'c')).toBe(true);
+    const right = playFree([...open100, won('b'), judge(true)]);
+    expect(right.scores.b).toBe(100);
+  });
+
+  it.each(['double', 'thief', 'melt'] as const)(
+    'takes nothing in a %s cell either',
+    (type) => {
+      const show: Action = { type: 'showQuestion' };
+      const asked = [start('a'), open(0, 0), show, openBuzzer];
+      const state = playFree([...asked, won('b'), judge(false)], { type });
+      expect(state.scores).toEqual(zero);
+    }
+  );
+
+  it('takes nothing for a question from the bag', () => {
+    const given: Action = { type: 'giveQuestion', seatId: 'b', price: 100 };
+    const state = playFree([start('a'), open(0, 0), given, judge(false)], {
+      type: 'cat',
+    });
+    expect(state.scores).toEqual(zero);
+    expect(state.question?.revealed).toBe(true);
+  });
+
+  it('still counts a gift with minus points', () => {
+    const state = playFree(
+      [
+        start('a'),
+        open(0, 0),
+        { type: 'showQuestion' },
+        { type: 'giveGift', give: true },
+      ],
+      { type: 'bonus', points: -300 }
+    );
+    expect(state.scores.a).toBe(-300);
+  });
+
+  it('is over with its round', () => {
+    const state = playFree([
+      start('a'),
+      { type: 'endRound' },
+      { type: 'nextRound' },
+      open(0, 0),
+      openBuzzer,
+      won('b'),
+      judge(false),
+    ]);
+    expect(state.scores.b).toBe(-100);
   });
 });

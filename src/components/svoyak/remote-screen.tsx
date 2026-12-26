@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import type {
-  HostAction,
-  Language,
-  OpenClip,
-  PublicSeat,
-  PublicView,
-  RemoteView,
-  SeatChange,
+import {
+  MAX_PRICE,
+  type HostAction,
+  type Language,
+  type OpenClip,
+  type PublicSeat,
+  type PublicView,
+  type RemoteView,
+  type SeatChange,
 } from '@application/dtos/svoyak.dto';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -20,6 +21,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useAutoReturn } from '@hooks/use-auto-return';
+import { useMeltedPrice } from '@hooks/use-melted-price';
 import { usePageTitle, useSvoyakLanguage } from '@hooks/use-svoyak-language';
 import { useSvoyakActions, useSvoyakRemote } from '@hooks/use-svoyak-host';
 import { useWakeLock } from '@hooks/use-wake-lock';
@@ -110,6 +112,13 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
           label={text.deviceLanguage}
         />
       </header>
+
+      {game.noMinus && game.phase !== 'finished' ? (
+        <p>
+          <span className="font-black">{text.noMinus.name}. </span>
+          {text.noMinus.rule}
+        </p>
+      ) : null}
 
       {game.phase === 'lobby' ? <Lobby {...controls} /> : null}
       {game.phase === 'board' ? <Board {...controls} /> : null}
@@ -485,17 +494,21 @@ function Question({
   children,
 }: Controls & { view: RemoteView; children: ReactNode }) {
   const { question } = game;
+  const price = useMeltedPrice(question);
   if (!question) return null;
   const seatOf = (seatId: string | null | undefined) =>
     game.seats.find(({ id }) => id === seatId);
   const winner = seatOf(question.winner?.seatId);
+  /** Also who got a question from the bag, without a press. */
+  const answering =
+    winner ?? (question.revealed ? undefined : seatOf(question.answerer));
   const chooser = seatOf(game.chooser);
   const { warmUp } = question;
   const special = question.special && text.special[question.special];
   const shown = warmUp
     ? text.warmUp
     : {
-        title: `${question.theme} · ${question.price}`,
+        title: `${question.theme} · ${price}`,
         question: view.questionText,
         answer: view.answer,
       };
@@ -554,16 +567,16 @@ function Question({
         <ClipKeys clip={view.clip} text={text} busy={busy} run={run} />
       ) : null}
 
-      {winner ? (
+      {answering ? (
         <>
           <p
-            style={seatStyle(winner)}
+            style={seatStyle(answering)}
             className="rounded-2xl bg-(--pc) px-3 py-2 text-center text-xl font-extrabold break-words text-pine-ink"
           >
-            {text.remote.answers(winner.name)}
+            {text.remote.answers(answering.name)}
           </p>
           <JudgeButtons
-            key={`${question.openingId} ${question.winner?.seatId}`}
+            key={`${question.openingId} ${answering.id}`}
             text={text}
             busy={busy}
             run={run}
@@ -580,6 +593,17 @@ function Question({
             {warmUp ? text.remote.backToLobby : text.remote.backToBoard}
           </KeyButton>
         </>
+      ) : question.intro && question.special === 'cat' ? (
+        // They come with this screen's own view, a little later than the rest
+        view.receivers.length > 0 && (
+          <GiveKeys
+            seats={game.seats.filter(({ id }) => view.receivers.includes(id))}
+            price={question.price}
+            text={text}
+            busy={busy}
+            run={run}
+          />
+        )
       ) : question.intro ? (
         <KeyButton
           seat={chooser}
@@ -626,6 +650,74 @@ function Question({
         </>
       )}
     </div>
+  );
+}
+
+/** Prices are usually whole hundreds; a small one changes by tens. */
+const stepOf = (price: number): number => (price >= 100 ? 100 : 10);
+
+/** Who gets the question from the bag, and for how much. */
+function GiveKeys({
+  seats,
+  price: fromCell,
+  text: { remote },
+  busy,
+  run,
+}: Pick<Controls, 'text' | 'busy' | 'run'> & {
+  seats: PublicSeat[];
+  price: number;
+}) {
+  // Else a second tap on the cell would give the question away
+  const isReady = useSettled();
+  const [price, setPrice] = useState(fromCell);
+  const step = stepOf(fromCell);
+  // Steps from the cell's own price, so that the way back leads to it
+  const lowest = fromCell % step || step;
+  return (
+    <>
+      <Section title={remote.whoGetsIt}>
+        <div className="grid grid-cols-2 gap-3">
+          {seats.map((seat) => (
+            <KeyButton
+              key={seat.id}
+              seat={seat}
+              disabled={busy || !isReady}
+              onClick={() =>
+                void run({ type: 'giveQuestion', seatId: seat.id, price })
+              }
+              className="h-auto min-h-16 min-w-0 py-2 break-words"
+            >
+              <span className="min-w-0 break-words">{seat.name}</span>
+            </KeyButton>
+          ))}
+        </div>
+      </Section>
+      <Section title={remote.price}>
+        <div className="grid grid-cols-[1fr_1.4fr_1fr] items-center gap-3">
+          <KeyButton
+            tone="plain"
+            aria-label={remote.lowerPrice}
+            disabled={busy || price <= lowest}
+            onClick={() => setPrice(price - step)}
+            className="text-2xl"
+          >
+            −
+          </KeyButton>
+          <output className="text-center text-2xl font-black tabular-nums">
+            {price}
+          </output>
+          <KeyButton
+            tone="plain"
+            aria-label={remote.raisePrice}
+            disabled={busy || price + step > MAX_PRICE}
+            onClick={() => setPrice(price + step)}
+            className="text-2xl"
+          >
+            +
+          </KeyButton>
+        </div>
+      </Section>
+    </>
   );
 }
 

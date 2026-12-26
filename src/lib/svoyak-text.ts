@@ -54,6 +54,10 @@ const en = {
 
   /** What kind of cell was opened: its name, and what it changes. */
   special: {
+    cat: {
+      name: 'Beaver in a Bag',
+      rule: 'Give the question to another player. Only they answer',
+    },
     bonus: {
       name: 'Beaver’s Gift',
       rule: 'The points go to the player who chose',
@@ -63,8 +67,14 @@ const en = {
       name: 'Beaver Thief',
       rule: 'A right answer takes its points from the leader',
     },
+    melt: {
+      name: 'Leaky Dam',
+      rule: 'The price falls until somebody presses',
+    },
   } satisfies SpecialTexts as SpecialTexts,
   noPoints: 'No points',
+  /** The rule of a whole round. */
+  noMinus: { name: 'No Minus', rule: 'A wrong answer costs nothing' },
 
   join: {
     title: 'Join the game',
@@ -108,6 +118,8 @@ const en = {
     wrong: 'Wrong',
     giftForYou: 'A gift for you',
     giftFor: (name: string) => `For ${name}`,
+    giveAway: 'Say who gets the question',
+    answers: (name: string) => `${name} answers`,
     robbed: 'The beaver robbed you',
     yourTurn: 'Your turn',
     yourTurnDetail: 'Say a theme and a price',
@@ -160,6 +172,10 @@ const en = {
     note: 'Note for the host',
     showQuestion: 'Show question',
     givePoints: 'Give points',
+    whoGetsIt: 'Who gets the question?',
+    price: 'Price',
+    lowerPrice: 'Lower the price',
+    raisePrice: 'Raise the price',
     openBuzzer: 'Open buzzer',
     buzzerOpen: 'The buzzer is open',
     nobodyKnows: 'Nobody knows',
@@ -433,6 +449,10 @@ const ru: SvoyakText = {
   },
 
   special: {
+    cat: {
+      name: 'Бобр в мешке',
+      rule: 'Отдай вопрос другому игроку. Отвечает только он',
+    },
     bonus: {
       name: 'Подарок от бобра',
       rule: 'Очки получает тот, кто выбирал',
@@ -445,8 +465,13 @@ const ru: SvoyakText = {
       name: 'Бобр-воришка',
       rule: 'За верный ответ очки заберут у лидера',
     },
+    melt: {
+      name: 'Плотина течёт',
+      rule: 'Цена падает, пока никто не нажал',
+    },
   },
   noPoints: 'Без очков',
+  noMinus: { name: 'Без минуса', rule: 'За неверный ответ очки не снимают' },
 
   join: {
     title: 'Войти в игру',
@@ -490,6 +515,8 @@ const ru: SvoyakText = {
     wrong: 'Неверно',
     giftForYou: 'Подарок тебе',
     giftFor: (name) => `Получает ${name}`,
+    giveAway: 'Скажи, кому отдать вопрос',
+    answers: (name) => `Отвечает ${name}`,
     robbed: 'Бобр тебя обокрал',
     yourTurn: 'Твой ход',
     yourTurnDetail: 'Назови тему и цену',
@@ -542,6 +569,10 @@ const ru: SvoyakText = {
     note: 'Заметка для ведущего',
     showQuestion: 'Показать вопрос',
     givePoints: 'Дать очки',
+    whoGetsIt: 'Кому отдать вопрос?',
+    price: 'Цена',
+    lowerPrice: 'Снизить цену',
+    raisePrice: 'Поднять цену',
     openBuzzer: 'Открыть кнопки',
     buzzerOpen: 'Кнопки открыты',
     nobodyKnows: 'Никто не знает',

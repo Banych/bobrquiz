@@ -1,15 +1,40 @@
 import type { SpecialType } from '@application/dtos/svoyak.dto';
+import {
+  MASCOT_VIEW_BOX,
+  mascotShapes,
+} from '@components/brand/beaver-mascot-shapes';
 import { cn } from '@/lib/utils';
 
-/** From the approved page, 120 by 120. */
+/** From the approved page, 120 by 120; its beaver in the bag is the app's own. */
 const SHAPES: Record<SpecialType, React.ReactNode> = {
   bonus: (
     <path d="M18 52h84v50H18zM12 32h96v20H12zM60 32v70M60 32c-34 2-30-28-10-20 8 4 10 20 10 20s2-16 10-20c20-8 24 22-10 20" />
+  ),
+  cat: (
+    <g className="stroke-none">
+      <svg x="14" y="-2" width="92" height="92" viewBox={MASCOT_VIEW_BOX}>
+        {mascotShapes()}
+      </svg>
+      <path
+        d="M14 66q46 13 92 0l8 44q-54 16-108 0z"
+        className="fill-pine-key"
+      />
+      <path
+        d="M14 66q46 13 92 0l1.5 8q-47 13-95 0z"
+        className="fill-pine-edge"
+      />
+    </g>
   ),
   double: (
     <>
       <rect x="14" y="34" width="62" height="62" rx="12" />
       <path d="M44 20h42a14 14 0 0 1 14 14v42" />
+    </>
+  ),
+  melt: (
+    <>
+      <path d="M60 12q34 42 34 64a34 34 0 0 1-68 0q0-22 34-64z" />
+      <path d="M60 92a16 16 0 0 0 16-16" />
     </>
   ),
   thief: (

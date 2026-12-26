@@ -17,7 +17,9 @@ export type CellType =
 /** The special cells that can be played so far; the rest stop a pack. */
 export const SPECIAL_TYPES = [
   'bonus',
+  'cat',
   'double',
+  'melt',
   'thief',
 ] as const satisfies readonly CellType[];
 export type SpecialType = (typeof SPECIAL_TYPES)[number];
@@ -66,6 +68,21 @@ export type PackContent = {
   title: string;
   rounds: PackRound[];
   supergame?: { themes: SupergameTheme[] };
+};
+
+/** A leaking price loses a fifth each time this long has passed. */
+export const MELT_STEP_MS = 5000;
+
+/**
+ * A press may be this much earlier than the server thinks: the phone counts from
+ * when it showed the button, and may learn of the opening from a poll.
+ */
+export const MELT_GRACE_MS = 2500;
+
+/** What is left of a `melt` cell's price: never less than a fifth. */
+export const meltedPrice = (price: number, openMs: number): number => {
+  const lost = Math.min(4, Math.max(0, Math.floor(openMs / MELT_STEP_MS)));
+  return Math.max(1, Math.round((price * (5 - lost)) / 5));
 };
 
 export const giftPoints = ({ points, price }: PackCell): number =>
@@ -165,14 +182,9 @@ const cellProblems = (place: PackPlace, cell: PackCell): PackProblem[] => {
 
 const roundRuleProblems = (
   place: PackPlace,
-  { noMinus, surprises }: PackRound
-): PackProblem[] => {
-  const used = [
-    ...(noMinus ? ['noMinus'] : []),
-    ...(surprises ? ['surprises'] : []),
-  ];
-  return used.map((detail) => ({ place, code: 'notSupportedYet', detail }));
-};
+  { surprises }: PackRound
+): PackProblem[] =>
+  surprises ? [{ place, code: 'notSupportedYet', detail: 'surprises' }] : [];
 
 /**
  * Everything that stops this pack from being played; empty when it is ready.

@@ -68,13 +68,12 @@ describe('readPack', () => {
     expect(content?.supergame).toEqual(sample.supergame);
     expect(preview).toBe(content);
     expect(problems.map(({ code, detail }) => [code, detail])).toEqual([
-      ['notSupportedYet', 'noMinus'],
       ['notSupportedYet', 'surprises'],
-      ['notSupportedYet', 'cat'],
     ]);
+    expect(content?.rounds[0].noMinus).toBe(true);
   });
 
-  it.each(['bonus', 'double', 'thief'])(
+  it.each(['bonus', 'cat', 'double', 'melt', 'thief'])(
     'keeps a %s cell, ready to be played',
     (type) => {
       const value = withCells({ ...cell, type });
@@ -85,7 +84,7 @@ describe('readPack', () => {
     }
   );
 
-  it.each(['cat', 'all', 'melt', 'swap', 'flip'])(
+  it.each(['all', 'swap', 'flip'])(
     'keeps a %s cell, which cannot be played yet',
     (type) => {
       const value = withCells({ ...cell, type });

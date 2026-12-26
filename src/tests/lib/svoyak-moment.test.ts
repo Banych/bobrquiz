@@ -344,3 +344,111 @@ describe('the moments of special cells', () => {
     expect(moment(shown, kept)).toEqual({ kind: 'reveal' });
   });
 });
+
+describe('the moments of the bag, the leak and rounds without minus', () => {
+  const setUp = (type: CellType, noMinus = false) => {
+    const content = makePack(2);
+    content.rounds[0].noMinus = noMinus;
+    Object.assign(content.rounds[0].themes[0].cells[0], { type, price: 500 });
+    const go = (from: GameState, ...actions: (HostAction | SystemAction)[]) =>
+      actions.reduce(
+        (state, action) =>
+          reduce(state, action, {
+            content,
+            seatIds: IDS,
+            now: 1000,
+            newId: () => `opening-${(openings += 1)}`,
+          }),
+        from
+      );
+    const viewOf = (state: GameState, version: number) => ({
+      ...view(state, version),
+      noMinus,
+    });
+    const between = (before: GameState, next: GameState) =>
+      momentBetween(viewOf(before, 1), viewOf(next, 2));
+    const pressAt = (state: GameState, seatId: string, reactionMs: number) =>
+      go(state, {
+        type: 'pressWon',
+        openingId: state.question?.opening?.id ?? '',
+        seatId,
+        reactionMs,
+      });
+    const opened = go(board, { type: 'openCell', theme: 0, cell: 0 });
+    return { go, between, pressAt, opened };
+  };
+  const lena = (from: number, to: number) => ({ seatId: 'lena', from, to });
+
+  it.each([
+    [false, { kind: 'wrong', ...lena(0, -300) }],
+    [true, { kind: 'wrong', ...lena(0, 0) }],
+  ])('names the answer to a question from the bag: %s', (noMinus, lost) => {
+    const { go, between, opened } = setUp('cat', noMinus);
+    const given = go(opened, {
+      type: 'giveQuestion',
+      seatId: 'lena',
+      price: 300,
+    });
+    expect(between(opened, given)).toEqual({ kind: 'open', cell: null });
+    expect(between(given, opened)).toBeNull();
+    const isRight = go(given, right);
+    expect(between(given, isRight)).toEqual({
+      kind: 'right',
+      ...lena(0, 300),
+    });
+    expect(between(isRight, given)).toBeNull();
+    const isWrong = go(given, wrong);
+    expect(between(given, isWrong)).toEqual(lost);
+    expect(between(isWrong, given)).toBeNull();
+    const corrected = go(given, {
+      type: 'setScore',
+      seatId: 'lena',
+      score: -300,
+    });
+    expect(between(given, corrected)).toBeNull();
+  });
+
+  it('knows a press after a wrong one that cost more', () => {
+    const { go, between, pressAt, opened } = setUp('melt');
+    const ready = go(opened, { type: 'showQuestion' }, { type: 'openBuzzer' });
+    const first = pressAt(ready, 'lena', 1000);
+    const again = go(first, wrong);
+    expect(between(first, again)).toEqual({
+      kind: 'wrong',
+      ...lena(0, -500),
+    });
+    const second = pressAt(again, 'misha', 6000);
+    expect(second.question?.price).toBe(400);
+    expect(between(first, second)).toEqual({ kind: 'press', seatId: 'misha' });
+    expect(between(second, first)).toBeNull();
+    expect(between(second, go(second, right))).toMatchObject({
+      kind: 'right',
+      to: 400,
+    });
+  });
+
+  it('knows a wrong answer that cost nothing', () => {
+    const { go, between, pressAt, opened } = setUp('normal', true);
+    const ready = go(opened, { type: 'openBuzzer' });
+    const won = pressAt(ready, 'lena', 300);
+    const lost = { kind: 'wrong', ...lena(0, 0) };
+    const again = go(won, wrong);
+    expect(between(won, again)).toEqual(lost);
+    expect(between(again, won)).toBeNull();
+    // The host undid the press and opened the buzzer again
+    expect(between(won, go(opened, { type: 'openBuzzer' }))).toBeNull();
+    const alone = go(
+      won,
+      { type: 'removeSeat', seatId: 'misha' },
+      { type: 'removeSeat', seatId: 'anya' }
+    );
+    expect(between(alone, go(alone, wrong))).toEqual(lost);
+    expect(between(won, go(won, right))).toEqual({
+      kind: 'right',
+      ...lena(0, 500),
+    });
+    expect(between(ready, go(ready, { type: 'nobodyKnows' }))).toEqual({
+      kind: 'reveal',
+    });
+  });
+});

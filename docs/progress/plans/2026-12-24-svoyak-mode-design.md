@@ -143,14 +143,24 @@ English and Russian. Only «Бобр в мешке» is Vlad's wording; the othe
 - After a special question the seat that answered correctly chooses next; otherwise, and after
   Beaver's Gift and Everyone Writes, the chooser stays.
 
-Built on 2026-12-26: Double, Beaver Thief and Beaver's Gift. The rest still stop a pack as "cannot be
-played yet". Decided while building:
+Built on 2026-12-26: Double, Beaver Thief, Beaver's Gift, Beaver in a Bag, Leaky Dam and No Minus rounds. The
+rest still stop a pack as "cannot be played yet". Decided while building:
 
 - "Show question" is a step of its own for Undo: one tap brings the surprise back.
 - The TV gets the question's text, and a clip starts, only after "Show question". A touch during the
   surprise is not an early press.
 - A gift without `points` in the pack brings the cell's price. After a gift the board waits for the
   host's tap, as after "Nobody knows".
+- Beaver in a Bag: the player who got the question has no time limit and the TV isn't filled with their colour,
+  because a clip goes on playing. A wrong answer shows the right one at once. A right one makes them the chooser,
+  but not the "last winner" who starts later: nobody pressed. If the host removes that player before the answer,
+  the host picks another one, at the cell's own price again.
+- Leaky Dam: every screen counts from when it showed the opening, as the phones do for the reaction time, so
+  the TV can be a moment ahead of or behind a phone. The winner's own time decides, but never by more than 2.5 s less
+  than the server's: a phone that was loaded again counts anew. "Nobody knows" leaves the
+  price where it was, and a price never falls below 1.
+- No Minus: the rule fills the TV for 3.5 s before the board of the round, and stays in the board's heading. The
+  phone says "Wrong, No Minus".
 
 Details, all proposed:
 

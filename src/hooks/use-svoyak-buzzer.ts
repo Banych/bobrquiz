@@ -21,6 +21,7 @@ import {
 } from '@lib/svoyak-buzzer-clock';
 import {
   gainOf,
+  isWrongIn,
   phoneMessage,
   type PhoneMessage,
 } from '@lib/svoyak-phone-message';
@@ -98,6 +99,7 @@ export function useSvoyakBuzzer({
     now,
     result,
     gain: gainOf(moment, seat.seatId),
+    isWrong: isWrongIn(moment, seat.seatId),
     language,
   });
 
@@ -154,6 +156,7 @@ export function useSvoyakBuzzer({
   const toneOf = (): ButtonTone => {
     const isWinner =
       view.question?.winner?.seatId === seat.seatId ||
+      (view.question?.answerer === seat.seatId && !view.question.revealed) ||
       (result?.result === 'won' && !view.question?.revealed);
     if (view.phase === 'question' && isWinner) return 'won';
     if (!message.canTouch) return 'wait';

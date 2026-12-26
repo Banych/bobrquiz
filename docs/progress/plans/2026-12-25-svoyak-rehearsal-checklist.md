@@ -3,8 +3,8 @@
 For the full rehearsal on production, due 2026-12-30. The spec's bar: a whole game without touching
 the database. Button names are the English ones; the remote and the TV can also be in Russian.
 
-Playable today: normal questions, Double, Beaver Thief and Beaver's Gift, with or without a sound, video
-or picture. The editor lists any other cell type as "Cannot be played yet".
+Playable today: normal questions, Double, Beaver Thief, Beaver's Gift, Beaver in a Bag and Leaky Dam, with or
+without a sound, video or picture, and rounds with No Minus. The editor lists any other cell type as "Cannot be played yet".
 
 ## The day before
 
@@ -39,6 +39,10 @@ or picture. The editor lists any other cell type as "Cannot be played yet".
       Else upload a clip instead.
 - [ ] A Double, a Beaver Thief and a Beaver's Gift: the TV shows the name and the rule, and "Show question" goes
       on. Everybody understood the rule without the host explaining it.
+- [ ] A Beaver in a Bag: the chooser says a name, the host sets the price if needed and taps that name. Only that
+      player answers.
+- [ ] A Leaky Dam: the price falls on the TV every 5 seconds, and the winner gets about what the TV showed.
+- [ ] A round with No Minus: the TV shows its rule first, and a wrong answer takes no points.
 - [ ] "Undo" after a wrong tap on "Correct": the score goes back. Once the board has come back, it takes
       two taps: the first only reopens the answer.
 - [ ] A guest reloads the page in the middle of a question: same name, same score, can press.

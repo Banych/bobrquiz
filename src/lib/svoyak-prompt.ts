@@ -53,7 +53,10 @@ Rules of the format:
 - "type" makes a cell a surprise that nobody knows of before it is opened. Leave it out for a normal cell. Unless I say otherwise: 2 or 3 surprises in a round, in different themes and at different prices.
   - "double": a right or a wrong answer counts double.
   - "thief": a right answer takes its points from the leader.
+  - "cat": the player who chose the cell gives the question to another player, who alone answers it.
+  - "melt": the price falls while nobody presses the button.
   - "bonus": nobody answers. "question" is a small funny task or a toast for the player who chose the cell, and "points" is what it brings: a whole number from -100000 to 100000. Only this type has "points".
+- A round may also have "noMinus": true, beside its "name": then a wrong answer costs nothing there. Only when I ask for it.
 - At most 20 rounds, 8 themes in a round and 8 cells in a theme. Unless I say otherwise: 2 rounds, 6 themes in each, 5 cells in each theme. Prices are 100 to 500 in round 1 and 200 to 1000 in round 2.
 - Names of rounds and themes: at most 80 characters. Questions: at most 200 characters, because they must be readable on a TV. Answers: a few words, at most 200 characters.
 - No comments and no commas after the last item. Inside a text, write a quotation mark as \\" and a line break as \\n.

@@ -5,7 +5,7 @@ import type {
   PublicView,
 } from '@application/dtos/svoyak.dto';
 import { idleClock, type BuzzerClock } from '@lib/svoyak-buzzer-clock';
-import { gainOf, phoneMessage } from '@lib/svoyak-phone-message';
+import { gainOf, isWrongIn, phoneMessage } from '@lib/svoyak-phone-message';
 import { makeQuestionView, makeView } from './svoyak-fixtures';
 
 const pressed: BuzzerClock = {
@@ -34,6 +34,7 @@ type Input = {
   now?: number;
   result?: PressResult;
   gain?: number;
+  isWrong?: boolean;
 };
 type Case = Input & {
   name: string;
@@ -43,7 +44,7 @@ type Case = Input & {
 };
 
 const message = (
-  { view, clock = idleClock, now = 0, result, gain }: Input,
+  { view, clock = idleClock, now = 0, result, gain, isWrong }: Input,
   language: Language = 'en'
 ) =>
   phoneMessage({
@@ -53,6 +54,7 @@ const message = (
     now,
     result: result ?? null,
     gain,
+    isWrong,
     language,
   });
 
@@ -333,6 +335,60 @@ const cases: Case[] = [
     canTouch: false,
   },
   {
+    name: 'a question from the bag, for the one who gives it',
+    view: makeQuestionView({ special: 'cat', intro: true }),
+    en: ['Beaver in a Bag', 'Say who gets the question'],
+    ru: ['Бобр в мешке', 'Скажи, кому отдать вопрос'],
+    canTouch: false,
+  },
+  {
+    name: 'a question from the bag, for the others',
+    view: makeQuestionView(
+      { special: 'cat', intro: true },
+      { chooser: 'lena' }
+    ),
+    en: [
+      'Beaver in a Bag',
+      'Give the question to another player. Only they answer',
+    ],
+    ru: ['Бобр в мешке', 'Отдай вопрос другому игроку. Отвечает только он'],
+    canTouch: false,
+  },
+  {
+    name: 'the one who got it',
+    view: makeQuestionView({ special: 'cat', answerer: 'misha', price: 300 }),
+    en: ['Answer aloud', 'for 300'],
+    ru: ['Отвечай вслух', 'за 300'],
+    canTouch: false,
+  },
+  {
+    name: 'those who did not get it',
+    view: makeQuestionView({ special: 'cat', answerer: 'lena' }),
+    en: ['Лена answers', 'Beaver in a Bag'],
+    ru: ['Отвечает Лена', 'Бобр в мешке'],
+    canTouch: false,
+  },
+  {
+    name: 'a wrong answer that cost nothing, with the answer shown',
+    view: makeQuestionView({ revealed: true }, { noMinus: true }),
+    isWrong: true,
+    en: ['Wrong', 'No Minus'],
+    ru: ['Неверно', 'Без минуса'],
+    canTouch: false,
+  },
+  {
+    name: 'a wrong answer that cost nothing, while the others press',
+    view: makeQuestionView(
+      { openingId: 'o2', mayPress: ['lena'] },
+      { noMinus: true }
+    ),
+    clock: pressed,
+    isWrong: true,
+    en: ['Wrong', 'No Minus. Now the others may press'],
+    ru: ['Неверно', 'Без минуса. Теперь жмут остальные'],
+    canTouch: false,
+  },
+  {
     name: 'a special cell before the buzzer opens',
     view: makeQuestionView({ special: 'thief' }),
     en: ['Wait', 'Press when the button lights up'],
@@ -419,6 +475,16 @@ describe('phoneMessage', () => {
     expect(
       message({ view: makeQuestionView(open), result: { result: 'closed' } })
     ).toEqual({ title: 'Press', detail: '', canTouch: true }));
+});
+
+describe('isWrongIn', () => {
+  it('is for the one who was judged, also without a loss', () => {
+    const wrong = { kind: 'wrong', seatId: 'misha', from: 0, to: 0 } as const;
+    expect(isWrongIn(wrong, 'misha')).toBe(true);
+    expect(isWrongIn(wrong, 'lena')).toBe(false);
+    expect(isWrongIn({ ...wrong, kind: 'right' }, 'misha')).toBe(false);
+    expect(isWrongIn(null, 'misha')).toBe(false);
+  });
 });
 
 describe('gainOf', () => {

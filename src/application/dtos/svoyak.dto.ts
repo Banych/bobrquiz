@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SPECIAL_TYPES } from '@domain/svoyak/pack';
+import { MAX_PRICE, SPECIAL_TYPES } from '@domain/svoyak/pack';
 import type { HostAction } from '@domain/svoyak/state';
 import { PlayerNameSchema } from './player.dto';
 
@@ -9,7 +9,12 @@ export {
   SvoyakError,
   type SvoyakErrorCode,
 } from '@domain/svoyak/error';
-export type { SpecialType } from '@domain/svoyak/pack';
+export {
+  MAX_PRICE,
+  MELT_STEP_MS,
+  meltedPrice,
+  type SpecialType,
+} from '@domain/svoyak/pack';
 export {
   MAX_SEATS,
   type HostAction,
@@ -48,6 +53,8 @@ export const PublicViewSchema = z.object({
   /** Counts from 1. */
   roundNumber: z.number(),
   roundCount: z.number(),
+  /** Wrong answers cost nothing in this round; false before the start. */
+  noMinus: z.boolean(),
   /** The current round's; empty before the start. */
   board: z.array(
     z.object({
@@ -79,6 +86,15 @@ export const PublicViewSchema = z.object({
       special: z.enum(SPECIAL_TYPES).nullable(),
       /** The TV shows that kind, and the question comes later. */
       intro: z.boolean(),
+      /** Who alone answers, without a buzzer: a question from the bag. */
+      answerer: z.string().nullable(),
+      /**
+       * The price falls while the buzzer is open: the whole price, how long it
+       * had leaked before this opening, and how long this one is open.
+       */
+      leak: z
+        .object({ full: z.number(), ms: z.number(), openMs: z.number() })
+        .nullable(),
       /** Who lost the price to the right answer. */
       robbed: z.string().nullable(),
       /** What a gift brought, once the host has decided; may be 0. */
@@ -149,6 +165,8 @@ export const RemoteViewSchema = z.object({
   hasAnswerLink: z.boolean(),
   /** What the open gift would bring; null when none is open. */
   giftPoints: z.number().nullable(),
+  /** Who may get the open question from the bag; empty when none is given now. */
+  receivers: z.array(z.string()),
 });
 
 /**
@@ -185,6 +203,11 @@ export const HostActionSchema = z.discriminatedUnion('type', [
     cell: IndexSchema,
   }),
   z.object({ type: z.literal('showQuestion') }),
+  z.object({
+    type: z.literal('giveQuestion'),
+    seatId: IdSchema,
+    price: z.int().min(1).max(MAX_PRICE),
+  }),
   z.object({ type: z.literal('openBuzzer') }),
   z.object({ type: z.literal('judge'), correct: z.boolean() }),
   z.object({ type: z.literal('giveGift'), give: z.boolean() }),
