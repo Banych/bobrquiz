@@ -3,6 +3,7 @@ import {
   describeProblem,
   giftPoints,
   MAX_PRICE,
+  MELT_GRACE_MS,
   meltedPrice,
   packProblems,
   specialOf,
@@ -116,6 +117,8 @@ export type SystemAction = {
   openingId: string;
   seatId: string;
   reactionMs: number;
+  /** The database's clock, epoch ms: a phone that was loaded again counts anew. */
+  arrivedAt?: number;
 };
 
 export type RuleContext = {
@@ -516,14 +519,9 @@ const nobodyKnows = (state: GameState, ctx: RuleContext): GameState => {
     throw new SvoyakError('notNow', 'The answer is already shown');
   if (!hasBuzzer(question))
     throw new SvoyakError('notNow', 'Nobody presses for this one');
-  const openMs =
-    question.opening && !question.winner
-      ? ctx.now - question.opening.openedAt
-      : 0;
-  // The price stays where everybody has just seen it
   return {
     ...state,
-    question: reveal(state, leaked(question, openMs), ctx),
+    question: reveal(state, leakedUntilNow(question, ctx), ctx),
   };
 };
 
@@ -533,6 +531,15 @@ const leaked = (question: OpenQuestion, ms: number): OpenQuestion => {
   const melt = { ...question.melt, ms: question.melt.ms + ms };
   return { ...question, melt, price: meltedPrice(melt.full, melt.ms) };
 };
+
+/** Without a press the price stays where everybody has just seen it. */
+const leakedUntilNow = (
+  question: OpenQuestion,
+  { now }: RuleContext
+): OpenQuestion =>
+  question.opening && !question.winner
+    ? leaked(question, now - question.opening.openedAt)
+    : question;
 
 /** The chooser gets it, and goes on choosing. */
 const giveGift = (
@@ -593,7 +600,9 @@ const removeSeat = (
   const anyoneLeft = activeSeats(next, ctx).some(
     (id) => !question.answered.includes(id)
   );
-  return anyoneLeft ? next : { ...next, question: reveal(next, question, ctx) };
+  return anyoneLeft
+    ? next
+    : { ...next, question: reveal(next, leakedUntilNow(question, ctx), ctx) };
 };
 
 const nextRound = (state: GameState, ctx: RuleContext): GameState => {
@@ -618,11 +627,14 @@ const pressWon = (state: GameState, action: SystemAction): GameState => {
   ) {
     return state;
   }
-  const { openingId, seatId, reactionMs } = action;
+  const { openingId, seatId, reactionMs, arrivedAt } = action;
+  const { openedAt } = question.opening;
+  // The phone's own time decides, unless the server knows it to be far too short
+  const atLeast = (arrivedAt ?? openedAt) - openedAt - MELT_GRACE_MS;
   return {
     ...state,
     question: {
-      ...leaked(question, reactionMs),
+      ...leaked(question, Math.max(reactionMs, atLeast)),
       winner: { openingId, seatId, reactionMs },
     },
   };

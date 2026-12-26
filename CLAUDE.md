@@ -205,7 +205,7 @@ browser and server Realtime clients. Spec and plan:
   `showQuestion` ends the surprise and starts the clip. On screen: `SpecialSlide` in `tv-question.tsx`,
   `special-icon.tsx`, `GiftKeys` and `GiveKeys` in `remote-screen.tsx`, `pack-type-box.tsx` in the editor.
   A `cat` question has `answerer` instead of a `winner` (a winner would pause its clip). A `melt` price is
-  fixed at each press; between presses the screens count it down in `hooks/use-melted-price.ts`. A round's
+  fixed at each press; between presses the screens count it down in `hooks/use-melted-price.ts` (`lib/svoyak-leak.ts`). A round's
   `noMinus` is `isNoMinus` in `state.ts`; a wrong answer there changes no score, so `svoyak-moment.ts` tells it
   from who may still press.
 - Warm-up: a question whose `cell` is null, opened from the lobby. Ask `isBeforeStart`, not

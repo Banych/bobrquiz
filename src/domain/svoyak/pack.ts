@@ -73,6 +73,12 @@ export type PackContent = {
 /** A leaking price loses a fifth each time this long has passed. */
 export const MELT_STEP_MS = 5000;
 
+/**
+ * A press may be this much earlier than the server thinks: the phone counts from
+ * when it showed the button, and may learn of the opening from a poll.
+ */
+export const MELT_GRACE_MS = 2500;
+
 /** What is left of a `melt` cell's price: never less than a fifth. */
 export const meltedPrice = (price: number, openMs: number): number => {
   const lost = Math.min(4, Math.max(0, Math.floor(openMs / MELT_STEP_MS)));

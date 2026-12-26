@@ -594,13 +594,16 @@ function Question({
           </KeyButton>
         </>
       ) : question.intro && question.special === 'cat' ? (
-        <GiveKeys
-          seats={game.seats.filter(({ id }) => view.receivers.includes(id))}
-          price={question.price}
-          text={text}
-          busy={busy}
-          run={run}
-        />
+        // They come with this screen's own view, a little later than the rest
+        view.receivers.length > 0 && (
+          <GiveKeys
+            seats={game.seats.filter(({ id }) => view.receivers.includes(id))}
+            price={question.price}
+            text={text}
+            busy={busy}
+            run={run}
+          />
+        )
       ) : question.intro ? (
         <KeyButton
           seat={chooser}
@@ -661,7 +664,6 @@ function GiveKeys({
   busy,
   run,
 }: Pick<Controls, 'text' | 'busy' | 'run'> & {
-  /** Empty until this screen's own view has arrived. */
   seats: PublicSeat[];
   price: number;
 }) {
@@ -669,7 +671,8 @@ function GiveKeys({
   const isReady = useSettled();
   const [price, setPrice] = useState(fromCell);
   const step = stepOf(fromCell);
-  const lowest = Math.min(step, fromCell);
+  // Steps from the cell's own price, so that the way back leads to it
+  const lowest = fromCell % step || step;
   return (
     <>
       <Section title={remote.whoGetsIt}>
@@ -695,7 +698,7 @@ function GiveKeys({
             tone="plain"
             aria-label={remote.lowerPrice}
             disabled={busy || price <= lowest}
-            onClick={() => setPrice(Math.max(lowest, price - step))}
+            onClick={() => setPrice(price - step)}
             className="text-2xl"
           >
             −
@@ -706,8 +709,8 @@ function GiveKeys({
           <KeyButton
             tone="plain"
             aria-label={remote.raisePrice}
-            disabled={busy || price >= MAX_PRICE}
-            onClick={() => setPrice(Math.min(MAX_PRICE, price + step))}
+            disabled={busy || price + step > MAX_PRICE}
+            onClick={() => setPrice(price + step)}
             className="text-2xl"
           >
             +

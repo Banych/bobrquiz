@@ -893,6 +893,33 @@ describe('special cells', () => {
       });
     });
 
+    it.each([
+      // The buzzer opened at 1000; an honest phone may be a little behind
+      [4000, 1000 + 6500, 500],
+      [1000, 1000 + 20_000, 200],
+      [80, 1000 + 60_000, 100],
+      [12_000, 1000 + 12_000, 300],
+    ])('a time of %i ms that arrives at %i is worth %i', (ms, at, price) => {
+      const press = { ...pressed('b', ms), arrivedAt: at };
+      const state = playSpecial(cells, [...asked, press]);
+      expect(state.question?.price).toBe(price);
+      expect(state.question?.winner?.reactionMs).toBe(ms);
+    });
+
+    it('stays low when the last one who could press is removed', () => {
+      const content = makePack();
+      Object.assign(content.rounds[0].themes[0].cells[0], cells[0]);
+      const state = playSpecial(cells, [
+        ...asked,
+        pressed('b', 6000),
+        judge(false),
+        remove('a'),
+      ]);
+      const ctx = { ...makeContext(), content, now: 1000 + 9500 };
+      const over = reduce(state, { type: 'removeSeat', seatId: 'c' }, ctx);
+      expect(over.question).toMatchObject({ price: 200, revealed: true });
+    });
+
     it('goes on also after its winner was removed', () => {
       const state = playSpecial(cells, [
         ...asked,

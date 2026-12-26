@@ -142,6 +142,24 @@ describe('the remote', () => {
       expect(keyOf(html, 'Show question')).toBe('');
     });
 
+    it('offers no price before the names, so that nothing moves', () => {
+      const html = remote(makeQuestionView({ special: 'cat', intro: true }));
+      expect(html).not.toContain('Who gets the question?');
+      expect(html).not.toContain('aria-label="Raise the price"');
+    });
+
+    it.each([
+      [250, false],
+      [100, true],
+      [50, false],
+      [10, true],
+    ])('lets a price of %i go down: %s', (price, isLowest) => {
+      const bag = makeQuestionView({ special: 'cat', intro: true, price });
+      const html = remote(bag, { receivers: ['lena'] });
+      const key = /<button[^>]*aria-label="Lower the price"[^>]*>/.exec(html);
+      expect(key?.[0].includes('disabled=""')).toBe(isLowest);
+    });
+
     it('judges the one who got it, without a press', () => {
       const html = remote(
         makeQuestionView({ special: 'cat', answerer: 'lena' })

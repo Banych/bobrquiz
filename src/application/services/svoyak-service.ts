@@ -499,10 +499,16 @@ export class SvoyakService {
       const dueIn = windowLeft(valid, game.now);
       if (dueIn > 0) return { ...undecided, dueIn };
 
-      const { seatId, reactionMs } = best;
+      const { seatId, reactionMs, arrivedAt } = best;
       const state = reduce(
         game.state,
-        { type: 'pressWon', openingId: opening.id, seatId, reactionMs },
+        {
+          type: 'pressWon',
+          openingId: opening.id,
+          seatId,
+          reactionMs,
+          arrivedAt,
+        },
         {
           content: game.content,
           // Naming a winner does not look at the list of seats

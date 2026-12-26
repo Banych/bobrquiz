@@ -156,7 +156,8 @@ rest still stop a pack as "cannot be played yet". Decided while building:
   but not the "last winner" who starts later: nobody pressed. If the host removes that player before the answer,
   the host picks another one, at the cell's own price again.
 - Leaky Dam: every screen counts from when it showed the opening, as the phones do for the reaction time, so
-  the TV can be a moment ahead of or behind a phone. The winner's own time decides. "Nobody knows" leaves the
+  the TV can be a moment ahead of or behind a phone. The winner's own time decides, but never by more than 2.5 s less
+  than the server's: a phone that was loaded again counts anew. "Nobody knows" leaves the
   price where it was, and a price never falls below 1.
 - No Minus: the rule fills the TV for 3.5 s before the board of the round, and stays in the board's heading. The
   phone says "Wrong, No Minus".
