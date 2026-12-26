@@ -50,7 +50,7 @@ ${JSON.stringify(SAMPLE, null, 2)}
 Rules of the format:
 - Use only the fields shown. "note" is optional and only the host sees it: other answers to accept, or a short explanation.
 - Every cell needs a price, a question and an answer; only a "bonus" cell may have no answer. "price" is a whole number from 1 to 100000, without quotes.
-- "type" makes a cell a surprise that nobody knows of before it is opened. Leave it out for a normal cell. Unless I say otherwise: 2 or 3 such cells in a round, in different themes and at different prices.
+- "type" makes a cell a surprise that nobody knows of before it is opened. Leave it out for a normal cell. Unless I say otherwise: 2 or 3 cells with a "type" in a round, in different themes and at different prices.
   - "double": a right or a wrong answer counts double.
   - "thief": a right answer takes its points from the leader.
   - "cat": the player who chose the cell gives the question to another player, who alone answers it.

@@ -99,6 +99,13 @@ describe('nextShow', () => {
       version: 7,
     });
     expect(late.held).toBeNull();
+    // Or somebody else was right after all
+    const { question } = swapped;
+    const other = question && { ...question, changedBy: 'misha' };
+    const shown = play(open, pressed, swapped);
+    expect(
+      nextShow(shown, { ...swapped, version: 9, question: other }).held
+    ).toBeNull();
   });
 
   it('drops the colour after a wrong answer', () => {
