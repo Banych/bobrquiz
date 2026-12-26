@@ -20,6 +20,8 @@ const publicView = {
   roundName: 'Round 1',
   roundNumber: 1,
   roundCount: 1,
+  noMinus: false,
+  surprises: 3,
   board: [{ theme: 'Бобры', cells: [{ price: 100, used: true }] }],
   seats: [{ id: 'lena', name: 'Лена', score: -100, tested: true, color: 0 }],
   chooser: null,
@@ -32,6 +34,14 @@ const publicView = {
     revealed: false,
     warmUp: false,
     slowed: null,
+    special: null,
+    intro: false,
+    answerer: null,
+    leak: { full: 500, ms: 6000, openMs: 0 },
+    robbed: null,
+    gift: null,
+    changed: [{ seatId: 'lena', from: -100, to: 100 }],
+    changedBy: 'lena',
   },
 };
 
@@ -62,7 +72,7 @@ describe('svoyak view schemas', () => {
 
   it('needs the public part in the TV and remote views', () => {
     const texts = { questionText: null, answer: null, clip: null };
-    const tv = { ...texts, loadAhead: [] };
+    const tv = { ...texts, answerLink: null, loadAhead: [] };
     const remote = {
       ...texts,
       note: null,
@@ -70,6 +80,10 @@ describe('svoyak view schemas', () => {
       canUndo: false,
       moving: [],
       slowLastWinner: false,
+      hasAnswerLink: false,
+      giftPoints: null,
+      receivers: [],
+      targets: [],
     };
     expect(TvViewSchema.safeParse(tv).success).toBe(false);
     expect(RemoteViewSchema.safeParse(remote).success).toBe(false);
@@ -89,8 +103,12 @@ const ACTIONS: { [T in HostAction['type']]: Extract<HostAction, { type: T }> } =
     openCell: { type: 'openCell', theme: 0, cell: 2 },
     warmUp: { type: 'warmUp' },
     setSlowLastWinner: { type: 'setSlowLastWinner', on: true },
+    showQuestion: { type: 'showQuestion' },
+    giveQuestion: { type: 'giveQuestion', seatId: 's1', price: 300 },
     openBuzzer: { type: 'openBuzzer' },
     judge: { type: 'judge', correct: false },
+    changeScores: { type: 'changeScores', seatId: 's1' },
+    giveGift: { type: 'giveGift', give: true },
     nobodyKnows: { type: 'nobodyKnows' },
     backToBoard: { type: 'backToBoard' },
     playClip: { type: 'playClip' },
@@ -118,6 +136,13 @@ describe('HostActionSchema', () => {
       'a score below minus a million',
       { ...ACTIONS.setScore, score: -1_000_001 },
     ],
+    ['changed scores of nobody', { type: 'changeScores' }],
+    ['a gift that is neither given nor not', { type: 'giveGift' }],
+    ['points the remote names', { ...ACTIONS.giveGift, give: 500 }],
+    ['a question for nobody', { type: 'giveQuestion', price: 300 }],
+    ['a question for nothing', { ...ACTIONS.giveQuestion, price: 0 }],
+    ['a price that is too high', { ...ACTIONS.giveQuestion, price: 100_001 }],
+    ['half a point of a price', { ...ACTIONS.giveQuestion, price: 1.5 }],
     ['half a point', { ...ACTIONS.setScore, score: 0.5 }],
     ['a negative cell', { ...ACTIONS.openCell, cell: -1 }],
     ['an unknown language', { ...ACTIONS.setTvLanguage, language: 'de' }],

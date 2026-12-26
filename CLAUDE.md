@@ -186,6 +186,10 @@ browser and server Realtime clients. Spec and plan:
   `lib/svoyak-tv-clip.ts`. `hooks/use-svoyak-tv-clips.ts` reports the start, remembers how far each start played,
   pauses a clip that was open when the TV was loaded, and loads the round ahead (`lib/svoyak-clip-files.ts`).
   The remote's keys are `ClipKeys` in `remote-screen.tsx`.
+- A link on the right answer: `shownLink` in `lib/svoyak-answer-link.ts` makes a YouTube player, a picture or an
+  "Open" button of it, and `answer-link.tsx` shows it on the TV (`TvLink` in `tv-clip.tsx`) and in the editor
+  (`pack-link-box.tsx`). `linkOf` in `svoyak-views.ts` gives it to the TV only once the answer is revealed, and
+  not when the answer has a clip; the remote only learns that there is one.
 - Seats: the remote's `seat-editor.tsx` → PATCH `games/[gameId]/seats/[seatId]` (host; the phone's own
   check is `seat/[seatId]`). A late guest's score stays on its seat until an action saves it: read
   scores through `withStartScores`.
@@ -196,6 +200,18 @@ browser and server Realtime clients. Spec and plan:
   one is refused, except `setScore`, `setChooser`, `removeSeat`, `setTvLanguage` and
   `setSlowLastWinner`, which apply to the newest state. A field added to `GameState` is missing in saved
   games: make it optional and handle that (ADR-030).
+- Special cells: `SPECIAL_TYPES` in `domain/svoyak/pack.ts` lists the playable ones. Opening one sets
+  `special` and `intro` on `state.question`; the screens learn the kind from there, never from the pack.
+  `showQuestion` ends the surprise and starts the clip. On screen: `SpecialSlide` in `tv-question.tsx`,
+  `special-icon.tsx`, `GiftKeys`, `GiveKeys` and `ScoreKeys` in `remote-screen.tsx`, `pack-type-box.tsx` in the editor.
+  A `cat` question has `answerer` instead of a `winner` (a winner would pause its clip). A `melt` price is
+  fixed at each press; between presses the screens count it down in `hooks/use-melted-price.ts` (`lib/svoyak-leak.ts`). A round's
+  `noMinus` is `isNoMinus` in `state.ts`; a wrong answer there changes no score, so `svoyak-moment.ts` tells it
+  from who may still press. A right answer to `swap` or `flip` is `judge` (the price) or `changeScores` (somebody's
+  score, from `targetsOf`); `question.changed` then holds every score it changed, and there is no gain to show.
+- Random surprises: `start` draws them for all rounds into `state.surprises`, and `openCell` asks there before the
+  pack. No view holds that field, only how many a round has. Both round rules reach the screens through `roundRules`
+  in `svoyak-text.ts`. `packWarnings` in `pack.ts` is advice in the editor (`pack-warnings.tsx`) and never stops a game.
 - Warm-up: a question whose `cell` is null, opened from the lobby. Ask `isBeforeStart`, not
   `phase === 'lobby'`, whether the game has started.
 - Views: `application/mappers/svoyak-views.ts` decides what each screen may know. The public view is

@@ -1,14 +1,16 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
-import type {
-  HostAction,
-  Language,
-  OpenClip,
-  PublicSeat,
-  PublicView,
-  RemoteView,
-  SeatChange,
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  MAX_PRICE,
+  type HostAction,
+  type Language,
+  type OpenClip,
+  type PublicSeat,
+  type PublicView,
+  type RemoteView,
+  type SeatChange,
+  type SpecialType,
 } from '@application/dtos/svoyak.dto';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -20,13 +22,19 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useAutoReturn } from '@hooks/use-auto-return';
+import { useMeltedPrice } from '@hooks/use-melted-price';
 import { usePageTitle, useSvoyakLanguage } from '@hooks/use-svoyak-language';
 import { useSvoyakActions, useSvoyakRemote } from '@hooks/use-svoyak-host';
 import { useWakeLock } from '@hooks/use-wake-lock';
 import { cn } from '@/lib/utils';
 import { requestCode } from '@lib/svoyak-api';
-import { randomCell, rankSeats, scoreText } from '@lib/svoyak-board';
-import { errorText, svoyakText, type SvoyakText } from '@lib/svoyak-text';
+import { gainText, randomCell, rankSeats, scoreText } from '@lib/svoyak-board';
+import {
+  errorText,
+  roundRules,
+  svoyakText,
+  type SvoyakText,
+} from '@lib/svoyak-text';
 import { ConfirmButton } from './confirm-button';
 import { ALERT, KeyButton, SeatDot } from './key-button';
 import { LanguageSwitch } from './language-switch';
@@ -43,7 +51,7 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
   const { act, undo, changeSeat, busy, errorCode } = useSvoyakActions(gameId);
   const autoReturn = useAutoReturn(
     view?.public.version,
-    !!view?.clip?.file,
+    !!view?.clip?.file || !!view?.hasAnswerLink,
     (from) =>
       // Refused when anything was tapped meanwhile, which is what the host wants
       void act(from, { type: 'backToBoard' }, { quietWhenStale: true })
@@ -84,7 +92,10 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
   const run = async (action: HostAction) => {
     autoReturn.stop();
     const done = await act(from, action);
-    if (done && action.type === 'judge' && action.correct) {
+    const isRight =
+      action.type === 'changeScores' ||
+      (action.type === 'judge' && action.correct);
+    if (done && isRight) {
       autoReturn.start(from + 1);
     }
     return done;
@@ -110,6 +121,19 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
           label={text.deviceLanguage}
         />
       </header>
+
+      {game.phase === 'finished'
+        ? null
+        : roundRules(
+            // During a question it is too late to count the surprises
+            { ...game, surprises: game.question ? 0 : game.surprises },
+            text
+          ).map(({ name, rule }) => (
+            <p key={name}>
+              <span className="font-black">{name}. </span>
+              {rule}
+            </p>
+          ))}
 
       {game.phase === 'lobby' ? <Lobby {...controls} /> : null}
       {game.phase === 'board' ? <Board {...controls} /> : null}
@@ -485,16 +509,21 @@ function Question({
   children,
 }: Controls & { view: RemoteView; children: ReactNode }) {
   const { question } = game;
+  const price = useMeltedPrice(question);
   if (!question) return null;
   const seatOf = (seatId: string | null | undefined) =>
     game.seats.find(({ id }) => id === seatId);
   const winner = seatOf(question.winner?.seatId);
+  /** Also who got a question from the bag, without a press. */
+  const answering =
+    winner ?? (question.revealed ? undefined : seatOf(question.answerer));
   const chooser = seatOf(game.chooser);
   const { warmUp } = question;
+  const special = question.special && text.special[question.special];
   const shown = warmUp
     ? text.warmUp
     : {
-        title: `${question.theme} · ${question.price}`,
+        title: `${question.theme} · ${price}`,
         question: view.questionText,
         answer: view.answer,
       };
@@ -502,13 +531,22 @@ function Question({
   return (
     <div className="space-y-4">
       <Section title={shown.title}>
-        <p className="text-lg break-words">{shown.question}</p>
-        <div className="rounded-2xl bg-card p-3">
-          <p className="text-sm">{text.remote.rightAnswer}</p>
-          <p className="text-3xl leading-tight font-black break-words">
-            {shown.answer}
+        {special ? (
+          <p>
+            <span className="text-xl font-black">{special.name}. </span>
+            {special.rule}
           </p>
-        </div>
+        ) : null}
+        <p className="text-lg break-words">{shown.question}</p>
+        {/* A gift may have none */}
+        {shown.answer || !special ? (
+          <div className="rounded-2xl bg-card p-3">
+            <p className="text-sm">{text.remote.rightAnswer}</p>
+            <p className="text-3xl leading-tight font-black break-words">
+              {shown.answer}
+            </p>
+          </div>
+        ) : null}
         {view.note ? (
           <p className="break-words">
             <span className="font-semibold">{text.remote.note}: </span>
@@ -544,16 +582,18 @@ function Question({
         <ClipKeys clip={view.clip} text={text} busy={busy} run={run} />
       ) : null}
 
-      {winner ? (
+      {answering ? (
         <>
           <p
-            style={seatStyle(winner)}
+            style={seatStyle(answering)}
             className="rounded-2xl bg-(--pc) px-3 py-2 text-center text-xl font-extrabold break-words text-pine-ink"
           >
-            {text.remote.answers(winner.name)}
+            {text.remote.answers(answering.name)}
           </p>
           <JudgeButtons
-            key={`${question.openingId} ${question.winner?.seatId}`}
+            key={`${question.openingId} ${answering.id}`}
+            special={question.special}
+            targets={game.seats.filter(({ id }) => view.targets.includes(id))}
             text={text}
             busy={busy}
             run={run}
@@ -570,6 +610,34 @@ function Question({
             {warmUp ? text.remote.backToLobby : text.remote.backToBoard}
           </KeyButton>
         </>
+      ) : question.intro && question.special === 'cat' ? (
+        // They come with this screen's own view, a little later than the rest
+        view.receivers.length > 0 && (
+          <GiveKeys
+            seats={game.seats.filter(({ id }) => view.receivers.includes(id))}
+            price={question.price}
+            text={text}
+            busy={busy}
+            run={run}
+          />
+        )
+      ) : question.intro ? (
+        <KeyButton
+          seat={chooser}
+          disabled={busy}
+          onClick={() => void run({ type: 'showQuestion' })}
+          className="h-24 w-full text-2xl"
+        >
+          {text.remote.showQuestion}
+        </KeyButton>
+      ) : question.special === 'bonus' ? (
+        <GiftKeys
+          chooser={chooser}
+          points={view.giftPoints}
+          text={text}
+          busy={busy}
+          run={run}
+        />
       ) : (
         <>
           {question.openingId ? (
@@ -599,6 +667,122 @@ function Question({
         </>
       )}
     </div>
+  );
+}
+
+/** Prices are usually whole hundreds; a small one changes by tens. */
+const stepOf = (price: number): number => (price >= 100 ? 100 : 10);
+
+/** Who gets the question from the bag, and for how much. */
+function GiveKeys({
+  seats,
+  price: fromCell,
+  text: { remote },
+  busy,
+  run,
+}: Pick<Controls, 'text' | 'busy' | 'run'> & {
+  seats: PublicSeat[];
+  price: number;
+}) {
+  // Else a second tap on the cell would give the question away
+  const isReady = useSettled();
+  const [price, setPrice] = useState(fromCell);
+  const step = stepOf(fromCell);
+  // Steps from the cell's own price, so that the way back leads to it
+  const lowest = fromCell % step || step;
+  return (
+    <>
+      <Section title={remote.whoGetsIt}>
+        <div className="grid grid-cols-2 gap-3">
+          {seats.map((seat) => (
+            <KeyButton
+              key={seat.id}
+              seat={seat}
+              disabled={busy || !isReady}
+              onClick={() =>
+                void run({ type: 'giveQuestion', seatId: seat.id, price })
+              }
+              className="h-auto min-h-16 min-w-0 py-2 break-words"
+            >
+              <span className="min-w-0 break-words">{seat.name}</span>
+            </KeyButton>
+          ))}
+        </div>
+      </Section>
+      <Section title={remote.price}>
+        <div className="grid grid-cols-[1fr_1.4fr_1fr] items-center gap-3">
+          <KeyButton
+            tone="plain"
+            aria-label={remote.lowerPrice}
+            disabled={busy || price <= lowest}
+            onClick={() => setPrice(price - step)}
+            className="text-2xl"
+          >
+            −
+          </KeyButton>
+          <output className="text-center text-2xl font-black tabular-nums">
+            {price}
+          </output>
+          <KeyButton
+            tone="plain"
+            aria-label={remote.raisePrice}
+            disabled={busy || price + step > MAX_PRICE}
+            onClick={() => setPrice(price + step)}
+            className="text-2xl"
+          >
+            +
+          </KeyButton>
+        </div>
+      </Section>
+    </>
+  );
+}
+
+/** Who gets the gift and how much, and whether they do. */
+function GiftKeys({
+  chooser,
+  points,
+  text,
+  busy,
+  run,
+}: Pick<Controls, 'text' | 'busy' | 'run'> & {
+  chooser: PublicSeat | undefined;
+  /** Null until this screen's own view has arrived. */
+  points: number | null;
+}) {
+  // Else a second tap on "Show question" would decide it
+  const isReady = useSettled();
+  const give = (isGiven: boolean) =>
+    void run({ type: 'giveGift', give: isGiven });
+  return (
+    <>
+      {chooser && points !== null ? (
+        <p
+          style={seatStyle(chooser)}
+          className="rounded-2xl bg-(--pc) px-3 py-2 text-center text-xl font-extrabold break-words text-pine-ink"
+        >
+          {chooser.name} {gainText(points)}
+        </p>
+      ) : null}
+      <div className="grid grid-cols-2 gap-3">
+        <KeyButton
+          tone="plain"
+          disabled={busy || !isReady}
+          onClick={() => give(false)}
+          className="h-24 text-2xl"
+        >
+          {text.noPoints}
+        </KeyButton>
+        <KeyButton
+          tone="good"
+          disabled={busy || !isReady || !chooser || points === null}
+          onClick={() => give(true)}
+          className="h-24 text-2xl"
+        >
+          {text.remote.givePoints}
+        </KeyButton>
+      </div>
+    </>
   );
 }
 
@@ -635,18 +819,77 @@ function ClipKeys({
 /** They appear where "Nobody knows" was, maybe under a finger on its way. */
 const JUDGE_DELAY_MS = 400;
 
+/** False just after the keys appeared in the place of another one. */
+const useSettled = (): boolean => {
+  const [isSettled, setIsSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSettled(true), JUDGE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return isSettled;
+};
+
 function JudgeButtons({
+  special,
+  targets,
+  ...controls
+}: Pick<Controls, 'text' | 'busy' | 'run'> & {
+  special: SpecialType | null;
+  targets: PublicSeat[];
+}) {
+  const [step, setStep] = useState<'judge' | 'choose' | 'judgeAgain'>('judge');
+  const { swapWith, flipWhose } = controls.text.remote;
+  if (step === 'choose')
+    return (
+      <ScoreKeys
+        // New names are new keys, which wait like the first ones
+        key={targets.map(({ id }) => id).join()}
+        title={special === 'swap' ? swapWith : flipWhose}
+        targets={targets}
+        onCancel={() => setStep('judgeAgain')}
+        {...controls}
+      />
+    );
+  // Even without anybody to name: the names come a little later than the winner
+  const mayChange = special === 'swap' || special === 'flip';
+  return (
+    <JudgeKeys
+      takesFocus={step === 'judgeAgain'}
+      onChoose={mayChange ? () => setStep('choose') : null}
+      {...controls}
+    />
+  );
+}
+
+/** Focuses keys that took the place of the one that was tapped. */
+const useFocusOnMount = (isWanted: boolean) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // A scroll would move the keys under the finger
+    if (isWanted) ref.current?.focus({ preventScroll: true });
+  }, [isWanted]);
+  return ref;
+};
+
+function JudgeKeys({
+  takesFocus,
+  onChoose,
   text,
   busy,
   run,
-}: Pick<Controls, 'text' | 'busy' | 'run'>) {
-  const [isReady, setIsReady] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setIsReady(true), JUDGE_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, []);
+}: Pick<Controls, 'text' | 'busy' | 'run'> & {
+  takesFocus: boolean;
+  /** What "Correct" does in a cell that may change scores. */
+  onChoose: (() => void) | null;
+}) {
+  const isReady = useSettled();
+  const ref = useFocusOnMount(takesFocus);
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div
+      ref={ref}
+      tabIndex={-1}
+      className="grid grid-cols-2 gap-3 outline-none"
+    >
       <KeyButton
         tone="danger"
         disabled={busy || !isReady}
@@ -658,11 +901,78 @@ function JudgeButtons({
       <KeyButton
         tone="good"
         disabled={busy || !isReady}
-        onClick={() => void run({ type: 'judge', correct: true })}
+        onClick={onChoose ?? (() => void run({ type: 'judge', correct: true }))}
         className="h-24 text-2xl"
       >
         {text.remote.correct}
       </KeyButton>
+    </div>
+  );
+}
+
+/** After "Correct": the winner has named a player, or takes the price. */
+function ScoreKeys({
+  title,
+  targets,
+  onCancel,
+  text,
+  busy,
+  run,
+}: Pick<Controls, 'text' | 'busy' | 'run'> & {
+  title: string;
+  targets: PublicSeat[];
+  onCancel: () => void;
+}) {
+  // They appear under the finger that tapped "Correct"
+  const isDisabled = !useSettled() || busy;
+  const ref = useFocusOnMount(true);
+  return (
+    <div
+      ref={ref}
+      tabIndex={-1}
+      role="group"
+      aria-label={title}
+      className="space-y-3 outline-none"
+    >
+      {/* Above the names, which come later and would push it down */}
+      <div className="grid grid-cols-2 gap-3">
+        <KeyButton
+          tone="plain"
+          disabled={isDisabled}
+          onClick={onCancel}
+          className="h-16 text-lg"
+        >
+          {text.cancel}
+        </KeyButton>
+        <KeyButton
+          tone="good"
+          disabled={isDisabled}
+          onClick={() => void run({ type: 'judge', correct: true })}
+          className="h-16 text-lg"
+        >
+          {text.remote.takePrice}
+        </KeyButton>
+      </div>
+      <Section title={title}>
+        <div className="grid grid-cols-2 gap-3">
+          {targets.map((seat) => (
+            <KeyButton
+              key={seat.id}
+              seat={seat}
+              disabled={isDisabled}
+              onClick={() =>
+                void run({ type: 'changeScores', seatId: seat.id })
+              }
+              className="h-auto min-h-16 min-w-0 flex-col gap-0 py-2 break-words"
+            >
+              <span className="max-w-full min-w-0 break-words">
+                {seat.name}
+              </span>
+              <span className="tabular-nums">{scoreText(seat.score)}</span>
+            </KeyButton>
+          ))}
+        </div>
+      </Section>
     </div>
   );
 }

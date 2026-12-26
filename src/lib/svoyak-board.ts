@@ -41,3 +41,11 @@ export const flipSign = (typed: string): string => {
 /** With a real minus sign, which is as wide as a digit. */
 export const scoreText = (score: number): string =>
   score < 0 ? `−${-score}` : String(score);
+
+/** A changed score: "−300 → 500". */
+export const changeText = ({ from, to }: { from: number; to: number }) =>
+  `${scoreText(from)} → ${scoreText(to)}`;
+
+/** What a score gains or loses: "+100", "−100". */
+export const gainText = (points: number): string =>
+  points > 0 ? `+${points}` : scoreText(points);

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_PRICE, SPECIAL_TYPES } from '@domain/svoyak/pack';
 import type { HostAction } from '@domain/svoyak/state';
 import { PlayerNameSchema } from './player.dto';
 
@@ -9,12 +10,24 @@ export {
   type SvoyakErrorCode,
 } from '@domain/svoyak/error';
 export {
+  MAX_PRICE,
+  MELT_STEP_MS,
+  meltedPrice,
+  type SpecialType,
+} from '@domain/svoyak/pack';
+export {
   MAX_SEATS,
   type HostAction,
   type Language,
 } from '@domain/svoyak/state';
 
 export const LanguageSchema = z.enum(['en', 'ru']);
+
+const ScoreChangeSchema = z.object({
+  seatId: z.string(),
+  from: z.number(),
+  to: z.number(),
+});
 
 /** A player in the game. Its id is visible to everybody and grants nothing. */
 export const PublicSeatSchema = z.object({
@@ -32,7 +45,7 @@ export const PublicSeatSchema = z.object({
 
 /**
  * What everybody may know: broadcast, and shown on the phones. It never holds
- * a question, an answer or the type of a cell.
+ * a question, an answer or the type of a cell that is not open yet.
  */
 export const PublicViewSchema = z.object({
   gameId: z.string(),
@@ -46,6 +59,10 @@ export const PublicViewSchema = z.object({
   /** Counts from 1. */
   roundNumber: z.number(),
   roundCount: z.number(),
+  /** Wrong answers cost nothing in this round; false before the start. */
+  noMinus: z.boolean(),
+  /** How many normal cells of it are special ones; 0 before the start. */
+  surprises: z.number(),
   /** The current round's; empty before the start. */
   board: z.array(
     z.object({
@@ -73,6 +90,26 @@ export const PublicViewSchema = z.object({
       warmUp: z.boolean(),
       /** The last winner, while the host makes them start later. */
       slowed: z.string().nullable(),
+      /** The kind of the open cell; null when it is a normal one. */
+      special: z.enum(SPECIAL_TYPES).nullable(),
+      /** The TV shows that kind, and the question comes later. */
+      intro: z.boolean(),
+      /** Who alone answers, without a buzzer: a question from the bag. */
+      answerer: z.string().nullable(),
+      /**
+       * The price falls while the buzzer is open: the whole price, how long it
+       * had leaked before this opening, and how long this one is open.
+       */
+      leak: z
+        .object({ full: z.number(), ms: z.number(), openMs: z.number() })
+        .nullable(),
+      /** Who lost the price to the right answer. */
+      robbed: z.string().nullable(),
+      /** What a gift brought, once the host has decided; may be 0. */
+      gift: z.object({ seatId: z.string(), points: z.number() }).nullable(),
+      /** Scores that the right answer changed instead of bringing the price. */
+      changed: z.array(ScoreChangeSchema),
+      changedBy: z.string().nullable(),
     })
     .nullable(),
 });
@@ -92,12 +129,22 @@ export const OpenClipSchema = z.object({
     .nullable(),
 });
 
+/** Shown with the right answer; `from` and `to` are seconds of a video. */
+export const OpenLinkSchema = z.object({
+  url: z.string(),
+  from: z.number().optional(),
+  to: z.number().optional(),
+});
+
 /** For the owner's TV: the open question, and its answer once revealed. */
 export const TvViewSchema = z.object({
   public: PublicViewSchema,
+  /** Null while the TV shows the surprise of a special cell. */
   questionText: z.string().nullable(),
   answer: z.string().nullable(),
   clip: OpenClipSchema.nullable(),
+  /** Null before the answer is revealed, and when the answer has a clip. */
+  answerLink: OpenLinkSchema.nullable(),
   /**
    * Addresses of the round's clips, those of answers too, so that a cell opens
    * without a wait. In an order that says nothing about the cells.
@@ -125,6 +172,14 @@ export const RemoteViewSchema = z.object({
   /** The switch that makes the last winner start later. */
   slowLastWinner: z.boolean(),
   clip: OpenClipSchema.nullable(),
+  /** The TV will show a link with the answer: the host goes on by hand. */
+  hasAnswerLink: z.boolean(),
+  /** What the open gift would bring; null when none is open. */
+  giftPoints: z.number().nullable(),
+  /** Who may get the open question from the bag; empty when none is given now. */
+  receivers: z.array(z.string()),
+  /** Whose score the winner may change instead of taking the price. */
+  targets: z.array(z.string()),
 });
 
 /**
@@ -160,8 +215,16 @@ export const HostActionSchema = z.discriminatedUnion('type', [
     theme: IndexSchema,
     cell: IndexSchema,
   }),
+  z.object({ type: z.literal('showQuestion') }),
+  z.object({
+    type: z.literal('giveQuestion'),
+    seatId: IdSchema,
+    price: z.int().min(1).max(MAX_PRICE),
+  }),
   z.object({ type: z.literal('openBuzzer') }),
   z.object({ type: z.literal('judge'), correct: z.boolean() }),
+  z.object({ type: z.literal('changeScores'), seatId: IdSchema }),
+  z.object({ type: z.literal('giveGift'), give: z.boolean() }),
   z.object({ type: z.literal('nobodyKnows') }),
   z.object({ type: z.literal('backToBoard') }),
   z.object({ type: z.literal('playClip') }),
@@ -230,8 +293,10 @@ export type PressResult = {
 };
 
 export type SeatChange = z.infer<typeof ChangeSeatRequestSchema>;
+export type ScoreChange = z.infer<typeof ScoreChangeSchema>;
 export type PublicSeat = z.infer<typeof PublicSeatSchema>;
 export type PublicView = z.infer<typeof PublicViewSchema>;
 export type OpenClip = z.infer<typeof OpenClipSchema>;
+export type AnswerLink = z.infer<typeof OpenLinkSchema>;
 export type TvView = z.infer<typeof TvViewSchema>;
 export type RemoteView = z.infer<typeof RemoteViewSchema>;

@@ -24,6 +24,7 @@ import {
   svoyakRequest,
 } from '@lib/svoyak-api';
 import { showNewer } from '@lib/svoyak-live';
+import { isSameCell } from '@lib/svoyak-moment';
 
 const POLL_MS = 2000;
 
@@ -38,7 +39,14 @@ const isSameQuestion = (a: PublicView, b: PublicView): boolean =>
   a.question !== null &&
   b.question !== null &&
   a.question.theme === b.question.theme &&
-  a.question.price === b.question.price;
+  // A doubled price may be the price of another cell
+  a.question.special === b.question.special &&
+  (a.question.price === b.question.price ||
+    // These change their price while they are open
+    (['cat', 'melt'].includes(a.question.special ?? '') && isSameCell(a, b)));
+
+const isSameWinner = (a: PublicView, b: PublicView): boolean =>
+  a.question?.winner?.seatId === b.question?.winner?.seatId;
 
 /** Whose clip is open changes with the answer; a refetch brings the new one. */
 const keptClip = (
@@ -46,7 +54,8 @@ const keptClip = (
   next: PublicView
 ): OpenClip | null =>
   isSameQuestion(shown.public, next) &&
-  shown.public.question?.revealed === next.question?.revealed
+  shown.public.question?.revealed === next.question?.revealed &&
+  shown.public.question?.intro === next.question?.intro
     ? shown.clip
     : null;
 
@@ -62,10 +71,12 @@ const clipUntilAnswer = (shown: TvView, next: PublicView): OpenClip | null =>
  */
 export const tvWithPublic = (shown: TvView, next: PublicView): TvView => {
   const same = isSameQuestion(shown.public, next);
+  const isRevealed = same && next.question?.revealed;
   return {
     public: next,
     questionText: same ? shown.questionText : null,
-    answer: same && next.question?.revealed ? shown.answer : null,
+    answer: isRevealed ? shown.answer : null,
+    answerLink: isRevealed ? shown.answerLink : null,
     clip: clipUntilAnswer(shown, next),
     loadAhead: shown.loadAhead,
   };
@@ -88,6 +99,11 @@ export const remoteWithPublic = (
     moving: shown.moving,
     slowLastWinner: shown.slowLastWinner,
     clip: keptClip(shown, next),
+    hasAnswerLink: same && shown.hasAnswerLink,
+    giftPoints: same ? shown.giftPoints : null,
+    receivers: same && next.question?.intro ? shown.receivers : [],
+    targets:
+      sameOpening && isSameWinner(shown.public, next) ? shown.targets : [],
   };
 };
 

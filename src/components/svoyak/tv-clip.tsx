@@ -7,12 +7,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { OpenClip } from '@application/dtos/svoyak.dto';
+import type { AnswerLink, OpenClip } from '@application/dtos/svoyak.dto';
 import type { TvClips } from '@hooks/use-svoyak-tv-clips';
 import { cn } from '@/lib/utils';
 import type { SvoyakText } from '@lib/svoyak-text';
 import { stripRows } from '@lib/svoyak-tv-size';
 import { shouldPlay } from '@lib/svoyak-tv-clip';
+import { AnswerLinkView } from './answer-link';
 import { ClipStage, useClipPlayback } from './clip-player';
 
 /** The signal for a right answer is over by then. */
@@ -42,7 +43,8 @@ export function TvClip(props: TvClipProps) {
     <div
       data-m="clip"
       className={cn(
-        'pointer-events-none absolute inset-x-[7vmin] top-[11vmin] z-[5] flex animate-in items-center justify-center duration-300 fade-in motion-reduce:animate-none',
+        CLIP_PLACE,
+        'pointer-events-none',
         clipHeight(players),
         isOnColor && 'text-pine-ink'
       )}
@@ -55,6 +57,33 @@ export function TvClip(props: TvClipProps) {
           {text.tv.noClip}
         </p>
       )}
+    </div>
+  );
+}
+
+/** Over the space that a slide leaves free. */
+const CLIP_PLACE =
+  'absolute inset-x-[7vmin] top-[11vmin] z-[5] flex animate-in items-center justify-center duration-300 fade-in motion-reduce:animate-none';
+
+/** The link of the answer, in the place of a clip. Its button can be clicked. */
+export function TvLink({
+  link,
+  players,
+  text,
+}: {
+  link: AnswerLink;
+  players: number;
+  text: SvoyakText;
+}) {
+  return (
+    <div data-m="link" className={cn(CLIP_PLACE, clipHeight(players))}>
+      <AnswerLinkView
+        key={link.url}
+        link={link}
+        delayMs={ANSWER_DELAY_MS}
+        texts={text.packs.link}
+        className="text-[5vmin]"
+      />
     </div>
   );
 }

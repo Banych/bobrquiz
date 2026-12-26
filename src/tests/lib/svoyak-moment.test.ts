@@ -8,6 +8,7 @@ import {
   type SystemAction,
 } from '@domain/svoyak/state';
 import { momentBetween } from '@lib/svoyak-moment';
+import type { CellType } from '@domain/svoyak/pack';
 import { makePack } from '../domain/svoyak/fixtures';
 
 const IDS = ['misha', 'lena', 'anya'];
@@ -260,5 +261,231 @@ describe('momentBetween', () => {
 
     it('names the board of the first round', () =>
       expect(moment(open, board)).toEqual({ kind: 'board' }));
+  });
+});
+
+describe('the moments of special cells', () => {
+  const special = (type: CellType, points?: number) => {
+    const content = makePack(2);
+    Object.assign(content.rounds[0].themes[0].cells[0], { type, points });
+    const go = (from: GameState, ...actions: (HostAction | SystemAction)[]) =>
+      actions.reduce(
+        (state, action) =>
+          reduce(state, action, {
+            content,
+            seatIds: IDS,
+            now: 1000,
+            newId: () => `opening-${(openings += 1)}`,
+          }),
+        from
+      );
+    const surprise = go(board, { type: 'openCell', theme: 0, cell: 0 });
+    const shown = go(surprise, { type: 'showQuestion' });
+    return { go, surprise, shown };
+  };
+  const OPEN = { kind: 'open', cell: null };
+
+  it('has the surprise, then the question, and no undo of either', () => {
+    const { surprise, shown } = special('double');
+    const cell = { theme: 0, cell: 0 };
+    expect(moment(board, surprise)).toEqual({ kind: 'special', cell });
+    expect(moment(surprise, shown)).toEqual(OPEN);
+    expect(moment(shown, surprise)).toBeNull();
+    expect(moment(surprise, board)).toBeNull();
+  });
+
+  it('knows a doubled answer, right and wrong', () => {
+    const { go, shown } = special('double');
+    const won = press(go(shown, { type: 'openBuzzer' }), 'lena');
+    const change = { seatId: 'lena', from: 0 };
+    expect(moment(won, go(won, right))).toEqual({
+      kind: 'right',
+      ...change,
+      to: 200,
+    });
+    expect(moment(won, go(won, wrong))).toEqual({
+      kind: 'wrong',
+      ...change,
+      to: -200,
+    });
+  });
+
+  it('names who was robbed, and nobody after a wrong answer', () => {
+    const { go, shown } = special('thief');
+    const won = press(go(shown, { type: 'openBuzzer' }), 'lena');
+    const over = go(won, right);
+    expect(moment(won, over)).toEqual({
+      kind: 'right',
+      seatId: 'lena',
+      from: 0,
+      to: 100,
+      robbed: { seatId: 'misha', from: 0, to: -100 },
+    });
+    expect(moment(over, won)).toBeNull();
+    expect(moment(won, go(won, wrong))).toEqual({
+      kind: 'wrong',
+      seatId: 'lena',
+      from: 0,
+      to: -100,
+    });
+  });
+
+  it('names a right answer by the scores it changed', () => {
+    const { go, shown } = special('swap');
+    const scored = go(shown, { type: 'setScore', seatId: 'anya', score: -100 });
+    const won = press(go(scored, { type: 'openBuzzer' }), 'lena');
+    const over = go(won, { type: 'changeScores', seatId: 'anya' });
+    const lost = { seatId: 'lena', from: 0, to: -100 };
+    expect(moment(won, over)).toEqual({
+      kind: 'right',
+      ...lost,
+      changed: [lost, { seatId: 'anya', from: -100, to: 0 }],
+    });
+    expect(moment(over, won)).toBeNull();
+    expect(moment(won, go(won, right))).toMatchObject({
+      kind: 'right',
+      to: 100,
+    });
+    expect(moment(won, go(won, wrong))).toMatchObject({
+      kind: 'wrong',
+      to: -100,
+    });
+  });
+
+  it('names who was right when another score was turned over', () => {
+    const { go, shown } = special('flip');
+    const scored = go(shown, { type: 'setScore', seatId: 'anya', score: 300 });
+    const won = press(go(scored, { type: 'openBuzzer' }), 'lena');
+    expect(
+      moment(won, go(won, { type: 'changeScores', seatId: 'anya' }))
+    ).toEqual({
+      kind: 'right',
+      seatId: 'lena',
+      from: 0,
+      to: 0,
+      changed: [{ seatId: 'anya', from: 300, to: -300 }],
+    });
+  });
+
+  it.each([
+    // The same as the price must not look like a right answer
+    [100, { kind: 'gift', seatId: 'misha', from: 0, to: 100 }],
+    [-50, { kind: 'gift', seatId: 'misha', from: 0, to: -50 }],
+    [0, { kind: 'reveal' }],
+  ])('knows a gift of %i', (points, expected) => {
+    const { go, shown } = special('bonus', points);
+    const given = go(shown, { type: 'giveGift', give: true });
+    expect(moment(shown, given)).toEqual(expected);
+    expect(moment(given, shown)).toBeNull();
+    const kept = go(shown, { type: 'giveGift', give: false });
+    expect(moment(shown, kept)).toEqual({ kind: 'reveal' });
+  });
+});
+
+describe('the moments of the bag, the leak and rounds without minus', () => {
+  const setUp = (type: CellType, noMinus = false) => {
+    const content = makePack(2);
+    content.rounds[0].noMinus = noMinus;
+    Object.assign(content.rounds[0].themes[0].cells[0], { type, price: 500 });
+    const go = (from: GameState, ...actions: (HostAction | SystemAction)[]) =>
+      actions.reduce(
+        (state, action) =>
+          reduce(state, action, {
+            content,
+            seatIds: IDS,
+            now: 1000,
+            newId: () => `opening-${(openings += 1)}`,
+          }),
+        from
+      );
+    const viewOf = (state: GameState, version: number) => ({
+      ...view(state, version),
+      noMinus,
+    });
+    const between = (before: GameState, next: GameState) =>
+      momentBetween(viewOf(before, 1), viewOf(next, 2));
+    const pressAt = (state: GameState, seatId: string, reactionMs: number) =>
+      go(state, {
+        type: 'pressWon',
+        openingId: state.question?.opening?.id ?? '',
+        seatId,
+        reactionMs,
+      });
+    const opened = go(board, { type: 'openCell', theme: 0, cell: 0 });
+    return { go, between, pressAt, opened };
+  };
+  const lena = (from: number, to: number) => ({ seatId: 'lena', from, to });
+
+  it.each([
+    [false, { kind: 'wrong', ...lena(0, -300) }],
+    [true, { kind: 'wrong', ...lena(0, 0) }],
+  ])('names the answer to a question from the bag: %s', (noMinus, lost) => {
+    const { go, between, opened } = setUp('cat', noMinus);
+    const given = go(opened, {
+      type: 'giveQuestion',
+      seatId: 'lena',
+      price: 300,
+    });
+    expect(between(opened, given)).toEqual({ kind: 'open', cell: null });
+    expect(between(given, opened)).toBeNull();
+    const isRight = go(given, right);
+    expect(between(given, isRight)).toEqual({
+      kind: 'right',
+      ...lena(0, 300),
+    });
+    expect(between(isRight, given)).toBeNull();
+    const isWrong = go(given, wrong);
+    expect(between(given, isWrong)).toEqual(lost);
+    expect(between(isWrong, given)).toBeNull();
+    const corrected = go(given, {
+      type: 'setScore',
+      seatId: 'lena',
+      score: -300,
+    });
+    expect(between(given, corrected)).toBeNull();
+  });
+
+  it('knows a press after a wrong one that cost more', () => {
+    const { go, between, pressAt, opened } = setUp('melt');
+    const ready = go(opened, { type: 'showQuestion' }, { type: 'openBuzzer' });
+    const first = pressAt(ready, 'lena', 1000);
+    const again = go(first, wrong);
+    expect(between(first, again)).toEqual({
+      kind: 'wrong',
+      ...lena(0, -500),
+    });
+    const second = pressAt(again, 'misha', 6000);
+    expect(second.question?.price).toBe(400);
+    expect(between(first, second)).toEqual({ kind: 'press', seatId: 'misha' });
+    expect(between(second, first)).toBeNull();
+    expect(between(second, go(second, right))).toMatchObject({
+      kind: 'right',
+      to: 400,
+    });
+  });
+
+  it('knows a wrong answer that cost nothing', () => {
+    const { go, between, pressAt, opened } = setUp('normal', true);
+    const ready = go(opened, { type: 'openBuzzer' });
+    const won = pressAt(ready, 'lena', 300);
+    const lost = { kind: 'wrong', ...lena(0, 0) };
+    const again = go(won, wrong);
+    expect(between(won, again)).toEqual(lost);
+    expect(between(again, won)).toBeNull();
+    // The host undid the press and opened the buzzer again
+    expect(between(won, go(opened, { type: 'openBuzzer' }))).toBeNull();
+    const alone = go(
+      won,
+      { type: 'removeSeat', seatId: 'misha' },
+      { type: 'removeSeat', seatId: 'anya' }
+    );
+    expect(between(alone, go(alone, wrong))).toEqual(lost);
+    expect(between(won, go(won, right))).toEqual({
+      kind: 'right',
+      ...lena(0, 500),
+    });
+    expect(between(ready, go(ready, { type: 'nobodyKnows' }))).toEqual({
+      kind: 'reveal',
+    });
   });
 });

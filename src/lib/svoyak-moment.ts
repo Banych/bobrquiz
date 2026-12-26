@@ -1,15 +1,28 @@
-import type { PublicView } from '@application/dtos/svoyak.dto';
+import type { PublicView, ScoreChange } from '@application/dtos/svoyak.dto';
 
 /** What has just happened on the TV, to be animated and heard. */
 export type Moment =
   | { kind: 'join'; seatIds: string[] }
   | { kind: 'board' }
   /** Null in the warm-up, which has no cell. */
-  | { kind: 'open'; cell: { theme: number; cell: number } | null }
+  | {
+      /** A special cell shows its surprise first, and then opens without a cell. */
+      kind: 'open' | 'special';
+      cell: { theme: number; cell: number } | null;
+    }
   | { kind: 'buzzer' }
   | { kind: 'press'; seatId: string }
-  | { kind: 'right'; seatId: string; from: number; to: number }
-  | { kind: 'wrong'; seatId: string; from: number; to: number }
+  /**
+   * `robbed` lost the points to the right answer; `changed` are the scores that
+   * it changed instead of bringing points.
+   */
+  | ({
+      kind: 'right';
+      robbed?: ScoreChange;
+      changed?: ScoreChange[];
+    } & ScoreChange)
+  | ({ kind: 'wrong' } & ScoreChange)
+  | ({ kind: 'gift' } & ScoreChange)
   | { kind: 'reveal' }
   | { kind: 'roundEnd' }
   | { kind: 'finished' };
@@ -29,7 +42,7 @@ const openedCell = (before: PublicView, next: PublicView) => {
 };
 
 /** Each question uses up a cell, so the same board means the same question. */
-const isSameQuestion = (before: PublicView, next: PublicView): boolean =>
+export const isSameCell = (before: PublicView, next: PublicView): boolean =>
   before.question !== null &&
   next.question !== null &&
   before.question.warmUp === next.question.warmUp &&
@@ -55,10 +68,10 @@ const inSameQuestion = (
 ): Moment | null => {
   const was = before.question;
   const now = next.question;
-  // From a shown answer the only way inside the question is an undo
-  if (!was || !now || was.revealed) return null;
+  // From a shown answer, or back to the surprise, the only way is an undo
+  if (!was || !now || was.revealed || now.intro) return null;
 
-  const change = (seatId: string) => {
+  const change = (seatId: string): ScoreChange | null => {
     const from = scoreIn(before, seatId);
     const to = scoreIn(next, seatId);
     return from === null || to === null ? null : { seatId, from, to };
@@ -67,9 +80,9 @@ const inSameQuestion = (
     const score = change(seatId);
     return !!score && now.price > 0 && score.to - score.from === now.price;
   };
-  const isWrong = (seatId: string): boolean => {
+  const isWrong = (seatId: string, price = now.price): boolean => {
     const score = change(seatId);
-    return !!score && now.price > 0 && score.from - score.to === now.price;
+    return !!score && price > 0 && score.from - score.to === price;
   };
 
   if (now.winner) {
@@ -77,15 +90,29 @@ const inSameQuestion = (
     // Undoing "Wrong" also brings a winner: into an opening that was over, or
     // in place of somebody whose own answer was not judged
     const isPress = was.winner
-      ? was.winner.seatId !== seatId && isWrong(was.winner.seatId)
+      ? was.winner.seatId !== seatId &&
+        // A leaking price has fallen since
+        isWrong(was.winner.seatId, was.price)
       : was.openingId === null || was.openingId === now.openingId;
     return isPress ? { kind: 'press', seatId } : null;
+  }
+
+  if (now.gift) {
+    const score = now.gift.points === 0 ? null : change(now.gift.seatId);
+    return score ? { kind: 'gift', ...score } : { kind: 'reveal' };
+  }
+
+  const { changed, changedBy } = now;
+  if (changed.length > 0) {
+    const score = changedBy && change(changedBy);
+    return score ? { kind: 'right', ...score, changed } : { kind: 'reveal' };
   }
 
   // The TV may have missed the press, but the chooser is who was right
   if (now.revealed && next.chooser && isRight(next.chooser)) {
     const score = change(next.chooser);
-    if (score) return { kind: 'right', ...score };
+    const robbed = now.robbed ? change(now.robbed) : null;
+    if (score) return { kind: 'right', ...score, ...(robbed && { robbed }) };
   }
 
   const isReopened =
@@ -94,25 +121,28 @@ const inSameQuestion = (
     now.openingId !== was.openingId;
   const wrong =
     was.winner?.seatId ??
+    // Until then a changed score is the host's own correction
+    (now.revealed ? now.answerer : null) ??
     (isReopened ? next.seats.find(({ id }) => isWrong(id))?.id : undefined);
   // A removed winner is gone from the seats, and was not wrong
   const score = wrong ? change(wrong) : null;
-  if (
-    score &&
-    (now.warmUp
-      ? // One who may press again was not judged: the host undid and reopened
-        isReopened && !now.mayPress.includes(score.seatId)
-      : isWrong(score.seatId))
-  ) {
+  // One who may press again was not judged: the host undid and reopened
+  const isOut =
+    score !== null && isReopened && !now.mayPress.includes(score.seatId);
+  // Without a loss the score tells nothing. An answer that was not right and is
+  // shown was wrong, but in the warm-up nothing tells a right one either
+  const isFree = now.warmUp || next.noMinus;
+  const isFreeWrong = isOut || (now.revealed && !now.warmUp);
+  if (score && (isFree ? isFreeWrong : isWrong(score.seatId))) {
     return { kind: 'wrong', ...score };
   }
 
   // Also for every answer in the warm-up: without points nothing tells a right
   // one from the last wrong one
   if (now.revealed) return { kind: 'reveal' };
-  return now.openingId !== null && was.openingId === null
-    ? { kind: 'buzzer' }
-    : null;
+  if (now.openingId !== null && was.openingId === null)
+    return { kind: 'buzzer' };
+  return was.intro ? { kind: 'open', cell: null } : null;
 };
 
 /**
@@ -139,7 +169,7 @@ export const momentBetween = (
         : null;
     case 'question': {
       if (!next.question) return null;
-      if (isSameQuestion(before, next)) return inSameQuestion(before, next);
+      if (isSameCell(before, next)) return inSameQuestion(before, next);
       // Undoing "Back to the board" returns to a shown answer
       if (next.question.revealed || next.question.winner) return null;
       const cell = openedCell(before, next);
@@ -149,6 +179,7 @@ export const momentBetween = (
           before.roundNumber === next.roundNumber &&
           cell !== null;
       if (!isNew) return null;
+      if (next.question.intro) return { kind: 'special', cell };
       return next.question.openingId === null
         ? { kind: 'open', cell }
         : { kind: 'buzzer' };

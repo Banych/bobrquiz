@@ -8,7 +8,9 @@ import { GamesScreen } from '@components/svoyak/games-screen';
 import { ALERT, KeyButton } from '@components/svoyak/key-button';
 import { PackEditor } from '@components/svoyak/pack-editor';
 import { PackProblems } from '@components/svoyak/pack-problems';
+import { PackTypeBox } from '@components/svoyak/pack-type-box';
 import { RemoteScreen } from '@components/svoyak/remote-screen';
+import { svoyakText } from '@lib/svoyak-text';
 import { makeQuestionView, makeView } from '../lib/svoyak-fixtures';
 
 const LENA = '#ffab9f';
@@ -44,6 +46,10 @@ const remote = (
     moving: [],
     slowLastWinner: false,
     clip: null,
+    hasAnswerLink: false,
+    giftPoints: null,
+    receivers: [],
+    targets: [],
     ...over,
   } satisfies RemoteView;
   return renderToStaticMarkup(
@@ -106,6 +112,100 @@ describe('the remote', () => {
       new RegExp(`<p style="--pc:${LENA}"[^>]*>Отвечает Лена</p>`)
     );
     expect(html).toContain('Плотины');
+  });
+
+  it('says how many questions of this round hide a surprise', () => {
+    expect(remote(makeView({ surprises: 3 }))).toContain(
+      'Questions with a surprise: 3'
+    );
+    for (const view of [makeView(), makeQuestionView({}, { surprises: 3 })])
+      expect(remote(view)).not.toContain('Questions with a surprise');
+  });
+
+  it('says that wrong answers cost nothing in this round', () => {
+    const rule = 'A wrong answer costs nothing';
+    expect(remote(makeView({ noMinus: true }))).toContain(rule);
+    expect(remote(makeView())).not.toContain(rule);
+  });
+
+  describe('with a special cell', () => {
+    it('shows the question after its surprise', () => {
+      const html = remote(makeQuestionView({ special: 'double', intro: true }));
+      expect(html).toContain('Right and wrong both count double');
+      expect(html).toContain('Что строят бобры?');
+      expect(keyOf(html, 'Show question')).not.toBe('');
+      expect(keyOf(html, 'Open buzzer')).toBe('');
+      expect(keyOf(html, 'Nobody knows')).toBe('');
+    });
+
+    it('offers the question from the bag to the others, with its price', () => {
+      const bag = makeQuestionView({ special: 'cat', intro: true });
+      const html = remote(bag, { receivers: ['lena'] });
+      expect(html).toContain('Who gets the question?');
+      expect(html).toMatch(
+        new RegExp(`<button[^>]*--pc:${LENA}[^>]*><span[^>]*>Лена<`)
+      );
+      expect(html).not.toMatch(/<button[^>]*><span[^>]*>Миша</);
+      expect(html).toMatch(/<output[^>]*>200<\/output>/);
+      expect(html).toContain('aria-label="Raise the price"');
+      expect(keyOf(html, 'Show question')).toBe('');
+    });
+
+    it('offers no price before the names, so that nothing moves', () => {
+      const html = remote(makeQuestionView({ special: 'cat', intro: true }));
+      expect(html).not.toContain('Who gets the question?');
+      expect(html).not.toContain('aria-label="Raise the price"');
+    });
+
+    it.each([
+      [250, false],
+      [100, true],
+      [50, false],
+      [10, true],
+    ])('lets a price of %i go down: %s', (price, isLowest) => {
+      const bag = makeQuestionView({ special: 'cat', intro: true, price });
+      const html = remote(bag, { receivers: ['lena'] });
+      const key = /<button[^>]*aria-label="Lower the price"[^>]*>/.exec(html);
+      expect(key?.[0].includes('disabled=""')).toBe(isLowest);
+    });
+
+    it('judges the one who got it, without a press', () => {
+      const html = remote(
+        makeQuestionView({ special: 'cat', answerer: 'lena' })
+      );
+      expect(html).toContain('Лена answers');
+      expect(keyOf(html, 'Correct')).not.toBe('');
+      expect(keyOf(html, 'Wrong')).not.toBe('');
+      expect(keyOf(html, 'Open buzzer')).toBe('');
+      expect(keyOf(html, 'Nobody knows')).toBe('');
+    });
+
+    it('shows the price as it falls', () => {
+      const leak = { full: 500, ms: 0, openMs: 11_000 };
+      const html = remote(
+        makeQuestionView({ special: 'melt', price: 500, openingId: 'o1', leak })
+      );
+      expect(html).toContain('Бобры · 300');
+    });
+
+    it('gives a gift or not, with no buzzer', () => {
+      const html = remote(
+        makeQuestionView({ special: 'bonus' }, { chooser: 'lena' }),
+        { giftPoints: -300, answer: '' }
+      );
+      expect(html).toContain('Лена −300');
+      expect(keyOf(html, 'Give points')).toContain('bg-pine-good');
+      expect(keyOf(html, 'No points')).not.toBe('');
+      expect(html).not.toContain('Right answer');
+      expect(keyOf(html, 'Open buzzer')).toBe('');
+    });
+
+    it('cannot give a gift to nobody', () => {
+      const view = makeQuestionView({ special: 'bonus' }, { chooser: null });
+      const html = remote(view, { giftPoints: 500 });
+      expect(keyOf(html, 'Give points')).toContain('disabled=""');
+      expect(html).not.toContain('+500');
+    });
   });
 
   describe('with a clip', () => {
@@ -215,6 +315,62 @@ describe('the light screens', () => {
     expect(good).not.toContain('destructive)');
     expect(bad).toContain('has a mistake');
     expect(bad).toContain('[--side:var(--destructive)]');
+  });
+
+  it('mark a special cell in the grid, and offer its kind', () => {
+    const themes = [
+      { name: 'Beavers', cells: [{ ...cell, type: 'thief' as const }] },
+    ];
+    const savedContent = { ...pack, rounds: [{ name: 'Round 1', themes }] };
+    const html = renderToStaticMarkup(
+      createElement(PackEditor, {
+        packId: 'p',
+        savedContent,
+        savedClips: { clips: [], usedBytes: 0 },
+        initialLanguage: 'en',
+      })
+    );
+    expect(html).toContain('aria-label="Beavers, 100, Beaver Thief"');
+  });
+
+  it('ask how many surprises a round has, and warn of a late swap', () => {
+    const cells = [{ ...cell, type: 'swap' as const }, cell];
+    const round = { name: 'Round 1', themes: [{ name: 'Beavers', cells }] };
+    const editorOf = (rounds: PackContent['rounds']) =>
+      renderToStaticMarkup(
+        createElement(PackEditor, {
+          packId: 'p',
+          savedContent: { ...pack, rounds },
+          savedClips: { clips: [], usedBytes: 0 },
+          initialLanguage: 'en',
+        })
+      );
+    const late = editorOf([{ ...round, surprises: 1 }]);
+    expect(late).toMatch(
+      /<label[^>]*><input[^>]*value="1"[^>]*\/><span>Random Surprises/
+    );
+    const warning = 'Beaver Swap: in the last round it may decide the game';
+    expect(late).toContain(warning);
+    const last = { ...round, themes: [{ name: 'Lakes', cells: [cell] }] };
+    expect(editorOf([round, last])).not.toContain(warning);
+  });
+
+  it.each([
+    ['normal', undefined, []],
+    ['bonus', undefined, ['The points go to', 'Empty means the price: 100']],
+    ['bonus', -50, ['value="-50"']],
+    ['double', undefined, ['both count double']],
+  ] as const)('ask for what a %s cell needs (%s)', (type, points, parts) => {
+    const html = renderToStaticMarkup(
+      createElement(PackTypeBox, {
+        cell: { ...cell, type, points },
+        onChange: () => undefined,
+        text: svoyakText.en,
+      })
+    );
+    expect(html).toContain('Kind of question');
+    for (const part of parts) expect(html).toContain(part);
+    expect(html.includes('Points of the gift')).toBe(type === 'bonus');
   });
 
   it('list the mistakes in red', () => {

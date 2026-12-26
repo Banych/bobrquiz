@@ -1,7 +1,7 @@
 import type { PublicView } from '@application/dtos/svoyak.dto';
 import { cn } from '@/lib/utils';
 import { rankSeats, scoreText } from '@lib/svoyak-board';
-import type { SvoyakText } from '@lib/svoyak-text';
+import { roundRules, type SvoyakText } from '@lib/svoyak-text';
 import { priceSize } from '@lib/svoyak-tv-size';
 import { JoinQr } from './tv-lobby';
 import { seatStyle } from './tv-seat-strip';
@@ -23,6 +23,7 @@ export function TvBoard({
   text: SvoyakText;
 }) {
   const chooser = game.seats.find(({ id }) => id === game.chooser);
+  const rules = roundRules(game, text);
   const columns = Math.max(1, ...game.board.map(({ cells }) => cells.length));
   // The usual 6 × 5 board gets the large sizes; the biggest is 8 × 8
   const isTall = game.board.length > 6;
@@ -31,6 +32,16 @@ export function TvBoard({
       <header className="mb-[2vmin] flex items-baseline justify-between gap-[4vmin] text-[3.6vmin] leading-tight">
         <h1 className="shrink-0 text-[4.6vmin] font-black">
           {text.tv.round(game.roundNumber, game.roundCount)}
+          {rules.map(({ short }) => ` · ${short}`)}
+          {/* Without motion the rules never fill the screen */}
+          {rules.map(({ name, rule }) => (
+            <span
+              key={name}
+              className="sr-only text-[2.8vmin] font-semibold motion-reduce:not-sr-only motion-reduce:block"
+            >
+              {` ${rule}`}
+            </span>
+          ))}
         </h1>
         {chooser ? (
           <p className="min-w-0 truncate font-semibold">

@@ -76,6 +76,123 @@ test('a pasted pack is edited, saved and keeps its ticks', async ({ page }) => {
   await expect(button(page, 'Beavers, 100')).toBeVisible();
 });
 
+test('a link on the answer is checked, tested and saved', async ({ page }) => {
+  await page.route('https://www.youtube-nocookie.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<p>The player</p>' })
+  );
+  await pasteBox(page).fill(packOf(FIRST));
+  await button(page, 'Put it into the editor').click();
+  await button(page, 'Beavers, 100').click();
+  const link = page.getByLabel(/^Link for the answer/);
+  await link.fill('http://example.com');
+  await expect(
+    page.getByText('The link must start with https://')
+  ).toBeVisible();
+  await expect(save(page)).toBeDisabled();
+  await expect(button(page, 'Test link')).toHaveCount(0);
+
+  await link.fill('https://youtu.be/dQw4w9WgXcQ');
+  const start = page.getByLabel('Start, in seconds');
+  const end = page.getByLabel('End, in seconds');
+  await start.fill('42');
+  await end.fill('40');
+  await expect(
+    page.getByText('The end must come after the start')
+  ).toBeVisible();
+  await expect(save(page)).toBeDisabled();
+  await end.fill('55');
+
+  await button(page, 'Test link').click();
+  const preview = page.getByRole('dialog');
+  const player = preview.locator('iframe');
+  await expect(player).toHaveAttribute('src', /start=42&end=55$/);
+  await expect(player).toBeInViewport({ ratio: 1 });
+  await expect(preview.getByText('Dams')).toBeVisible();
+  await preview.getByRole('button', { name: 'Close' }).click();
+
+  await saveNew(page);
+  await page.reload();
+  const cell = button(page, 'Beavers, 100');
+  await untilInteractive(cell);
+  await cell.click();
+  await expect(link).toHaveValue('https://youtu.be/dQw4w9WgXcQ');
+  await expect(start).toHaveValue('42');
+  await expect(end).toHaveValue('55');
+});
+
+test('a normal question becomes a gift with points', async ({ page }) => {
+  await pasteBox(page).fill(packOf(FIRST));
+  await button(page, 'Put it into the editor').click();
+  await button(page, 'Beavers, 100').click();
+  const points = page.getByLabel('Points of the gift, plus or minus');
+  await expect(points).toHaveCount(0);
+  const kind = page.getByRole('combobox', { name: 'Kind of question' });
+  await kind.click();
+  await page.getByRole('option', { name: 'Beaver’s Gift' }).click();
+  await page.getByLabel('Answer', { exact: true }).fill('');
+  await expect(page.getByText('Empty means the price: 100')).toBeVisible();
+  await points.fill('100001');
+  await expect(points).toHaveAttribute('aria-invalid', 'true');
+  await points.fill('50');
+  await button(page, 'Plus or minus').click();
+  await expect(points).toHaveValue('-50');
+
+  await saveNew(page);
+  await page.reload();
+  const gift = button(page, 'Beavers, 100, Beaver’s Gift');
+  await untilInteractive(gift);
+  await expect(button(page, 'New game')).toBeEnabled();
+  await gift.click();
+  await expect(kind).toHaveText('Beaver’s Gift');
+  await expect(points).toHaveValue(/^[-−]50$/);
+});
+
+test('a round without minus and a question from the bag are saved', async ({
+  page,
+}) => {
+  await pasteBox(page).fill(packOf(FIRST));
+  await button(page, 'Put it into the editor').click();
+  const noMinus = page.getByRole('checkbox', { name: /^No Minus/ });
+  await expect(noMinus).not.toBeChecked();
+  await noMinus.click();
+  await button(page, 'Beavers, 100').click();
+  await page.getByRole('combobox', { name: 'Kind of question' }).click();
+  await page.getByRole('option', { name: 'Beaver in a Bag' }).click();
+
+  await saveNew(page);
+  await page.reload();
+  const cell = button(page, 'Beavers, 100, Beaver in a Bag');
+  await untilInteractive(cell);
+  await expect(noMinus).toBeChecked();
+  await expect(button(page, 'New game')).toBeEnabled();
+});
+
+test('random surprises fit the round, and a late swap only warns', async ({
+  page,
+}) => {
+  await pasteBox(page).fill(packOf(FIRST));
+  await button(page, 'Put it into the editor').click();
+  await button(page, 'Beavers, 100').click();
+  const warning = page.getByText(/in the last round it may decide the game/);
+  await expect(warning).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Kind of question' }).click();
+  await page.getByRole('option', { name: 'Beaver Swap' }).click();
+  await expect(warning).toBeVisible();
+
+  const surprises = page.getByLabel(/^Random Surprises/);
+  const tooMany = page.getByText(/surprises.*at most|at most.*surprises/i);
+  await surprises.fill('99');
+  await expect(tooMany.first()).toBeVisible();
+  await surprises.fill('');
+  await expect(tooMany).toHaveCount(0);
+
+  await saveNew(page);
+  await page.reload();
+  await untilInteractive(button(page, 'Beavers, 100, Beaver Swap'));
+  await expect(warning).toBeVisible();
+  await expect(button(page, 'New game')).toBeEnabled();
+});
+
 const MELODY = 'e2e/fixtures/melody.mp3';
 /** The server asks storage about the file, and a dev server compiles first. */
 const SLOW = { timeout: 20_000 };

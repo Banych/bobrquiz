@@ -754,6 +754,30 @@ describe('act', () => {
   });
 });
 
+describe('a leaking price', () => {
+  it('is what is left when a phone that was loaded again presses', async () => {
+    const misha = await join('Миша');
+    await join('Лена');
+    await act({ type: 'start', chooser: misha.seatId });
+    const { state, version, content } = await game();
+    Object.assign(content.rounds[0].themes[0].cells[0], {
+      type: 'melt',
+      price: 500,
+    });
+    await repo.saveState({ gameId, from: version, state, content });
+    await act({ type: 'openCell', theme: 0, cell: 0 });
+    await act({ type: 'showQuestion' });
+    await act({ type: 'openBuzzer' });
+    const { result } = await pressAt(misha, 20_000, 300);
+    await passTime(450);
+    expect(await result).toEqual({ result: 'won' });
+    expect((await game()).state.question).toMatchObject({
+      price: 200,
+      winner: { seatId: misha.seatId, reactionMs: 300 },
+    });
+  });
+});
+
 describe('a clip in a game', () => {
   /** On the board, with a clip in the 100 cell. */
   const startWithClip = async () => {

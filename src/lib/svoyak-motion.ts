@@ -30,6 +30,9 @@ export const circleAt = (outer: Box, inner: Box, percent: number): string =>
     inner.top - outer.top
   }px)`;
 
+/** How long the rule of a round is read before its board comes. */
+export const RULES_MS = 3500;
+
 /** From any point of the screen, this reaches the opposite corner. */
 const WHOLE_SCREEN = 150;
 
@@ -136,7 +139,19 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
         )
       );
       break;
-    case 'board':
+    case 'board': {
+      const rules = part(root, 'rules');
+      const wait = rules ? RULES_MS : 0;
+      const shown = 'circle(150%)';
+      move(
+        rules,
+        [
+          { clipPath: shown, opacity: 1 },
+          { clipPath: shown, opacity: 1, offset: 0.9 },
+          { clipPath: shown, opacity: 0 },
+        ],
+        { duration: RULES_MS }
+      );
       parts(root, 'key').forEach((key) => {
         const [row = 0, column = 0] = (key.dataset.cell ?? '')
           .split('.')
@@ -144,24 +159,29 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
         enter(
           key,
           { transform: 'translateY(8vmin) scale(.5)', opacity: 0 },
-          { duration: 420, delay: (row + column) * 45, easing: POP }
+          { duration: 420, delay: wait + (row + column) * 45, easing: POP }
         );
       });
       parts(root, 'rank').forEach((row, index) =>
         enter(
           row,
           { transform: 'translateX(20vmin)', opacity: 0 },
-          { duration: 350, delay: 200 + index * 30, easing: OUT }
+          { duration: 350, delay: wait + 200 + index * 30, easing: OUT }
         )
       );
       break;
+    }
+    case 'special':
     case 'open': {
       const key =
         moment.cell &&
         root.querySelector<HTMLElement>(
           `[data-cell="${moment.cell.theme}.${moment.cell.cell}"]`
         );
-      const question = part(root, 'question');
+      const opened = part(
+        root,
+        moment.kind === 'special' ? 'special' : 'question'
+      );
       if (key) {
         const from = insetTo(screen, key.getBoundingClientRect());
         move(
@@ -170,7 +190,7 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
           { duration: 120, fill: 'both' }
         );
         move(
-          question,
+          opened,
           [
             { clipPath: from },
             { clipPath: 'inset(0px 0px 0px 0px round 0px)' },
@@ -178,7 +198,23 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
           { duration: 420, delay: 120, easing: OUT }
         );
       } else {
-        enter(question, { opacity: 0 }, { duration: 250 });
+        enter(opened, { opacity: 0 }, { duration: 250 });
+      }
+      if (moment.kind === 'special') {
+        move(
+          part(root, 'special-icon'),
+          [0, -5, 5, -4, 3, 0].map((turn) => ({
+            transform: `rotate(${turn}deg)`,
+          })),
+          { duration: 620, delay: 300 }
+        );
+        ['special-name', 'special-rule'].forEach((name, index) =>
+          enter(
+            part(root, name),
+            { transform: 'translateY(5vmin)', opacity: 0 },
+            { duration: 320, delay: 600 + index * 180, easing: OUT }
+          )
+        );
       }
       break;
     }
@@ -210,6 +246,7 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
         { duration: 320, easing: POP }
       );
       break;
+    case 'gift':
     case 'right': {
       const seat = seatIn(root, moment.seatId);
       enter(
@@ -226,8 +263,12 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
         ],
         { duration: 800, easing: OUT }
       );
-      countScore(seat, moment.from, moment.to);
-      confetti(26);
+      const { robbed = null, changed = null } =
+        moment.kind === 'right' ? moment : {};
+      const scores = changed ?? [moment, ...(robbed ? [robbed] : [])];
+      for (const { seatId, from, to } of scores)
+        countScore(seatIn(root, seatId), from, to);
+      if (changed || moment.to > moment.from) confetti(26);
       break;
     }
     case 'wrong':

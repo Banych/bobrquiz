@@ -1,5 +1,6 @@
 import type { RoundClip } from '@application/dtos/svoyak-clip.dto';
 import type {
+  AnswerLink,
   OpenClip,
   PublicView,
   RemoteView,
@@ -10,13 +11,16 @@ import type {
   SeatRecord,
 } from '@domain/repositories/svoyak-repository';
 import { isLate, type Press } from '@domain/svoyak/buzzer';
-import type { PackCell } from '@domain/svoyak/pack';
+import { giftPoints, type PackCell } from '@domain/svoyak/pack';
 import {
   cellKey,
   isBeforeStart,
+  isNoMinus,
   mayPress,
+  receiversOf,
   scoreOf,
   slowedSeat,
+  targetsOf,
 } from '@domain/svoyak/state';
 
 const activeSeats = ({ state }: GameRecord, seats: SeatRecord[]) =>
@@ -46,6 +50,17 @@ const toOpenClip = (game: GameRecord, clips: RoundClip[]): OpenClip | null => {
   };
 };
 
+/** An uploaded clip takes the place of the link. */
+const linkOf = (cell: PackCell | null): AnswerLink | null => {
+  if (!cell?.answerLink || cell.answerClip) return null;
+  const { url, from, to } = cell.answerLink;
+  return {
+    url,
+    ...(from !== undefined && { from }),
+    ...(to !== undefined && { to }),
+  };
+};
+
 const toPublicBoard = ({ content, state }: GameRecord): PublicView['board'] =>
   isBeforeStart(state)
     ? []
@@ -58,12 +73,13 @@ const toPublicBoard = ({ content, state }: GameRecord): PublicView['board'] =>
       }));
 
 const toPublicQuestion = (
-  { content, state }: GameRecord,
+  { content, state, now }: GameRecord,
   seats: SeatRecord[]
 ): PublicView['question'] => {
   const { question } = state;
   if (!question) return null;
-  const { winner, cell } = question;
+  const { winner, cell, melt, opening } = question;
+  const openMs = opening && !winner ? Math.max(0, now - opening.openedAt) : 0;
   return {
     theme: cell && content.rounds[state.round].themes[cell.theme].name,
     price: question.price,
@@ -73,6 +89,15 @@ const toPublicQuestion = (
     revealed: question.revealed,
     warmUp: cell === null,
     slowed: slowedSeat(state),
+    // Of the opened cell, as the rules have noted it: never from the pack
+    special: question.special ?? null,
+    intro: question.intro ?? false,
+    answerer: question.answerer ?? null,
+    leak: melt ? { full: melt.full, ms: melt.ms, openMs } : null,
+    robbed: question.robbed ?? null,
+    gift: question.gift ?? null,
+    changed: question.changed ?? [],
+    changedBy: question.changedBy ?? null,
   };
 };
 
@@ -95,6 +120,10 @@ export const toPublicView = (
     roundName: content.rounds[state.round]?.name ?? null,
     roundNumber: state.round + 1,
     roundCount: content.rounds.length,
+    noMinus: isNoMinus(state, content),
+    surprises: isBeforeStart(state)
+      ? 0
+      : (content.rounds[state.round]?.surprises ?? 0),
     board: toPublicBoard(game),
     seats: activeSeats(game, seats).map(({ id, name, tested }) => ({
       id,
@@ -117,9 +146,10 @@ export const toTvView = (
   const cell = openCell(game);
   return {
     public: toPublicView(game, seats),
-    questionText: cell?.question ?? null,
+    questionText: game.state.question?.intro ? null : (cell?.question ?? null),
     answer: game.state.question?.revealed ? (cell?.answer ?? null) : null,
     clip: toOpenClip(game, clips),
+    answerLink: game.state.question?.revealed ? linkOf(cell) : null,
     // By address, whose random part has nothing to do with the cells
     loadAhead: [...new Set(clips.map(({ url }) => url))].sort(),
   };
@@ -134,6 +164,7 @@ export const toRemoteView = (
 ): RemoteView => {
   const cell = openCell(game);
   const { removed, question } = game.state;
+  const seatIds = seats.map(({ id }) => id);
   // A removed seat's press doesn't count when the winner is picked either
   const counted = presses.filter(({ seatId }) => !removed.includes(seatId));
   return {
@@ -156,5 +187,9 @@ export const toRemoteView = (
       .map(({ id }) => id),
     slowLastWinner: game.state.slowLastWinner ?? false,
     clip: toOpenClip(game, clips),
+    hasAnswerLink: linkOf(cell) !== null,
+    giftPoints: cell && question?.special === 'bonus' ? giftPoints(cell) : null,
+    receivers: receiversOf(game.state, seatIds),
+    targets: targetsOf(game.state, seatIds),
   };
 };

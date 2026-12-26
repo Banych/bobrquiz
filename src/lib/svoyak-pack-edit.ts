@@ -153,8 +153,8 @@ const allCells = ({ rounds }: PackContent): Cell[] =>
 export const isBlank = (content: PackContent): boolean =>
   !content.supergame &&
   allCells(content).every(
-    ({ question, answer, clip, answerClip }) =>
-      !(question + answer).trim() && !clip && !answerClip
+    ({ question, answer, clip, answerClip, answerLink }) =>
+      !(question + answer).trim() && !clip && !answerClip && !answerLink
   );
 
 /** The cells that use each clip, by its id, in playing order. */

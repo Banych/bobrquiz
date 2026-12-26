@@ -1,8 +1,14 @@
-import type { Language, SvoyakErrorCode } from '@application/dtos/svoyak.dto';
+import type {
+  Language,
+  PublicView,
+  SpecialType,
+  SvoyakErrorCode,
+} from '@application/dtos/svoyak.dto';
 import type {
   PackPlace,
   PackProblem,
   PackProblemCode,
+  PackWarning,
 } from '@application/dtos/svoyak-pack.dto';
 
 /** 0.12, or 0.004 when two decimals would show nothing. */
@@ -30,6 +36,11 @@ type ProblemTexts = Record<
   (detail?: string, limit?: number) => string
 >;
 
+/** `name` is the kind of cell. */
+type WarningTexts = Record<PackWarning['code'], (name: string) => string>;
+
+type SpecialTexts = Record<SpecialType, { name: string; rule: string }>;
+
 const en = {
   gameName: 'Svoyak',
   loading: 'Loading…',
@@ -44,6 +55,43 @@ const en = {
     title: 'Warm-up, no points',
     question: 'Which animal builds dams across rivers?',
     answer: 'The beaver',
+  },
+
+  /** What kind of cell was opened: its name, and what it changes. */
+  special: {
+    cat: {
+      name: 'Beaver in a Bag',
+      rule: 'Give the question to another player. Only they answer',
+    },
+    bonus: {
+      name: 'Beaver’s Gift',
+      rule: 'The points go to the player who chose',
+    },
+    double: { name: 'Double', rule: 'Right and wrong both count double' },
+    thief: {
+      name: 'Beaver Thief',
+      rule: 'A right answer takes its points from the leader',
+    },
+    melt: {
+      name: 'Leaky Dam',
+      rule: 'The price falls until somebody presses',
+    },
+    swap: {
+      name: 'Beaver Swap',
+      rule: 'A right answer may swap scores with another player',
+    },
+    flip: {
+      name: 'Upside Down',
+      rule: 'A right answer may turn anybody’s plus into a minus, or back',
+    },
+  } satisfies SpecialTexts as SpecialTexts,
+  noPoints: 'No points',
+  /** The rule of a whole round. */
+  noMinus: { name: 'No Minus', rule: 'A wrong answer costs nothing' },
+  surprises: {
+    name: 'Random Surprises',
+    short: (count: number) => `Surprises: ${count}`,
+    rule: (count: number) => `Questions with a surprise: ${count}`,
   },
 
   join: {
@@ -86,6 +134,11 @@ const en = {
     answerShown: 'The answer is on the TV',
     right: 'Correct',
     wrong: 'Wrong',
+    giftForYou: 'A gift for you',
+    giftFor: (name: string) => `For ${name}`,
+    giveAway: 'Say who gets the question',
+    answers: (name: string) => `${name} answers`,
+    robbed: 'The beaver robbed you',
     yourTurn: 'Your turn',
     yourTurnDetail: 'Say a theme and a price',
     chooses: (name: string) => `${name} chooses`,
@@ -135,6 +188,15 @@ const en = {
     question: 'Question',
     rightAnswer: 'Right answer',
     note: 'Note for the host',
+    showQuestion: 'Show question',
+    givePoints: 'Give points',
+    whoGetsIt: 'Who gets the question?',
+    swapWith: 'Swap scores with whom?',
+    flipWhose: 'Whose score to turn over?',
+    takePrice: 'Take the price',
+    price: 'Price',
+    lowerPrice: 'Lower the price',
+    raisePrice: 'Raise the price',
     openBuzzer: 'Open buzzer',
     buzzerOpen: 'The buzzer is open',
     nobodyKnows: 'Nobody knows',
@@ -197,6 +259,12 @@ const en = {
     removeQuestionsDetail: 'Its questions go with it',
     pickCell: 'Pick a price to edit its question',
     price: 'Price',
+    type: 'Kind of question',
+    normal: 'Normal',
+    points: 'Points of the gift, plus or minus',
+    noPointsYet: (price: number) => `Empty means the price: ${price}`,
+    badPoints: (limit: number) =>
+      `Not used: a whole number up to ${limit} is needed`,
     question: 'Question',
     checked: 'I checked the facts',
     isChecked: 'checked',
@@ -237,6 +305,12 @@ const en = {
     answer: 'Answer',
     note: 'Note for the host',
     hasProblem: 'has a mistake',
+    surprises: 'Random Surprises: how many normal questions become special',
+    warnings: {
+      repeated: (name) => `${name}: one in a pack is enough`,
+      inLastRound: (name) =>
+        `${name}: in the last round it may decide the game`,
+    } satisfies WarningTexts as WarningTexts,
     longQuestion: (length: number) =>
       `Long question, ${length} characters: it may be hard to read on the TV`,
     supergameLater: 'The supergame is saved, but it cannot be played yet',
@@ -315,6 +389,25 @@ const en = {
       leaveDetail: 'The upload will stop, and unsaved changes will be lost',
       waitForUpload: 'Wait for the upload to end, or cancel it',
     },
+    /** On the right answer; also used by the TV. */
+    link: {
+      label: 'Link for the answer: YouTube, a picture or a page',
+      start: 'Start, in seconds',
+      end: 'End, in seconds',
+      test: 'Test link',
+      kinds: {
+        youtube: 'The TV plays this video. YouTube may show an ad first',
+        image: 'The TV shows this picture',
+        site: 'The TV shows a button that opens this page',
+      },
+      notHttps: 'The link must start with https://',
+      tooLong: 'The link is too long. Use a shorter one',
+      endsTooEarly: 'The end must come after the start',
+      unused: 'Not used: the TV shows the clip of the answer instead',
+      open: 'Open the page',
+      video: 'Video for the answer',
+      picture: 'Picture for the answer',
+    },
   },
 
   games: {
@@ -382,6 +475,44 @@ const ru: SvoyakText = {
     answer: 'Бобр',
   },
 
+  special: {
+    cat: {
+      name: 'Бобр в мешке',
+      rule: 'Отдай вопрос другому игроку. Отвечает только он',
+    },
+    bonus: {
+      name: 'Подарок от бобра',
+      rule: 'Очки получает тот, кто выбирал',
+    },
+    double: {
+      name: 'Двойная цена',
+      rule: 'Верно и неверно считаются вдвойне',
+    },
+    thief: {
+      name: 'Бобр-воришка',
+      rule: 'За верный ответ очки заберут у лидера',
+    },
+    melt: {
+      name: 'Плотина течёт',
+      rule: 'Цена падает, пока никто не нажал',
+    },
+    swap: {
+      name: 'Бобр-меняла',
+      rule: 'За верный ответ можно поменяться очками',
+    },
+    flip: {
+      name: 'Вверх дном',
+      rule: 'За верный ответ можно перевернуть любой счёт: плюс станет минусом или наоборот',
+    },
+  },
+  noPoints: 'Без очков',
+  noMinus: { name: 'Без минуса', rule: 'За неверный ответ очки не снимают' },
+  surprises: {
+    name: 'Случайные сюрпризы',
+    short: (count) => `Сюрпризы: ${count}`,
+    rule: (count) => `Вопросов с сюрпризом: ${count}`,
+  },
+
   join: {
     title: 'Войти в игру',
     code: 'Код игры',
@@ -422,6 +553,11 @@ const ru: SvoyakText = {
     answerShown: 'Ответ на экране',
     right: 'Верно',
     wrong: 'Неверно',
+    giftForYou: 'Подарок тебе',
+    giftFor: (name) => `Получает ${name}`,
+    giveAway: 'Скажи, кому отдать вопрос',
+    answers: (name) => `Отвечает ${name}`,
+    robbed: 'Бобр тебя обокрал',
     yourTurn: 'Твой ход',
     yourTurnDetail: 'Назови тему и цену',
     chooses: (name) => `Выбирает ${name}`,
@@ -471,6 +607,15 @@ const ru: SvoyakText = {
     question: 'Вопрос',
     rightAnswer: 'Правильный ответ',
     note: 'Заметка для ведущего',
+    showQuestion: 'Показать вопрос',
+    givePoints: 'Дать очки',
+    whoGetsIt: 'Кому отдать вопрос?',
+    swapWith: 'С кем поменяться очками?',
+    flipWhose: 'Чей счёт перевернуть?',
+    takePrice: 'Взять цену',
+    price: 'Цена',
+    lowerPrice: 'Снизить цену',
+    raisePrice: 'Поднять цену',
     openBuzzer: 'Открыть кнопки',
     buzzerOpen: 'Кнопки открыты',
     nobodyKnows: 'Никто не знает',
@@ -533,6 +678,11 @@ const ru: SvoyakText = {
     removeQuestionsDetail: 'Вопросы удалятся вместе с названием',
     pickCell: 'Нажми на цену, чтобы изменить вопрос',
     price: 'Цена',
+    type: 'Вид вопроса',
+    normal: 'Обычный',
+    points: 'Очки за подарок, плюс или минус',
+    noPointsYet: (price) => `Пусто: столько, сколько цена, ${price}`,
+    badPoints: (limit) => `Не считается: нужно целое число до ${limit}`,
     question: 'Вопрос',
     checked: 'Факты проверены',
     isChecked: 'проверено',
@@ -573,6 +723,12 @@ const ru: SvoyakText = {
     answer: 'Ответ',
     note: 'Заметка для ведущего',
     hasProblem: 'есть ошибка',
+    surprises: 'Случайные сюрпризы: сколько обычных вопросов станут особыми',
+    warnings: {
+      repeated: (name) => `${name}: на весь набор хватит одного`,
+      inLastRound: (name) =>
+        `${name}: в последнем раунде может решить всю игру`,
+    },
     longQuestion: (length) =>
       `Длинный вопрос, символов: ${length}. На экране его будет трудно читать`,
     supergameLater: 'Суперигра сохранена, но сыграть её пока нельзя',
@@ -646,6 +802,24 @@ const ru: SvoyakText = {
       removeDetail: 'Вернуть его будет нельзя',
       leaveDetail: 'Загрузка прервётся, а несохранённые изменения пропадут',
       waitForUpload: 'Дождись конца загрузки или отмени её',
+    },
+    link: {
+      label: 'Ссылка к ответу: YouTube, картинка или страница',
+      start: 'Начало, в секундах',
+      end: 'Конец, в секундах',
+      test: 'Проверить ссылку',
+      kinds: {
+        youtube: 'Экран покажет это видео. YouTube может начать с рекламы',
+        image: 'Экран покажет эту картинку',
+        site: 'На экране будет кнопка, которая откроет эту страницу',
+      },
+      notHttps: 'Ссылка должна начинаться с https://',
+      tooLong: 'Ссылка слишком длинная. Нужна короче',
+      endsTooEarly: 'Конец должен быть позже начала',
+      unused: 'Не используется: экран покажет клип ответа',
+      open: 'Открыть страницу',
+      video: 'Видео к ответу',
+      picture: 'Картинка к ответу',
     },
   },
 
@@ -724,8 +898,32 @@ export const problemText = (
   language: Language,
   { code, detail, limit }: PackProblem
 ): string => {
-  return svoyakText[language].packs.problems[code](detail, limit);
+  const text = svoyakText[language];
+  // The editor has a field for it, with this name
+  const field =
+    detail === 'surprises' ? `${text.surprises.name} (${detail})` : detail;
+  return text.packs.problems[code](field, limit);
 };
+
+/**
+ * What is different about the current round, in the order it is shown; `short`
+ * is for a heading that needs its place for more.
+ */
+export const roundRules = (
+  { noMinus, surprises }: Pick<PublicView, 'noMinus' | 'surprises'>,
+  text: SvoyakText
+): { name: string; short: string; rule: string }[] => [
+  ...(noMinus ? [{ ...text.noMinus, short: text.noMinus.name }] : []),
+  ...(surprises > 0
+    ? [
+        {
+          name: text.surprises.name,
+          short: text.surprises.short(surprises),
+          rule: text.surprises.rule(surprises),
+        },
+      ]
+    : []),
+];
 
 /** 'ru' when Russian is the browser's first choice, else 'en'. */
 export function languageOf(acceptLanguage: string | null): Language {

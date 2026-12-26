@@ -3,7 +3,7 @@ import type {
   PressResult,
   PublicView,
 } from '@application/dtos/svoyak.dto';
-import { rankSeats, scoreText } from './svoyak-board';
+import { changeText, gainText, rankSeats, scoreText } from './svoyak-board';
 import type { BuzzerClock } from './svoyak-buzzer-clock';
 import type { Moment } from './svoyak-moment';
 import { svoyakText } from './svoyak-text';
@@ -25,15 +25,21 @@ type Input = {
   result: PressResult | null;
   /** What this seat's answer has just brought; 0 when nothing was judged. */
   gain?: number;
+  /** This seat's answer was just judged wrong, also when that cost nothing. */
+  isWrong?: boolean;
   language: Language;
 };
 
 /** What the last moment brought this seat, in points. */
-export const gainOf = (moment: Moment | null, seatId: string): number =>
-  (moment?.kind === 'right' || moment?.kind === 'wrong') &&
-  moment.seatId === seatId
-    ? moment.to - moment.from
-    : 0;
+export const gainOf = (moment: Moment | null, seatId: string): number => {
+  if (moment?.kind !== 'right' && moment?.kind !== 'wrong') return 0;
+  // Changed scores are told as such: a swap may even bring less
+  const isChange = moment.kind === 'right' && moment.changed !== undefined;
+  return moment.seatId === seatId && !isChange ? moment.to - moment.from : 0;
+};
+
+export const isWrongIn = (moment: Moment | null, seatId: string): boolean =>
+  moment?.kind === 'wrong' && moment.seatId === seatId;
 
 /** What the button of one phone says. */
 export function phoneMessage(input: Input): PhoneMessage {
@@ -80,14 +86,54 @@ export function phoneMessage(input: Input): PhoneMessage {
 
 function questionMessage(
   question: NonNullable<PublicView['question']>,
-  { view, seatId, clock, now, result, gain = 0, language }: Input,
+  { view, seatId, clock, now, result, gain = 0, isWrong, language }: Input,
   say: (title: string, detail?: string, canTouch?: boolean) => PhoneMessage
 ): PhoneMessage {
-  const text = svoyakText[language].phone;
-  const { openingId, winner } = question;
+  const {
+    phone: text,
+    special: specials,
+    noPoints,
+    noMinus,
+  } = svoyakText[language];
+  const { openingId, winner, gift } = question;
+  const special = question.special && specials[question.special];
+  const nameOf = (id: string | null) =>
+    view.seats.find((seat) => seat.id === id)?.name;
+  // What a wrong answer cost, if this seat has just given one
+  const lossText =
+    isWrong && view.noMinus ? noMinus.name : gain < 0 ? scoreText(gain) : null;
+  // Too early means nothing yet: these can't be pressed
+  if (special && question.intro) {
+    const givesIt = question.special === 'cat' && view.chooser === seatId;
+    return say(special.name, givesIt ? text.giveAway : special.rule);
+  }
+  if (question.answerer && !question.revealed) {
+    if (question.answerer === seatId)
+      return say(text.answerAloud, text.forPrice(question.price));
+    const name = nameOf(question.answerer);
+    return say(name ? text.answers(name) : text.wait, special?.name);
+  }
+  if (special && gift) {
+    if (gift.points === 0) return say(special.name, noPoints);
+    const points = gainText(gift.points);
+    if (gift.seatId === seatId) return say(points, special.name);
+    const name = nameOf(gift.seatId);
+    return say(special.name, name ? `${name} ${points}` : text.lookAtTv);
+  }
+  if (special && question.special === 'bonus' && !question.revealed) {
+    if (view.chooser === seatId) return say(text.giftForYou, text.lookAtTv);
+    const name = nameOf(view.chooser);
+    return say(special.name, name ? text.giftFor(name) : text.lookAtTv);
+  }
   if (question.revealed) {
+    const own = question.changed.find((change) => change.seatId === seatId);
+    if (special && own) return say(special.name, changeText(own));
+    if (special && question.changedBy === seatId)
+      return say(text.right, special.name);
+    if (question.robbed === seatId)
+      return say(text.robbed, gainText(-question.price));
     if (gain > 0) return say(text.right, `+${gain}`);
-    if (gain < 0) return say(text.wrong, scoreText(gain));
+    if (lossText !== null) return say(text.wrong, lossText);
     return say(text.wait, text.answerShown);
   }
 
@@ -112,8 +158,8 @@ function questionMessage(
 
   if (openingId !== null) {
     if (!question.mayPress.includes(seatId)) {
-      return gain < 0
-        ? say(text.wrong, `${scoreText(gain)}. ${text.answeredDetail}`)
+      return lossText !== null
+        ? say(text.wrong, `${lossText}. ${text.answeredDetail}`)
         : say(text.answered, text.answeredDetail);
     }
     if (clock.pressedOpening === openingId) {

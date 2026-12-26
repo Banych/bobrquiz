@@ -1,7 +1,11 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import type { Language, TvView } from '@application/dtos/svoyak.dto';
+import type {
+  Language,
+  PublicView,
+  TvView,
+} from '@application/dtos/svoyak.dto';
 import { BeaverMascot } from '@components/brand/beaver-mascot';
 import { Button } from '@/components/ui/button';
 import { usePageTitle } from '@hooks/use-svoyak-language';
@@ -12,7 +16,12 @@ import { useWakeLock } from '@hooks/use-wake-lock';
 import { requestCode } from '@lib/svoyak-api';
 import type { Show } from '@lib/svoyak-show';
 import { startSound } from '@lib/svoyak-sound';
-import { errorText, svoyakText, type SvoyakText } from '@lib/svoyak-text';
+import {
+  errorText,
+  roundRules,
+  svoyakText,
+  type SvoyakText,
+} from '@lib/svoyak-text';
 import { TvBoard } from './tv-board';
 import { TvLobby } from './tv-lobby';
 import { TvQuestion } from './tv-question';
@@ -97,6 +106,27 @@ function TvStage({
   );
 }
 
+/** Lies over a new board for a moment. Only its motion shows it. */
+function RoundRules({ game, text }: { game: PublicView; text: SvoyakText }) {
+  return (
+    <div
+      data-m="rules"
+      aria-hidden
+      className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-[3vmin] bg-background p-[3vmin] text-center [clip-path:circle(0)]"
+    >
+      <p className="text-[15vmin] leading-none font-black tracking-tight">
+        {text.tv.round(game.roundNumber, game.roundCount)}
+      </p>
+      {roundRules(game, text).map(({ name, rule }) => (
+        <p key={name} className="text-[5.4vmin] leading-tight text-balance">
+          <span className="font-black">{name}. </span>
+          {rule}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 export function TvPhase({
   view,
   show,
@@ -113,12 +143,21 @@ export function TvPhase({
     case 'lobby':
       return <TvLobby game={game} text={text} />;
     case 'board':
-      return <TvBoard game={game} text={text} />;
+      return (
+        <>
+          <TvBoard game={game} text={text} />
+          {show.moment?.kind === 'board' &&
+          roundRules(game, text).length > 0 ? (
+            <RoundRules game={game} text={text} />
+          ) : null}
+        </>
+      );
     case 'question':
       return (
         <>
           {/* The key that the question grows out of */}
-          {show.moment?.kind === 'open' && show.before?.phase === 'board' ? (
+          {(show.moment?.kind === 'open' || show.moment?.kind === 'special') &&
+          show.before?.phase === 'board' ? (
             <div aria-hidden>
               <TvBoard game={show.before} text={text} />
             </div>

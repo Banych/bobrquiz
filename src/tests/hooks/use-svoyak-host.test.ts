@@ -23,6 +23,7 @@ const tv = (view = makeQuestionView(open)): TvView => ({
   questionText: 'Что строят бобры?',
   answer: null,
   clip,
+  answerLink: null,
   loadAhead: ['https://files/a.mp3'],
 });
 const remote = (view = makeQuestionView(open)): RemoteView => ({
@@ -35,6 +36,10 @@ const remote = (view = makeQuestionView(open)): RemoteView => ({
   moving: ['misha'],
   slowLastWinner: true,
   clip,
+  hasAnswerLink: true,
+  giftPoints: null,
+  receivers: [],
+  targets: [],
 });
 
 describe('tvWithPublic', () => {
@@ -50,6 +55,15 @@ describe('tvWithPublic', () => {
     expect(tvWithPublic(shown, revealed).answer).toBe('Плотины');
   });
 
+  it('hides the link of the answer with it', () => {
+    const revealed = makeQuestionView({ revealed: true });
+    const answerLink = { url: 'https://youtu.be/x' };
+    const shown = { ...tv(revealed), answerLink };
+    expect(tvWithPublic(shown, revealed).answerLink).toEqual(answerLink);
+    expect(tvWithPublic(shown, makeQuestionView(open)).answerLink).toBeNull();
+    expect(tvWithPublic(shown, makeView()).answerLink).toBeNull();
+  });
+
   it('keeps the clip until the answer arrives, so that nothing jumps', () => {
     const revealed = makeQuestionView({ revealed: true });
     const waiting = tvWithPublic(tv(), revealed);
@@ -63,22 +77,75 @@ describe('tvWithPublic', () => {
     expect(remoteWithPublic(remote(), revealed).clip).toBeNull();
   });
 
+  it('drops the clip when an undo brings the surprise back', () => {
+    const surprise = makeQuestionView({ special: 'double', intro: true });
+    expect(tvWithPublic(tv(), surprise).clip).toBeNull();
+    expect(remoteWithPublic(remote(), surprise).clip).toBeNull();
+  });
+
   it.each([
     ['the board', makeView()],
     ['another price', makeQuestionView({ price: 300 })],
     ['another theme', makeQuestionView({ theme: 'Космос' })],
+    ['a doubled price', makeQuestionView({ special: 'double' })],
   ])('drops the question at %s', (_name, next) =>
     expect(tvWithPublic(tv(), next)).toEqual({
       public: next,
       questionText: null,
       answer: null,
       clip: null,
+      answerLink: null,
       loadAhead: ['https://files/a.mp3'],
     })
   );
 });
 
+describe('a question whose price changes', () => {
+  it('stays on the screen, from the bag and with a falling price', () => {
+    for (const special of ['cat', 'melt'] as const) {
+      const before = makeQuestionView({ special, price: 500 });
+      const next = makeQuestionView({ special, price: 300 }, { version: 2 });
+      expect(tvWithPublic(tv(before), next).questionText).not.toBeNull();
+      expect(remoteWithPublic(remote(before), next).answer).toBe('Плотины');
+    }
+  });
+
+  it('gives way to another cell of its kind', () => {
+    const before = makeQuestionView({ special: 'melt', price: 500 });
+    const board = before.board.map((row) => ({
+      ...row,
+      cells: row.cells.map((cell) => ({ ...cell, used: true })),
+    }));
+    const next = makeQuestionView({ special: 'melt', price: 200 }, { board });
+    expect(tvWithPublic(tv(before), next).questionText).toBeNull();
+  });
+});
+
 describe('remoteWithPublic', () => {
+  it('lists who may get the question only while it is given', () => {
+    const bag = makeQuestionView({ special: 'cat', intro: true });
+    const shown = { ...remote(bag), receivers: ['lena'] };
+    expect(remoteWithPublic(shown, bag).receivers).toEqual(['lena']);
+    const given = makeQuestionView({ special: 'cat', answerer: 'lena' });
+    expect(remoteWithPublic(shown, given).receivers).toEqual([]);
+    expect(remoteWithPublic(shown, makeView()).receivers).toEqual([]);
+  });
+
+  it('lists whose score may change only while its winner answers', () => {
+    const swap = { special: 'swap' as const, openingId: 'o1' };
+    const judged = makeQuestionView({ ...swap, winner });
+    const shown = { ...remote(judged), targets: ['misha'] };
+    expect(remoteWithPublic(shown, judged).targets).toEqual(['misha']);
+    const other = { seatId: 'misha', reactionMs: 300 };
+    for (const next of [
+      makeQuestionView(swap),
+      makeQuestionView({ ...swap, winner: other }),
+      makeQuestionView({ ...swap, openingId: null, revealed: true }),
+      makeView(),
+    ])
+      expect(remoteWithPublic(shown, next).targets).toEqual([]);
+  });
+
   it('keeps the presses of the same opening only', () => {
     const judged = makeQuestionView({ openingId: 'o1', winner });
     expect(remoteWithPublic(remote(), judged)).toEqual({
@@ -93,6 +160,13 @@ describe('remoteWithPublic', () => {
     });
   });
 
+  it('keeps the points of a gift with its question only', () => {
+    const gift = makeQuestionView({ special: 'bonus' });
+    const shown = { ...remote(gift), giftPoints: 500 };
+    expect(remoteWithPublic(shown, gift).giftPoints).toBe(500);
+    expect(remoteWithPublic(shown, makeView()).giftPoints).toBeNull();
+  });
+
   it('drops the question at the board', () => {
     const next = makeView();
     expect(remoteWithPublic(remote(), next)).toEqual({
@@ -105,6 +179,10 @@ describe('remoteWithPublic', () => {
       moving: ['misha'],
       slowLastWinner: true,
       clip: null,
+      hasAnswerLink: false,
+      giftPoints: null,
+      receivers: [],
+      targets: [],
     });
   });
 });

@@ -14,6 +14,32 @@ export type CellType =
   | 'swap'
   | 'flip';
 
+/** The special cells that can be played so far; the rest stop a pack. */
+export const SPECIAL_TYPES = [
+  'bonus',
+  'cat',
+  'double',
+  'flip',
+  'melt',
+  'swap',
+  'thief',
+] as const satisfies readonly CellType[];
+export type SpecialType = (typeof SPECIAL_TYPES)[number];
+
+export const specialOf = (type: CellType): SpecialType | null =>
+  SPECIAL_TYPES.find((special) => special === type) ?? null;
+
+/** A right answer to them may change scores instead of bringing the price. */
+export const SCORE_CHANGERS: readonly CellType[] = ['flip', 'swap'];
+
+/**
+ * What a random surprise may be: a gift needs a text of its own, and those that
+ * change scores are too strong to come by chance.
+ */
+export const RANDOM_TYPES: readonly SpecialType[] = SPECIAL_TYPES.filter(
+  (type) => type !== 'bonus' && !SCORE_CHANGERS.includes(type)
+);
+
 /** Shown with the right answer; `from` and `to` are seconds of a video. */
 export type AnswerLink = { url: string; from?: number; to?: number };
 
@@ -27,6 +53,7 @@ export type PackCell = {
   answer: string;
   /** For the host only. */
   note?: string;
+  /** What a gift (`bonus`) brings, also less than 0; its price when missing. */
   points?: number;
   clip?: ClipRef;
   answerClip?: ClipRef;
@@ -55,6 +82,24 @@ export type PackContent = {
   rounds: PackRound[];
   supergame?: { themes: SupergameTheme[] };
 };
+
+/** A leaking price loses a fifth each time this long has passed. */
+export const MELT_STEP_MS = 5000;
+
+/**
+ * A press may be this much earlier than the server thinks: the phone counts from
+ * when it showed the button, and may learn of the opening from a poll.
+ */
+export const MELT_GRACE_MS = 2500;
+
+/** What is left of a `melt` cell's price: never less than a fifth. */
+export const meltedPrice = (price: number, openMs: number): number => {
+  const lost = Math.min(4, Math.max(0, Math.floor(openMs / MELT_STEP_MS)));
+  return Math.max(1, Math.round((price * (5 - lost)) / 5));
+};
+
+export const giftPoints = ({ points, price }: PackCell): number =>
+  points ?? price;
 
 export const PACK_PROBLEM_CODES = [
   'notJson',
@@ -138,7 +183,7 @@ const cellProblems = (place: PackPlace, cell: PackCell): PackProblem[] => {
   if (!isPrice(cell.price)) {
     problems.push({ place, code: 'badPrice', limit: MAX_PRICE });
   }
-  if (cell.type !== 'normal') {
+  if (cell.type !== 'normal' && !specialOf(cell.type)) {
     problems.push({ place, code: 'notSupportedYet', detail: cell.type });
   }
   if (!cell.question.trim()) problems.push({ place, code: 'questionMissing' });
@@ -148,15 +193,64 @@ const cellProblems = (place: PackPlace, cell: PackCell): PackProblem[] => {
   return problems;
 };
 
+type CellPlace = { theme: number; cell: number };
+
+const cellsWhere = (
+  { themes }: PackRound,
+  matches: (cell: PackCell) => boolean
+): CellPlace[] =>
+  themes.flatMap(({ cells }, theme) =>
+    cells.flatMap((given, cell) => (matches(given) ? [{ theme, cell }] : []))
+  );
+
+/** Those that a random surprise may take. */
+export const normalCells = (round: PackRound): CellPlace[] =>
+  cellsWhere(round, ({ type }) => type === 'normal');
+
 const roundRuleProblems = (
   place: PackPlace,
-  { noMinus, surprises }: PackRound
+  round: PackRound
 ): PackProblem[] => {
-  const used = [
-    ...(noMinus ? ['noMinus'] : []),
-    ...(surprises ? ['surprises'] : []),
-  ];
-  return used.map((detail) => ({ place, code: 'notSupportedYet', detail }));
+  const limit = normalCells(round).length;
+  return (round.surprises ?? 0) > limit
+    ? [{ place, code: 'tooMany', detail: 'surprises', limit }]
+    : [];
+};
+
+/** What the host should think about; never stops a game. */
+export type PackWarning = {
+  place: PackPlace;
+  code: 'repeated' | 'inLastRound';
+  special: SpecialType;
+};
+
+/** Cells that change scores decide a game when there are many, or late ones. */
+export const packWarnings = ({ rounds }: PackContent): PackWarning[] => {
+  const seen = new Set<CellType>();
+  return rounds.flatMap((round, roundIndex) =>
+    cellsWhere(round, ({ type }) => SCORE_CHANGERS.includes(type)).flatMap(
+      ({ theme, cell }) => {
+        const { name, cells } = round.themes[theme];
+        const { type, price } = cells[cell];
+        const special = specialOf(type);
+        if (!special) return [];
+        const place = {
+          round: namedStep(roundIndex, round.name),
+          theme: namedStep(theme, name),
+          cell: cellStep(cell, price),
+        };
+        const isRepeated = seen.has(type);
+        seen.add(type);
+        const codes = [
+          ...(isRepeated ? (['repeated'] as const) : []),
+          ...(roundIndex === rounds.length - 1
+            ? (['inLastRound'] as const)
+            : []),
+        ];
+        return codes.map((code) => ({ place, code, special }));
+      }
+    )
+  );
 };
 
 /**

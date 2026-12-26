@@ -143,6 +143,31 @@ English and Russian. Only «Бобр в мешке» is Vlad's wording; the othe
 - After a special question the seat that answered correctly chooses next; otherwise, and after
   Beaver's Gift and Everyone Writes, the chooser stays.
 
+Built on 2026-12-26: Double, Beaver Thief, Beaver's Gift, Beaver in a Bag, Leaky Dam, Beaver Swap, Upside
+Down, and rounds with No Minus or Random Surprises. Only Everyone Writes still stops a pack as "cannot be played
+yet". Decided while building:
+
+- "Show question" is a step of its own for Undo: one tap brings the surprise back.
+- The TV gets the question's text, and a clip starts, only after "Show question". A touch during the
+  surprise is not an early press.
+- A gift without `points` in the pack brings the cell's price. After a gift the board waits for the
+  host's tap, as after "Nobody knows".
+- Beaver in a Bag: the player who got the question has no time limit and the TV isn't filled with their colour,
+  because a clip goes on playing. A wrong answer shows the right one at once. A right one makes them the chooser,
+  but not the "last winner" who starts later: nobody pressed. If the host removes that player before the answer,
+  the host picks another one, at the cell's own price again.
+- Leaky Dam: every screen counts from when it showed the opening, as the phones do for the reaction time, so
+  the TV can be a moment ahead of or behind a phone. The winner's own time decides, but never by more than 2.5 s less
+  than the server's: a phone that was loaded again counts anew. "Nobody knows" leaves the
+  price where it was, and a price never falls below 1.
+- No Minus: the rule fills the TV for 3.5 s before the board of the round, and stays in the board's heading. The
+  phone says "Wrong, No Minus".
+- Beaver Swap and Upside Down: "Correct" opens the choice on the remote only, so "Cancel" there needs no Undo.
+  It offers only players whose score would change: no equal scores in a swap, no 0 to turn over. The winner
+  chooses next, whatever happened to their score.
+- Random Surprises: the TV and the remote tell only how many there are. More of them than
+  normal cells in a round is a mistake in the pack ("Too many").
+
 Details, all proposed:
 
 - **Beaver Thief:** the leader is the highest score among the *other* players, so a leader who
@@ -385,6 +410,10 @@ Each pack belongs to its host; someone else's pack is "not found", as with quizz
 - An uploaded clip may be used on the answer as well (my call).
 - "Test link" in the editor shows what the TV will do. If it fails during a game, the text answer is
   still shown.
+- As built (2026-12-25; revisitable): a clip on the answer takes the place of the link. A video starts 1 s after the
+  answer, without keys on the remote, and from the start again after a TV reload; "Back to the board" ends it. A
+  start time inside the link (`t=42`) counts when no start is set. A picture that does not load becomes the "Open"
+  button. YouTube may show an ad first. The prompt does not ask for links, because an AI could invent them.
 
 ## Screens
 

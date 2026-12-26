@@ -5,7 +5,7 @@ import type {
   PublicView,
 } from '@application/dtos/svoyak.dto';
 import { idleClock, type BuzzerClock } from '@lib/svoyak-buzzer-clock';
-import { gainOf, phoneMessage } from '@lib/svoyak-phone-message';
+import { gainOf, isWrongIn, phoneMessage } from '@lib/svoyak-phone-message';
 import { makeQuestionView, makeView } from './svoyak-fixtures';
 
 const pressed: BuzzerClock = {
@@ -34,6 +34,7 @@ type Input = {
   now?: number;
   result?: PressResult;
   gain?: number;
+  isWrong?: boolean;
 };
 type Case = Input & {
   name: string;
@@ -43,7 +44,7 @@ type Case = Input & {
 };
 
 const message = (
-  { view, clock = idleClock, now = 0, result, gain }: Input,
+  { view, clock = idleClock, now = 0, result, gain, isWrong }: Input,
   language: Language = 'en'
 ) =>
   phoneMessage({
@@ -53,6 +54,7 @@ const message = (
     now,
     result: result ?? null,
     gain,
+    isWrong,
     language,
   });
 
@@ -268,6 +270,173 @@ const cases: Case[] = [
     canTouch: false,
   },
   {
+    name: 'a surprise, when a touch is not too early',
+    view: makeQuestionView({ special: 'double', intro: true }),
+    en: ['Double', 'Right and wrong both count double'],
+    ru: ['Двойная цена', 'Верно и неверно считаются вдвойне'],
+    canTouch: false,
+  },
+  {
+    name: 'a gift, for the chooser',
+    view: makeQuestionView({ special: 'bonus' }),
+    en: ['A gift for you', 'Look at the TV'],
+    ru: ['Подарок тебе', 'Смотри на экран'],
+    canTouch: false,
+  },
+  {
+    name: 'a gift, for the others',
+    view: makeQuestionView({ special: 'bonus' }, { chooser: 'lena' }),
+    en: ['Beaver’s Gift', 'For Лена'],
+    ru: ['Подарок от бобра', 'Получает Лена'],
+    canTouch: false,
+  },
+  {
+    name: 'a gift that took points',
+    view: makeQuestionView({
+      special: 'bonus',
+      revealed: true,
+      gift: { seatId: 'misha', points: -300 },
+    }),
+    en: ['−300', 'Beaver’s Gift'],
+    ru: ['−300', 'Подарок от бобра'],
+    canTouch: false,
+  },
+  {
+    name: 'a gift that somebody else got',
+    view: makeQuestionView({
+      special: 'bonus',
+      revealed: true,
+      gift: { seatId: 'lena', points: 500 },
+    }),
+    en: ['Beaver’s Gift', 'Лена +500'],
+    ru: ['Подарок от бобра', 'Лена +500'],
+    canTouch: false,
+  },
+  {
+    name: 'a gift without points',
+    view: makeQuestionView({
+      special: 'bonus',
+      revealed: true,
+      gift: { seatId: 'misha', points: 0 },
+    }),
+    en: ['Beaver’s Gift', 'No points'],
+    ru: ['Подарок от бобра', 'Без очков'],
+    canTouch: false,
+  },
+  {
+    name: 'a robbed leader, who was not wrong',
+    view: makeQuestionView({
+      special: 'thief',
+      revealed: true,
+      robbed: 'misha',
+    }),
+    en: ['The beaver robbed you', '−200'],
+    ru: ['Бобр тебя обокрал', '−200'],
+    canTouch: false,
+  },
+  {
+    name: 'a score that was changed, also when it fell',
+    view: makeQuestionView({
+      special: 'swap',
+      revealed: true,
+      changed: [
+        { seatId: 'lena', from: -300, to: 500 },
+        { seatId: 'misha', from: 500, to: -300 },
+      ],
+    }),
+    en: ['Beaver Swap', '500 → −300'],
+    ru: ['Бобр-меняла', '500 → −300'],
+    canTouch: false,
+  },
+  {
+    name: 'a chooser who is not the one who turned a score over',
+    view: makeQuestionView({
+      special: 'flip',
+      revealed: true,
+      changed: [{ seatId: 'lena', from: 300, to: -300 }],
+      changedBy: 'lena',
+    }),
+    en: ['Wait', 'The answer is on the TV'],
+    ru: ['Ждём', 'Ответ на экране'],
+    canTouch: false,
+  },
+  {
+    name: 'the one who turned another score over, not choosing any more',
+    view: makeQuestionView(
+      {
+        special: 'flip',
+        revealed: true,
+        changed: [{ seatId: 'lena', from: 300, to: -300 }],
+        changedBy: 'misha',
+      },
+      { chooser: 'lena' }
+    ),
+    en: ['Correct', 'Upside Down'],
+    ru: ['Верно', 'Вверх дном'],
+    canTouch: false,
+  },
+  {
+    name: 'a question from the bag, for the one who gives it',
+    view: makeQuestionView({ special: 'cat', intro: true }),
+    en: ['Beaver in a Bag', 'Say who gets the question'],
+    ru: ['Бобр в мешке', 'Скажи, кому отдать вопрос'],
+    canTouch: false,
+  },
+  {
+    name: 'a question from the bag, for the others',
+    view: makeQuestionView(
+      { special: 'cat', intro: true },
+      { chooser: 'lena' }
+    ),
+    en: [
+      'Beaver in a Bag',
+      'Give the question to another player. Only they answer',
+    ],
+    ru: ['Бобр в мешке', 'Отдай вопрос другому игроку. Отвечает только он'],
+    canTouch: false,
+  },
+  {
+    name: 'the one who got it',
+    view: makeQuestionView({ special: 'cat', answerer: 'misha', price: 300 }),
+    en: ['Answer aloud', 'for 300'],
+    ru: ['Отвечай вслух', 'за 300'],
+    canTouch: false,
+  },
+  {
+    name: 'those who did not get it',
+    view: makeQuestionView({ special: 'cat', answerer: 'lena' }),
+    en: ['Лена answers', 'Beaver in a Bag'],
+    ru: ['Отвечает Лена', 'Бобр в мешке'],
+    canTouch: false,
+  },
+  {
+    name: 'a wrong answer that cost nothing, with the answer shown',
+    view: makeQuestionView({ revealed: true }, { noMinus: true }),
+    isWrong: true,
+    en: ['Wrong', 'No Minus'],
+    ru: ['Неверно', 'Без минуса'],
+    canTouch: false,
+  },
+  {
+    name: 'a wrong answer that cost nothing, while the others press',
+    view: makeQuestionView(
+      { openingId: 'o2', mayPress: ['lena'] },
+      { noMinus: true }
+    ),
+    clock: pressed,
+    isWrong: true,
+    en: ['Wrong', 'No Minus. Now the others may press'],
+    ru: ['Неверно', 'Без минуса. Теперь жмут остальные'],
+    canTouch: false,
+  },
+  {
+    name: 'a special cell before the buzzer opens',
+    view: makeQuestionView({ special: 'thief' }),
+    en: ['Wait', 'Press when the button lights up'],
+    ru: ['Ждём', 'Жми, когда кнопка загорится'],
+    canTouch: true,
+  },
+  {
     name: 'the chooser at the board',
     view: makeView(),
     en: ['Your turn', 'Say a theme and a price'],
@@ -349,12 +518,28 @@ describe('phoneMessage', () => {
     ).toEqual({ title: 'Press', detail: '', canTouch: true }));
 });
 
+describe('isWrongIn', () => {
+  it('is for the one who was judged, also without a loss', () => {
+    const wrong = { kind: 'wrong', seatId: 'misha', from: 0, to: 0 } as const;
+    expect(isWrongIn(wrong, 'misha')).toBe(true);
+    expect(isWrongIn(wrong, 'lena')).toBe(false);
+    expect(isWrongIn({ ...wrong, kind: 'right' }, 'misha')).toBe(false);
+    expect(isWrongIn(null, 'misha')).toBe(false);
+  });
+});
+
 describe('gainOf', () => {
   const score = { seatId: 'misha', from: 100, to: 300 };
 
   it('is what a judged answer brought this seat', () => {
     expect(gainOf({ kind: 'right', ...score }, 'misha')).toBe(200);
     expect(gainOf({ kind: 'wrong', ...score, to: -100 }, 'misha')).toBe(-200);
+  });
+
+  it('is nothing for a swap, also when it brought less', () => {
+    const lost = { seatId: 'misha', from: 300, to: -100 };
+    const swap = { kind: 'right' as const, ...lost, changed: [lost] };
+    expect(gainOf(swap, 'misha')).toBe(0);
   });
 
   it('is nothing for the others, and at any other moment', () => {

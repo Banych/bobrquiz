@@ -267,6 +267,8 @@ describe('toPublicView', () => {
       roundName: 'Round 1',
       roundNumber: 1,
       roundCount: 2,
+      noMinus: false,
+      surprises: 0,
       board: [],
       seats: [
         { id: 'misha', name: 'Миша', score: 0, tested: true, color: 0 },
@@ -327,6 +329,14 @@ describe('toPublicView', () => {
       revealed: false,
       warmUp: false,
       slowed: null,
+      special: null,
+      intro: false,
+      answerer: null,
+      leak: null,
+      robbed: null,
+      gift: null,
+      changed: [],
+      changedBy: null,
     });
   });
 
@@ -459,6 +469,7 @@ describe('toTvView', () => {
         playing: true,
         file: { kind: 'sound', url: 'https://files/C-0-0-1.mp3' },
       },
+      answerLink: null,
       loadAhead: expect.any(Array),
     });
   });
@@ -520,6 +531,266 @@ describe('the open clip', () => {
   });
 });
 
+describe('the link of an answer', () => {
+  const link = { url: 'https://youtu.be/x', from: 3, to: 9 };
+  const content = makePack(2);
+  content.rounds[0].themes[0].cells[1].answerLink = link;
+
+  it.each(PHASES)('reaches the TV only with the answer: %s', (_, state) => {
+    const game = makeGame(state, { content });
+    const view = toTvView(game, SEATS, []);
+    expect(view.answerLink).toEqual(state.question?.revealed ? link : null);
+    expect(TvViewSchema.parse(view)).toEqual(view);
+    expect(JSON.stringify(toPublicView(game, SEATS))).not.toMatch(
+      /https|link/i
+    );
+  });
+
+  it('is hidden again by an undo', () => {
+    const shown = toTvView(makeGame(revealed, { content }), SEATS, []);
+    const undone = toTvView(makeGame(winner, { content }), SEATS, []);
+    expect([shown.answerLink, undone.answerLink]).toEqual([link, null]);
+  });
+
+  it('is only announced to the remote', () => {
+    const [open, over] = [question, board].map((state) =>
+      toRemoteView(makeGame(state, { content }), SEATS, [], [])
+    );
+    expect([open.hasAnswerLink, over.hasAnswerLink]).toEqual([true, false]);
+    expect(JSON.stringify(open)).not.toContain('https');
+  });
+
+  it('gives way to the clip of the answer', () => {
+    const both = makePack(2);
+    Object.assign(both.rounds[0].themes[0].cells[1], {
+      answerLink: link,
+      answerClip: { id: 'd' },
+    });
+    const game = makeGame(revealed, { content: both });
+    expect(toTvView(game, SEATS, []).answerLink).toBeNull();
+    expect(toRemoteView(game, SEATS, [], []).hasAnswerLink).toBe(false);
+  });
+});
+
+describe('a special cell', () => {
+  const content = markedContent();
+  // 0-0-0 is a gift for 777, 0-0-1 costs double; the others keep their marks
+  content.rounds[0].themes[0].cells[0].type = 'bonus';
+  content.rounds[0].themes[0].cells[1].type = 'double';
+  const act = (from: GameState, ...actions: HostAction[]): GameState =>
+    actions.reduce(
+      (state, action) =>
+        reduce(state, action, {
+          content,
+          seatIds: SEATS.map(({ id }) => id),
+          now: 1000,
+          newId: () => 'start-1',
+        }),
+      from
+    );
+  const viewsOf = (state: GameState) => {
+    const game = makeGame(state, { content });
+    return {
+      open: toPublicView(game, SEATS),
+      tv: toTvView(game, SEATS, CLIPS),
+      remote: toRemoteView(game, SEATS, [], CLIPS),
+    };
+  };
+  const surprise = act(board, { type: 'openCell', theme: 0, cell: 1 });
+  const gift = act(
+    board,
+    { type: 'openCell', theme: 0, cell: 0 },
+    { type: 'showQuestion' }
+  );
+
+  it('is not marked on the board, before or after it was opened', () => {
+    for (const state of [board, surprise, gift]) {
+      const { open } = viewsOf(state);
+      expect(JSON.stringify(open.board)).not.toMatch(
+        /special|"type"|bonus|double/
+      );
+    }
+    expect(JSON.stringify(viewsOf(board))).not.toMatch(/bonus|double|777/);
+  });
+
+  it('tells its kind once open, and the question to the remote only', () => {
+    const { open, tv, remote } = viewsOf(surprise);
+    expect(open.question).toMatchObject({
+      special: 'double',
+      intro: true,
+      price: 400,
+    });
+    expect(markersIn({ ...tv, loadAhead: [] })).toEqual([]);
+    expect(tv.clip).toBeNull();
+    expect(remote).toMatchObject({ questionText: 'Q-0-0-1', giftPoints: null });
+  });
+
+  it('gives the TV the question and its clip after the surprise', () => {
+    const { open, tv } = viewsOf(act(surprise, { type: 'showQuestion' }));
+    expect(open.question).toMatchObject({ special: 'double', intro: false });
+    expect(markersIn({ ...tv, loadAhead: [] })).toEqual(['Q-0-0-1', 'C-0-0-1']);
+  });
+
+  it('tells what a gift brings to the remote, and to all once given', () => {
+    const { open, tv, remote } = viewsOf(gift);
+    expect(remote.giftPoints).toBe(777);
+    expect(JSON.stringify([open, tv])).not.toContain('777');
+    const given = viewsOf(act(gift, { type: 'giveGift', give: true }));
+    expect(given.open.question?.gift).toEqual({
+      seatId: 'misha',
+      points: 777,
+    });
+    expect(TvViewSchema.parse(given.tv)).toEqual(given.tv);
+    expect(RemoteViewSchema.parse(given.remote)).toEqual(given.remote);
+  });
+});
+
+describe('cells that change their price, and rounds without minus', () => {
+  const content = makePack(2);
+  content.rounds[1].noMinus = true;
+  content.rounds[0].themes[0].cells[0].type = 'cat';
+  Object.assign(content.rounds[0].themes[0].cells[1], {
+    type: 'melt',
+    price: 500,
+  });
+  const act = (
+    from: GameState,
+    ...actions: (HostAction | SystemAction)[]
+  ): GameState =>
+    actions.reduce(
+      (state, action) =>
+        reduce(state, action, {
+          content,
+          seatIds: SEATS.map(({ id }) => id),
+          now: 1000,
+          newId: () => 'opening-1',
+        }),
+      from
+    );
+  const open = (state: GameState, now = 1000) =>
+    toPublicView(makeGame(state, { content, now }), SEATS);
+  const receivers = (state: GameState) =>
+    toRemoteView(makeGame(state, { content }), SEATS, [], []).receivers;
+
+  it('tells the remote who may get a question from the bag', () => {
+    const surprise = act(board, { type: 'openCell', theme: 0, cell: 0 });
+    expect(receivers(board)).toEqual([]);
+    expect(receivers(surprise)).toEqual(['lena', 'anya']);
+    const given = act(surprise, {
+      type: 'giveQuestion',
+      seatId: 'anya',
+      price: 700,
+    });
+    expect(receivers(given)).toEqual([]);
+    const view = open(given);
+    expect(view.question).toMatchObject({
+      special: 'cat',
+      answerer: 'anya',
+      price: 700,
+      openingId: null,
+      mayPress: [],
+      leak: null,
+    });
+    expect(PublicViewSchema.parse(view)).toEqual(view);
+  });
+
+  it('tells how long the price has been falling, until a press', () => {
+    const buzzing = act(
+      board,
+      { type: 'openCell', theme: 0, cell: 1 },
+      { type: 'showQuestion' },
+      { type: 'openBuzzer' }
+    );
+    const leak = { full: 500, ms: 0 };
+    expect(open(buzzing, 8000).question?.leak).toEqual({
+      ...leak,
+      openMs: 7000,
+    });
+    expect(open(buzzing, 900).question?.leak?.openMs).toBe(0);
+    const won = act(buzzing, { ...lenaWins('opening-1'), reactionMs: 6000 });
+    const view = open(won, 60_000);
+    expect(view.question).toMatchObject({
+      price: 400,
+      leak: { full: 500, ms: 6000, openMs: 0 },
+    });
+    expect(PublicViewSchema.parse(view)).toEqual(view);
+  });
+
+  it('says that a round has no minus only while it is played', () => {
+    const second = act(board, { type: 'endRound' }, { type: 'nextRound' });
+    expect([open(board).noMinus, open(second).noMinus]).toEqual([false, true]);
+    const first = { ...content, rounds: [content.rounds[1]] };
+    const waiting = makeGame(lobby, { content: first });
+    expect(toPublicView(waiting, SEATS).noMinus).toBe(false);
+  });
+});
+
+describe('changed scores and random surprises', () => {
+  const act = (
+    content: PackContent,
+    from: GameState,
+    ...actions: (HostAction | SystemAction)[]
+  ): GameState =>
+    actions.reduce(
+      (state, action) =>
+        reduce(state, action, {
+          content,
+          seatIds: SEATS.map(({ id }) => id),
+          now: 1000,
+          newId: () => 'opening-1',
+        }),
+      from
+    );
+
+  it('tells the remote alone whose score may change, and all what did', () => {
+    const content = makePack(2);
+    content.rounds[0].themes[0].cells[0].type = 'swap';
+    const won = act(
+      content,
+      board,
+      { type: 'setScore', seatId: 'misha', score: 300 },
+      { type: 'openCell', theme: 0, cell: 0 },
+      { type: 'showQuestion' },
+      { type: 'openBuzzer' },
+      lenaWins('opening-1')
+    );
+    const remote = toRemoteView(makeGame(won, { content }), SEATS, [], []);
+    expect(remote.targets).toEqual(['misha']);
+    expect(remote.public.question?.changed).toEqual([]);
+    expect(remote.public).not.toHaveProperty('targets');
+    const over = act(content, won, { type: 'changeScores', seatId: 'misha' });
+    const view = toRemoteView(makeGame(over, { content }), SEATS, [], []);
+    expect(view.targets).toEqual([]);
+    expect(view.public.question?.changed).toEqual([
+      { seatId: 'lena', from: 0, to: 300 },
+      { seatId: 'misha', from: 300, to: 0 },
+    ]);
+    expect(view.public.question?.changedBy).toBe('lena');
+    expect(RemoteViewSchema.parse(view)).toEqual(view);
+  });
+
+  it('tells how many cells hide a surprise, but never which', () => {
+    const content = makePack(2);
+    content.rounds[0].surprises = 2;
+    const started = act(content, lobby, { type: 'start', chooser: 'misha' });
+    const keys = Object.keys(started.surprises ?? {});
+    expect(keys).toHaveLength(2);
+    const game = makeGame(started, { content });
+    const views = [
+      toPublicView(game, SEATS),
+      toTvView(game, SEATS, []),
+      toRemoteView(game, SEATS, [], []),
+    ];
+    expect(views[0]).toMatchObject({ surprises: 2 });
+    for (const view of views)
+      expect(JSON.stringify(view)).not.toMatch(
+        /cat|double|melt|thief|\d\.\d\.\d/
+      );
+    const waiting = makeGame(lobby, { content });
+    expect(toPublicView(waiting, SEATS).surprises).toBe(0);
+  });
+});
+
 describe('toRemoteView', () => {
   it('has no note when the cell has none', () => {
     const game = makeGame(question, { content: makePack(2) });
@@ -533,6 +804,10 @@ describe('toRemoteView', () => {
       moving: [],
       slowLastWinner: false,
       clip: null,
+      hasAnswerLink: false,
+      giftPoints: null,
+      receivers: [],
+      targets: [],
     });
   });
 
