@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { MAX_PRICE, SPECIAL_TYPES } from '@domain/svoyak/pack';
-import { MAX_SEATS, type HostAction } from '@domain/svoyak/state';
+import { MAX_SEATS_EVER, type HostAction } from '@domain/svoyak/state';
 import { PLAYER_ANSWER_MAX_LENGTH } from './player-input-limits';
 import { PlayerNameSchema } from './player.dto';
 
@@ -252,7 +252,8 @@ export const HostActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('closeWriting') }),
   z.object({
     type: z.literal('confirmWriting'),
-    correct: z.array(IdSchema).max(MAX_SEATS),
+    // An undo can bring removed seats back beside those that took their place
+    correct: z.array(IdSchema).max(MAX_SEATS_EVER),
   }),
   z.object({ type: z.literal('nobodyKnows') }),
   z.object({ type: z.literal('backToBoard') }),

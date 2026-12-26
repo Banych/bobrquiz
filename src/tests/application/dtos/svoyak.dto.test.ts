@@ -154,7 +154,7 @@ describe('HostActionSchema', () => {
     ['right answers of nobody', { type: 'confirmWriting' }],
     [
       'more right answers than seats',
-      { type: 'confirmWriting', correct: Array(31).fill('s1') },
+      { type: 'confirmWriting', correct: Array(101).fill('s1') },
     ],
     ['a gift that is neither given nor not', { type: 'giveGift' }],
     ['points the remote names', { ...ACTIONS.giveGift, give: 500 }],

@@ -183,7 +183,8 @@ export interface ISvoyakRepository {
   /**
    * Replaces what the seat has typed for `askId`. False, and no change, unless
    * the game is taking answers for it now: once a close is saved, no answer
-   * that was on its way can follow.
+   * that was on its way can follow. The last save to arrive wins, so a phone
+   * sends one at a time, and its newest text again after a failure.
    */
   saveAnswer(input: {
     gameId: string;
