@@ -43,7 +43,7 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
   const { act, undo, changeSeat, busy, errorCode } = useSvoyakActions(gameId);
   const autoReturn = useAutoReturn(
     view?.public.version,
-    !!view?.clip?.file,
+    !!view?.clip?.file || !!view?.hasAnswerLink,
     (from) =>
       // Refused when anything was tapped meanwhile, which is what the host wants
       void act(from, { type: 'backToBoard' }, { quietWhenStale: true })

@@ -62,7 +62,7 @@ describe('svoyak view schemas', () => {
 
   it('needs the public part in the TV and remote views', () => {
     const texts = { questionText: null, answer: null, clip: null };
-    const tv = { ...texts, loadAhead: [] };
+    const tv = { ...texts, answerLink: null, loadAhead: [] };
     const remote = {
       ...texts,
       note: null,
@@ -70,6 +70,7 @@ describe('svoyak view schemas', () => {
       canUndo: false,
       moving: [],
       slowLastWinner: false,
+      hasAnswerLink: false,
     };
     expect(TvViewSchema.safeParse(tv).success).toBe(false);
     expect(RemoteViewSchema.safeParse(remote).success).toBe(false);

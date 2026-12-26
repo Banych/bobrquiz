@@ -23,6 +23,7 @@ const tv = (view = makeQuestionView(open)): TvView => ({
   questionText: 'Что строят бобры?',
   answer: null,
   clip,
+  answerLink: null,
   loadAhead: ['https://files/a.mp3'],
 });
 const remote = (view = makeQuestionView(open)): RemoteView => ({
@@ -35,6 +36,7 @@ const remote = (view = makeQuestionView(open)): RemoteView => ({
   moving: ['misha'],
   slowLastWinner: true,
   clip,
+  hasAnswerLink: true,
 });
 
 describe('tvWithPublic', () => {
@@ -48,6 +50,15 @@ describe('tvWithPublic', () => {
     const shown = { ...tv(revealed), answer: 'Плотины' };
     expect(tvWithPublic(shown, makeQuestionView(open)).answer).toBeNull();
     expect(tvWithPublic(shown, revealed).answer).toBe('Плотины');
+  });
+
+  it('hides the link of the answer with it', () => {
+    const revealed = makeQuestionView({ revealed: true });
+    const answerLink = { url: 'https://youtu.be/x' };
+    const shown = { ...tv(revealed), answerLink };
+    expect(tvWithPublic(shown, revealed).answerLink).toEqual(answerLink);
+    expect(tvWithPublic(shown, makeQuestionView(open)).answerLink).toBeNull();
+    expect(tvWithPublic(shown, makeView()).answerLink).toBeNull();
   });
 
   it('keeps the clip until the answer arrives, so that nothing jumps', () => {
@@ -73,6 +84,7 @@ describe('tvWithPublic', () => {
       questionText: null,
       answer: null,
       clip: null,
+      answerLink: null,
       loadAhead: ['https://files/a.mp3'],
     })
   );
@@ -105,6 +117,7 @@ describe('remoteWithPublic', () => {
       moving: ['misha'],
       slowLastWinner: true,
       clip: null,
+      hasAnswerLink: false,
     });
   });
 });

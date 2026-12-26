@@ -38,7 +38,8 @@ export const MAX_NAME = 80;
 export const MAX_QUESTION = 1000;
 export const MAX_ANSWER = 200;
 export const MAX_NOTE = 1000;
-const MAX_SECONDS = 86_400;
+export const MAX_LINK = 500;
+export const MAX_SECONDS = 86_400;
 const CELL_TYPES = [
   'normal',
   'cat',
@@ -74,7 +75,7 @@ const endsAfterStart = ({ from = 0, to }: { from?: number; to?: number }) =>
   to === undefined || to > from;
 const AnswerLinkSchema = z
   .strictObject({
-    url: storableLine(500).refine(isHttps),
+    url: storableLine(MAX_LINK).refine(isHttps),
     from: seconds,
     to: seconds,
   })

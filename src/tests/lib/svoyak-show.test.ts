@@ -111,6 +111,7 @@ describe('isAnswerShown', () => {
     questionText: 'Что?',
     answer: null,
     clip: null,
+    answerLink: null,
     loadAhead: [],
   };
   it('waits for the text of the answer', () => {

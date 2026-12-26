@@ -92,12 +92,21 @@ export const OpenClipSchema = z.object({
     .nullable(),
 });
 
+/** Shown with the right answer; `from` and `to` are seconds of a video. */
+export const OpenLinkSchema = z.object({
+  url: z.string(),
+  from: z.number().optional(),
+  to: z.number().optional(),
+});
+
 /** For the owner's TV: the open question, and its answer once revealed. */
 export const TvViewSchema = z.object({
   public: PublicViewSchema,
   questionText: z.string().nullable(),
   answer: z.string().nullable(),
   clip: OpenClipSchema.nullable(),
+  /** Null before the answer is revealed, and when the answer has a clip. */
+  answerLink: OpenLinkSchema.nullable(),
   /**
    * Addresses of the round's clips, those of answers too, so that a cell opens
    * without a wait. In an order that says nothing about the cells.
@@ -125,6 +134,8 @@ export const RemoteViewSchema = z.object({
   /** The switch that makes the last winner start later. */
   slowLastWinner: z.boolean(),
   clip: OpenClipSchema.nullable(),
+  /** The TV will show a link with the answer: the host goes on by hand. */
+  hasAnswerLink: z.boolean(),
 });
 
 /**
@@ -233,5 +244,6 @@ export type SeatChange = z.infer<typeof ChangeSeatRequestSchema>;
 export type PublicSeat = z.infer<typeof PublicSeatSchema>;
 export type PublicView = z.infer<typeof PublicViewSchema>;
 export type OpenClip = z.infer<typeof OpenClipSchema>;
+export type AnswerLink = z.infer<typeof OpenLinkSchema>;
 export type TvView = z.infer<typeof TvViewSchema>;
 export type RemoteView = z.infer<typeof RemoteViewSchema>;

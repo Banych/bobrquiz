@@ -10,7 +10,7 @@ import type { SvoyakText } from '@lib/svoyak-text';
 import { isAnswerShown, type Show } from '@lib/svoyak-show';
 import { fitText } from '@lib/svoyak-tv-size';
 import { QuestionText } from './question-text';
-import { CLIP_HEADING, ClipSpace, TvClip } from './tv-clip';
+import { CLIP_HEADING, ClipSpace, TvClip, TvLink } from './tv-clip';
 import { SeatStrip, seatStyle } from './tv-seat-strip';
 
 type TvQuestionProps = {
@@ -38,6 +38,7 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
   const common = { text, questionText: shown.question ?? '', hasClip };
 
   const hasAnswer = isAnswerShown(view);
+  const link = hasAnswer ? view.answerLink : null;
   const { moment, before } = show;
   const past = before?.question?.winner;
   const leaving =
@@ -55,6 +56,7 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
       {hasAnswer ? (
         <AnswerSlide
           {...common}
+          hasClip={hasClip || link !== null}
           game={game}
           seat={held}
           answer={shown.answer ?? ''}
@@ -132,6 +134,9 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
           players={game.seats.length}
           text={text}
         />
+      ) : null}
+      {link && !clip ? (
+        <TvLink link={link} players={game.seats.length} text={text} />
       ) : null}
     </>
   );

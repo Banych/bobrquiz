@@ -1,7 +1,11 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OpenClip, PublicView } from '@application/dtos/svoyak.dto';
+import type {
+  AnswerLink,
+  OpenClip,
+  PublicView,
+} from '@application/dtos/svoyak.dto';
 import { TvPhase } from '@components/svoyak/tv-screen';
 import { firstShow, nextShow } from '@lib/svoyak-show';
 import { svoyakText } from '@lib/svoyak-text';
@@ -25,7 +29,8 @@ const render = (
   views: [PublicView, ...PublicView[]],
   answer: string | null = null,
   language: 'en' | 'ru' = 'en',
-  clip: OpenClip | null = null
+  clip: OpenClip | null = null,
+  answerLink: AnswerLink | null = null
 ): string => {
   const [first, ...rest] = views;
   return renderToStaticMarkup(
@@ -35,6 +40,7 @@ const render = (
         questionText: 'Что строят бобры?',
         answer,
         clip,
+        answerLink,
         loadAhead: [],
       },
       clips: {
@@ -222,6 +228,43 @@ describe('the TV', () => {
       expect(html).toContain('This clip cannot be played');
       expect(html).toContain('Что строят бобры?');
       expect(html).not.toContain('<audio');
+    });
+  });
+
+  describe('with a link on the answer', () => {
+    const withLink = (url: string, answer: string | null = 'Плотины') =>
+      render([open, pressed, right], answer, 'en', null, { url });
+
+    it('shows a picture beside the answer and the points', () => {
+      const html = withLink('https://example.com/dam.jpg');
+      expect(html).toContain('src="https://example.com/dam.jpg"');
+      expect(html).toContain('Плотины');
+      expect(html).toContain('Лена +200');
+    });
+
+    it('opens a page in a tab that knows nothing of the game', () => {
+      const html = withLink('https://example.com/dams?a=1');
+      const button = /<a [^>]*>/.exec(html)?.[0];
+      expect(button).toContain('href="https://example.com/dams?a=1"');
+      expect(button).toContain('target="_blank"');
+      expect(button).toContain('rel="noopener noreferrer"');
+      expect(html).toContain('Плотины');
+      // The layer of a clip lets clicks through; this one must not
+      expect(layer(html, 'link')).not.toContain('pointer-events-none');
+    });
+
+    it('leaves the video its place until the sound of the answer is over', () => {
+      const html = withLink('https://youtu.be/dQw4w9WgXcQ');
+      expect(layer(html, 'link')).toBeDefined();
+      expect(html).not.toContain('<iframe');
+      expect(html).toContain('Плотины');
+    });
+
+    it('waits for the answer, and stays away without a link', () => {
+      const url = 'https://example.com/dam.jpg';
+      expect(layer(withLink(url, null), 'link')).toBeUndefined();
+      const html = render([open, pressed, right], 'Плотины');
+      expect(layer(html, 'link')).toBeUndefined();
     });
   });
 
