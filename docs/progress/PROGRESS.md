@@ -22,6 +22,12 @@ here. Entries before 2026-10-11 are the older, longer format and are kept as wri
 
 Find work by date:
 
+### 2026-12-26: Svoyak Party Mode, Part 3 ✅
+- **2026-12-26** — Beaver Swap and Upside Down can be played: after a right answer the host taps a player on the remote, and two scores change places or one turns from plus to minus. A round can also ask for Random Surprises, drawn at the start of the game; no screen says where they are. Only Everyone Writes still stops a pack — [PR #205](https://github.com/Banych/bobrquiz/pull/205) — [spec](plans/2026-12-24-svoyak-mode-design.md) — [night report](20261225-231747-f2031431-overnight.md)
+- **2026-12-26** — Beaver in a Bag, Leaky Dam and rounds with No Minus can be played: the bag's question goes to a named player without a buzzer, the dam's price falls while the buzzer is open, and in a No Minus round a wrong answer costs nothing — [PR #204](https://github.com/Banych/bobrquiz/pull/204) — [spec](plans/2026-12-24-svoyak-mode-design.md)
+- **2026-12-26** — the first special cells can be played: Double, Beaver Thief and Beaver's Gift. The TV shows the cell's name and rule before the question, and nothing marks the cell before it is opened — [PR #203](https://github.com/Banych/bobrquiz/pull/203) — [spec](plans/2026-12-24-svoyak-mode-design.md)
+- **2026-12-26** — an answer can have a link: the TV plays a part of a YouTube video, shows a picture, or offers a button that opens the page, and the pack editor can test the link — [PR #202](https://github.com/Banych/bobrquiz/pull/202) — [spec](plans/2026-12-24-svoyak-mode-design.md)
+
 ### 2026-12-25: Svoyak Party Mode, Part 2 ✅
 - **2026-12-25** — a pack with a sound, video or picture can start a game: the TV shows the clip, a sound or video opens the buzzer when it starts, the remote has Play, Pause and "From the start", and the board does not come back by itself after an answer with a clip — [PR #200](https://github.com/Banych/bobrquiz/pull/200) — [spec](plans/2026-12-24-svoyak-mode-design.md)
 - **2026-12-25** — the server half of clips in a game: it says which start of a clip plays, opens the buzzer when the TV reports it, and gives the TV and the remote the round's files without their names. Nothing on screen yet — [PR #199](https://github.com/Banych/bobrquiz/pull/199) — [spec](plans/2026-12-24-svoyak-mode-design.md)
