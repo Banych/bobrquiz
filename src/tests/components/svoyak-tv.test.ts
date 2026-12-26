@@ -100,7 +100,7 @@ describe('the TV', () => {
     expect(html).toContain('За неверный ответ очки не снимают');
     expect(html).toContain('Раунд 1 из 1 · Без минуса');
     // Without motion the rule is read in the heading
-    expect(html).toMatch(/motion-reduce:not-sr-only[^>]*>. За неверный ответ/);
+    expect(html).toMatch(/motion-reduce:not-sr-only[^>]*> За неверный ответ/);
     expect(layer(render([next]), 'rules')).toBeUndefined();
     const usual = makeView({ version: 2 });
     expect(layer(render([lobby, usual]), 'rules')).toBeUndefined();

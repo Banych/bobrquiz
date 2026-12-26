@@ -35,8 +35,8 @@ export function TvBoard({
             <>
               {` · ${text.noMinus.name}`}
               {/* Without motion the rule never fills the screen */}
-              <span className="sr-only motion-reduce:not-sr-only">
-                {`. ${text.noMinus.rule}`}
+              <span className="sr-only text-[2.8vmin] font-semibold motion-reduce:not-sr-only motion-reduce:block">
+                {` ${text.noMinus.rule}`}
               </span>
             </>
           ) : null}
