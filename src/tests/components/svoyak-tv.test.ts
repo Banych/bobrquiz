@@ -41,6 +41,8 @@ const render = (
         answer,
         clip,
         answerLink,
+        wroteCount: 0,
+        written: [],
         loadAhead: [],
       },
       clips: {

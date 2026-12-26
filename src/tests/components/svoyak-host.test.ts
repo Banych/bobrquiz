@@ -50,6 +50,8 @@ const remote = (
     giftPoints: null,
     receivers: [],
     targets: [],
+    wroteCount: 0,
+    answers: [],
     ...over,
   } satisfies RemoteView;
   return renderToStaticMarkup(

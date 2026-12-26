@@ -13,6 +13,7 @@ import {
   type PackContent,
   type SpecialType,
 } from './pack';
+import type { Entry, WrittenAnswer } from './writing';
 
 /** Of the texts on a screen; the pack's content is shown as written. */
 export type Language = 'en' | 'ru';
@@ -64,6 +65,13 @@ export type OpenQuestion = {
   changed?: ScoreChange[];
   /** Whose right answer that was; the host may name another chooser meanwhile. */
   changedBy?: string;
+  /**
+   * In an `all` cell, once the host has opened it: phones save what they type
+   * under `askId` while it is open, and never change this state.
+   */
+  writing?: { askId: string; open: boolean };
+  /** What everybody typed, in join order, once the host has confirmed it. */
+  written?: WrittenAnswer[];
 };
 
 export type GamePhase =
@@ -111,6 +119,11 @@ export type HostAction =
   /** A right answer to a `swap` or `flip` cell, for this seat's score. */
   | { type: 'changeScores'; seatId: string }
   | { type: 'giveGift'; give: boolean }
+  /** Of an `all` cell: everybody types until it is closed. */
+  | { type: 'openWriting' }
+  | { type: 'closeWriting' }
+  /** `correct` are the seats whose answers are right. */
+  | { type: 'confirmWriting'; correct: string[] }
   | { type: 'nobodyKnows' }
   | { type: 'backToBoard' }
   | { type: 'playClip' }
@@ -145,6 +158,8 @@ export type RuleContext = {
   newId: () => string;
   /** From 0 to below 1; `Math.random` when missing. */
   random?: () => number;
+  /** What was typed; needed to confirm it. */
+  entries?: Entry[];
 };
 
 /** Seats that may play at once. */
@@ -499,9 +514,9 @@ const withQuestionShown = (
   return { ...question, ...(cell?.clip && { clip: newPlay(ctx) }) };
 };
 
-/** Nobody answers a gift, and only one player a question from the bag. */
+/** Nobody answers a gift, one player a question from the bag, and all may type. */
 const hasBuzzer = ({ special }: OpenQuestion): boolean =>
-  special !== 'bonus' && special !== 'cat';
+  special !== 'bonus' && special !== 'cat' && special !== 'all';
 
 const openBuzzer = (state: GameState, ctx: RuleContext): GameState => {
   const question = requireShown(state);
@@ -658,6 +673,52 @@ const giveGift = (
   };
 };
 
+const openWriting = (state: GameState, ctx: RuleContext): GameState => {
+  const question = requireShown(state);
+  if (question.special !== 'all' || question.writing)
+    throw new SvoyakError('notNow', 'Writing cannot be opened now');
+  const writing = { askId: ctx.newId(), open: true };
+  return { ...state, question: { ...question, writing } };
+};
+
+const closeWriting = (state: GameState): GameState => {
+  const question = requireQuestion(state);
+  if (!question.writing?.open)
+    throw new SvoyakError('notNow', 'Nobody is writing');
+  const writing = { ...question.writing, open: false };
+  return { ...state, question: { ...question, writing } };
+};
+
+/**
+ * The price goes to each right answer, and a wrong one costs nothing. The host
+ * may tick a seat without a text too: its phone may have failed.
+ */
+const confirmWriting = (
+  state: GameState,
+  correct: string[],
+  ctx: RuleContext
+): GameState => {
+  const question = requireQuestion(state);
+  if (!question.writing || question.writing.open || question.revealed)
+    throw new SvoyakError('notNow', 'There are no answers to confirm');
+  correct.forEach((id) => requireActive(state, ctx, id));
+  const typed = new Map(
+    ctx.entries?.map(({ seatId, answer }) => [seatId, answer])
+  );
+  const written = activeSeats(state, ctx).map((seatId) => ({
+    seatId,
+    answer: typed.get(seatId) ?? '',
+    correct: correct.includes(seatId),
+  }));
+  const scored = written
+    .filter((answer) => answer.correct)
+    .reduce(
+      (next, { seatId }) => withPoints(next, seatId, question.price),
+      state
+    );
+  return { ...scored, question: { ...reveal(state, question, ctx), written } };
+};
+
 const backToBoard = (state: GameState, ctx: RuleContext): GameState => {
   if (!requireQuestion(state).revealed) {
     throw new SvoyakError('notNow', 'Show the answer first');
@@ -768,6 +829,12 @@ export const reduce = (
       return changeScores(state, action.seatId, ctx);
     case 'giveGift':
       return giveGift(state, action.give, ctx);
+    case 'openWriting':
+      return openWriting(state, ctx);
+    case 'closeWriting':
+      return closeWriting(state);
+    case 'confirmWriting':
+      return confirmWriting(state, action.correct, ctx);
     case 'nobodyKnows':
       return nobodyKnows(state, ctx);
     case 'backToBoard':

@@ -9,6 +9,7 @@ import {
   PublicViewSchema,
   RemoteViewSchema,
   TvViewSchema,
+  WriteAnswerRequestSchema,
 } from '@application/dtos/svoyak.dto';
 
 const publicView = {
@@ -42,6 +43,8 @@ const publicView = {
     gift: null,
     changed: [{ seatId: 'lena', from: -100, to: 100 }],
     changedBy: 'lena',
+    writing: { askId: 'w1', open: true },
+    right: ['lena'],
   },
 };
 
@@ -72,7 +75,13 @@ describe('svoyak view schemas', () => {
 
   it('needs the public part in the TV and remote views', () => {
     const texts = { questionText: null, answer: null, clip: null };
-    const tv = { ...texts, answerLink: null, loadAhead: [] };
+    const tv = {
+      ...texts,
+      answerLink: null,
+      wroteCount: 0,
+      written: [],
+      loadAhead: [],
+    };
     const remote = {
       ...texts,
       note: null,
@@ -84,6 +93,8 @@ describe('svoyak view schemas', () => {
       giftPoints: null,
       receivers: [],
       targets: [],
+      wroteCount: 0,
+      answers: [],
     };
     expect(TvViewSchema.safeParse(tv).success).toBe(false);
     expect(RemoteViewSchema.safeParse(remote).success).toBe(false);
@@ -109,6 +120,9 @@ const ACTIONS: { [T in HostAction['type']]: Extract<HostAction, { type: T }> } =
     judge: { type: 'judge', correct: false },
     changeScores: { type: 'changeScores', seatId: 's1' },
     giveGift: { type: 'giveGift', give: true },
+    openWriting: { type: 'openWriting' },
+    closeWriting: { type: 'closeWriting' },
+    confirmWriting: { type: 'confirmWriting', correct: ['s1', 's2'] },
     nobodyKnows: { type: 'nobodyKnows' },
     backToBoard: { type: 'backToBoard' },
     playClip: { type: 'playClip' },
@@ -137,6 +151,11 @@ describe('HostActionSchema', () => {
       { ...ACTIONS.setScore, score: -1_000_001 },
     ],
     ['changed scores of nobody', { type: 'changeScores' }],
+    ['right answers of nobody', { type: 'confirmWriting' }],
+    [
+      'more right answers than seats',
+      { type: 'confirmWriting', correct: Array(101).fill('s1') },
+    ],
     ['a gift that is neither given nor not', { type: 'giveGift' }],
     ['points the remote names', { ...ACTIONS.giveGift, give: 500 }],
     ['a question for nobody', { type: 'giveQuestion', price: 300 }],
@@ -153,6 +172,25 @@ describe('HostActionSchema', () => {
   ])('refuses %s', (_, action) => {
     expect(HostActionSchema.safeParse(action).success).toBe(false);
   });
+});
+
+describe('WriteAnswerRequestSchema', () => {
+  const read = (answer: unknown) =>
+    WriteAnswerRequestSchema.safeParse({ askId: 'w1', answer });
+
+  it.each([
+    ['  Плотины ', 'Плотины'],
+    ['', ''],
+    ['a\nb\u{0}c', 'a b c'],
+    ['\u{202e}ab', 'ab'],
+    ['x'.repeat(200), 'x'.repeat(200)],
+  ])('reads %j as %j', (answer, stored) =>
+    expect(read(answer).data).toEqual({ askId: 'w1', answer: stored })
+  );
+
+  it.each([undefined, null, 5, 'x'.repeat(201)])('refuses %j', (answer) =>
+    expect(read(answer).success).toBe(false)
+  );
 });
 
 describe('ChangeSeatRequestSchema', () => {

@@ -22,6 +22,7 @@ import {
   slowedSeat,
   targetsOf,
 } from '@domain/svoyak/state';
+import { isSameAnswer, type Entry } from '@domain/svoyak/writing';
 
 const activeSeats = ({ state }: GameRecord, seats: SeatRecord[]) =>
   seats.filter(({ id }) => !state.removed.includes(id));
@@ -98,6 +99,12 @@ const toPublicQuestion = (
     gift: question.gift ?? null,
     changed: question.changed ?? [],
     changedBy: question.changedBy ?? null,
+    writing: question.writing
+      ? { askId: question.writing.askId, open: question.writing.open }
+      : null,
+    right: (question.written ?? [])
+      .filter(({ correct }) => correct)
+      .map(({ seatId }) => seatId),
   };
 };
 
@@ -137,11 +144,33 @@ export const toPublicView = (
   };
 };
 
-/** `clips` are the files of the current round. */
+/** What each player in the game has typed, in join order; '' for nothing. */
+const typedAnswers = (
+  game: GameRecord,
+  seats: SeatRecord[],
+  entries: Entry[]
+): Entry[] => {
+  const { question } = game.state;
+  if (!question?.writing || question.revealed) return [];
+  const typed = new Map(entries.map(({ seatId, answer }) => [seatId, answer]));
+  return activeSeats(game, seats).map(({ id }) => ({
+    seatId: id,
+    answer: typed.get(id) ?? '',
+  }));
+};
+
+const countWritten = (typed: Entry[]): number =>
+  typed.filter(({ answer }) => answer !== '').length;
+
+/**
+ * `clips` are the files of the current round, and `entries` what was typed for
+ * the open question. The TV learns only how many there are.
+ */
 export const toTvView = (
   game: GameRecord,
   seats: SeatRecord[],
-  clips: RoundClip[]
+  clips: RoundClip[],
+  entries: Entry[] = []
 ): TvView => {
   const cell = openCell(game);
   return {
@@ -150,21 +179,30 @@ export const toTvView = (
     answer: game.state.question?.revealed ? (cell?.answer ?? null) : null,
     clip: toOpenClip(game, clips),
     answerLink: game.state.question?.revealed ? linkOf(cell) : null,
+    wroteCount: countWritten(typedAnswers(game, seats, entries)),
+    written: (game.state.question?.written ?? []).map(
+      ({ seatId, answer, correct }) => ({ seatId, answer, correct })
+    ),
     // By address, whose random part has nothing to do with the cells
     loadAhead: [...new Set(clips.map(({ url }) => url))].sort(),
   };
 };
 
-/** `presses` are those of the current opening, `clips` those of the round. */
+/**
+ * `presses` are those of the current opening, `clips` those of the round, and
+ * `entries` what was typed for the open question.
+ */
 export const toRemoteView = (
   game: GameRecord,
   seats: SeatRecord[],
   presses: Press[],
-  clips: RoundClip[]
+  clips: RoundClip[],
+  entries: Entry[] = []
 ): RemoteView => {
   const cell = openCell(game);
   const { removed, question } = game.state;
   const seatIds = seats.map(({ id }) => id);
+  const typed = typedAnswers(game, seats, entries);
   // A removed seat's press doesn't count when the winner is picked either
   const counted = presses.filter(({ seatId }) => !removed.includes(seatId));
   return {
@@ -191,5 +229,13 @@ export const toRemoteView = (
     giftPoints: cell && question?.special === 'bonus' ? giftPoints(cell) : null,
     receivers: receiversOf(game.state, seatIds),
     targets: targetsOf(game.state, seatIds),
+    wroteCount: countWritten(typed),
+    answers: question?.writing?.open
+      ? []
+      : typed.map(({ seatId, answer }) => ({
+          seatId,
+          answer,
+          matches: isSameAnswer(answer, cell?.answer ?? ''),
+        })),
   };
 };

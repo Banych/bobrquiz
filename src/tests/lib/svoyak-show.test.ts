@@ -143,6 +143,8 @@ describe('isAnswerShown', () => {
     answer: null,
     clip: null,
     answerLink: null,
+    wroteCount: 0,
+    written: [],
     loadAhead: [],
   };
   it('waits for the text of the answer', () => {

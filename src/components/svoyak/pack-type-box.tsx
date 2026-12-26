@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import {
   MAX_POINTS,
-  SPECIAL_TYPES,
+  PLAYABLE_TYPES,
   specialOf,
 } from '@application/dtos/svoyak-pack.dto';
 import { Input } from '@/components/ui/input';
@@ -31,7 +31,7 @@ type TypeBoxProps = {
 export function PackTypeBox({ cell, onChange, text }: TypeBoxProps) {
   const id = useId();
   const { type } = cell;
-  const kinds: Cell['type'][] = ['normal', ...SPECIAL_TYPES];
+  const kinds: Cell['type'][] = ['normal', ...PLAYABLE_TYPES];
   // From a pasted pack: it must be seen to be changed
   if (!kinds.includes(type)) kinds.push(type);
   const nameOf = (kind: Cell['type']): string => {

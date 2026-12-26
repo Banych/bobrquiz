@@ -14,8 +14,8 @@ export type CellType =
   | 'swap'
   | 'flip';
 
-/** The special cells that can be played so far; the rest stop a pack. */
 export const SPECIAL_TYPES = [
+  'all',
   'bonus',
   'cat',
   'double',
@@ -29,6 +29,14 @@ export type SpecialType = (typeof SPECIAL_TYPES)[number];
 export const specialOf = (type: CellType): SpecialType | null =>
   SPECIAL_TYPES.find((special) => special === type) ?? null;
 
+/**
+ * The special cells that can be played so far; the rest stop a pack. `all` has
+ * its rules, but no screen shows it yet.
+ */
+export const PLAYABLE_TYPES: readonly SpecialType[] = SPECIAL_TYPES.filter(
+  (type) => type !== 'all'
+);
+
 /** A right answer to them may change scores instead of bringing the price. */
 export const SCORE_CHANGERS: readonly CellType[] = ['flip', 'swap'];
 
@@ -36,7 +44,7 @@ export const SCORE_CHANGERS: readonly CellType[] = ['flip', 'swap'];
  * What a random surprise may be: a gift needs a text of its own, and those that
  * change scores are too strong to come by chance.
  */
-export const RANDOM_TYPES: readonly SpecialType[] = SPECIAL_TYPES.filter(
+export const RANDOM_TYPES: readonly SpecialType[] = PLAYABLE_TYPES.filter(
   (type) => type !== 'bonus' && !SCORE_CHANGERS.includes(type)
 );
 
@@ -183,7 +191,8 @@ const cellProblems = (place: PackPlace, cell: PackCell): PackProblem[] => {
   if (!isPrice(cell.price)) {
     problems.push({ place, code: 'badPrice', limit: MAX_PRICE });
   }
-  if (cell.type !== 'normal' && !specialOf(cell.type)) {
+  const special = specialOf(cell.type);
+  if (special && !PLAYABLE_TYPES.includes(special)) {
     problems.push({ place, code: 'notSupportedYet', detail: cell.type });
   }
   if (!cell.question.trim()) problems.push({ place, code: 'questionMissing' });

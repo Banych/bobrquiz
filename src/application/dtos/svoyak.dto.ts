@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MAX_PRICE, SPECIAL_TYPES } from '@domain/svoyak/pack';
-import type { HostAction } from '@domain/svoyak/state';
+import { MAX_SEATS_EVER, type HostAction } from '@domain/svoyak/state';
+import { PLAYER_ANSWER_MAX_LENGTH } from './player-input-limits';
 import { PlayerNameSchema } from './player.dto';
 
 // Screens, routes and texts import DTOs only, so they find these here
@@ -110,6 +111,13 @@ export const PublicViewSchema = z.object({
       /** Scores that the right answer changed instead of bringing the price. */
       changed: z.array(ScoreChangeSchema),
       changedBy: z.string().nullable(),
+      /**
+       * Everybody types an answer for `askId` while it is open. Null before
+       * that, and in every other kind of cell.
+       */
+      writing: z.object({ askId: z.string(), open: z.boolean() }).nullable(),
+      /** Who typed the right answer; empty until the host has confirmed it. */
+      right: z.array(z.string()),
     })
     .nullable(),
 });
@@ -145,6 +153,12 @@ export const TvViewSchema = z.object({
   clip: OpenClipSchema.nullable(),
   /** Null before the answer is revealed, and when the answer has a clip. */
   answerLink: OpenLinkSchema.nullable(),
+  /** How many have typed something, until the host confirms the answers. */
+  wroteCount: z.number(),
+  /** What everybody typed; empty until the host has confirmed it. */
+  written: z.array(
+    z.object({ seatId: z.string(), answer: z.string(), correct: z.boolean() })
+  ),
   /**
    * Addresses of the round's clips, those of answers too, so that a cell opens
    * without a wait. In an order that says nothing about the cells.
@@ -180,6 +194,15 @@ export const RemoteViewSchema = z.object({
   receivers: z.array(z.string()),
   /** Whose score the winner may change instead of taking the price. */
   targets: z.array(z.string()),
+  /** How many have typed something, until the host confirms the answers. */
+  wroteCount: z.number(),
+  /**
+   * What each player typed, also nothing, between closing and confirming.
+   * `matches`: it is the right answer, but for case and outer spaces.
+   */
+  answers: z.array(
+    z.object({ seatId: z.string(), answer: z.string(), matches: z.boolean() })
+  ),
 });
 
 /**
@@ -225,6 +248,13 @@ export const HostActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('judge'), correct: z.boolean() }),
   z.object({ type: z.literal('changeScores'), seatId: IdSchema }),
   z.object({ type: z.literal('giveGift'), give: z.boolean() }),
+  z.object({ type: z.literal('openWriting') }),
+  z.object({ type: z.literal('closeWriting') }),
+  z.object({
+    type: z.literal('confirmWriting'),
+    // An undo can bring removed seats back beside those that took their place
+    correct: z.array(IdSchema).max(MAX_SEATS_EVER),
+  }),
   z.object({ type: z.literal('nobodyKnows') }),
   z.object({ type: z.literal('backToBoard') }),
   z.object({ type: z.literal('playClip') }),
@@ -278,6 +308,20 @@ export const PressRequestSchema = z.object({
   reactionMs: z.int().min(0).max(600_000),
 });
 
+/**
+ * What a phone saves while its player types. Characters that have no place in a
+ * line become spaces: a refusal would lose the answer.
+ */
+export const WriteAnswerRequestSchema = z.object({
+  askId: IdSchema,
+  answer: z
+    .string()
+    .max(PLAYER_ANSWER_MAX_LENGTH)
+    .transform((text) =>
+      text.replace(/[\p{Cc}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu, ' ').trim()
+    ),
+});
+
 export const ActRequestSchema = z.object({
   from: VersionSchema,
   action: HostActionSchema,
@@ -291,6 +335,12 @@ export type PressResult = {
   winnerName?: string;
   behindMs?: number;
 };
+
+/** `closed`: the host has ended the writing, or asks something else by now. */
+export type WriteAnswerResult = { result: 'saved' | 'closed' };
+
+/** What a seat has typed so far; `askId` is null when nothing is asked. */
+export type OwnAnswer = { askId: string | null; answer: string };
 
 export type SeatChange = z.infer<typeof ChangeSeatRequestSchema>;
 export type ScoreChange = z.infer<typeof ScoreChangeSchema>;

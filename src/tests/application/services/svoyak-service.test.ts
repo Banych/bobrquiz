@@ -563,6 +563,116 @@ describe('load', () => {
   });
 });
 
+describe('an answer from everybody', () => {
+  /** The pack rule refuses such a cell for now, so it is changed in the game. */
+  const openWriting = async () => {
+    const players = await openGame();
+    await act({ type: 'nobodyKnows' });
+    await act({ type: 'backToBoard' });
+    const { state, version, content } = await game();
+    Object.assign(content.rounds[0].themes[0].cells[1], {
+      type: 'all',
+      price: 200,
+      answer: 'Плотина',
+    });
+    await repo.saveState({ gameId, from: version, state, content });
+    await act({ type: 'openCell', theme: 0, cell: 1 });
+    await act({ type: 'showQuestion' });
+    await act({ type: 'openWriting' });
+    return players;
+  };
+  const askId = async () =>
+    (await game()).state.question?.writing?.askId ?? 'none';
+  const type = async (player: Player, answer: string, ask?: string) =>
+    service.writeAnswer({
+      gameId,
+      ...player,
+      askId: ask ?? (await askId()),
+      answer,
+    });
+  const own = ({ seatId, token }: Player) =>
+    service.ownAnswer(gameId, seatId, token);
+
+  it('keeps the last text of each phone, and gives it back to that phone', async () => {
+    const { misha, lena } = await openWriting();
+    const { version } = await game();
+    expect(await type(misha, 'Пло')).toEqual({ result: 'saved' });
+    await type(misha, 'Плотина');
+    await type(lena, 'Хатка');
+    const ask = await askId();
+    expect(await own(misha)).toEqual({ askId: ask, answer: 'Плотина' });
+    expect(await own(lena)).toEqual({ askId: ask, answer: 'Хатка' });
+    // Typing must not make a tap of the host stale
+    expect((await game()).version).toBe(version);
+  });
+
+  it('has nothing to give back before anybody was asked, or typed', async () => {
+    const early = await join('Ранний');
+    expect(await own(early)).toEqual({ askId: null, answer: '' });
+    const { misha } = await openWriting();
+    expect(await own(misha)).toEqual({ askId: await askId(), answer: '' });
+  });
+
+  it('takes no text once closed, for another ask, or from a removed player', async () => {
+    const { misha, lena } = await openWriting();
+    await type(misha, 'Плотина');
+    expect(await type(misha, 'x', 'another')).toEqual({ result: 'closed' });
+    await act({ type: 'removeSeat', seatId: lena.seatId });
+    expect(await type(lena, 'x')).toEqual({ result: 'closed' });
+    await act({ type: 'closeWriting' });
+    expect(await type(misha, 'x')).toEqual({ result: 'closed' });
+    expect((await own(misha)).answer).toBe('Плотина');
+  });
+
+  it('lets a late guest type too', async () => {
+    await openWriting();
+    const late = await join('Поздний');
+    expect(await type(late, 'Плотина')).toEqual({ result: 'saved' });
+  });
+
+  it('needs the token of the seat', async () => {
+    const { misha, lena } = await openWriting();
+    const stolen = { seatId: misha.seatId, token: lena.token };
+    await expect(type(stolen, 'x')).rejects.toThrow('Seat not found');
+    await expect(own(stolen)).rejects.toThrow('Seat not found');
+  });
+
+  it('confirms what was typed; an undo brings the choice, then the writing back', async () => {
+    const { misha, lena } = await openWriting();
+    await type(misha, 'Плотина');
+    await type(lena, 'Хатка');
+    await act({ type: 'closeWriting' });
+    const before = (await game()).state;
+    await act({ type: 'confirmWriting', correct: [misha.seatId] });
+    const { state } = await game();
+    expect(state.scores[misha.seatId]).toBe(200);
+    expect(state.scores[lena.seatId]).toBe(0);
+    expect(state.question?.written?.slice(0, 2)).toEqual([
+      { seatId: misha.seatId, answer: 'Плотина', correct: true },
+      { seatId: lena.seatId, answer: 'Хатка', correct: false },
+    ]);
+
+    await service.undo(gameId, (await game()).version);
+    expect((await game()).state).toEqual(before);
+    await service.undo(gameId, (await game()).version);
+    expect(await type(lena, 'Плотина')).toEqual({ result: 'saved' });
+    expect((await own(misha)).answer).toBe('Плотина');
+  });
+
+  it('load reads the answers only while they are needed', async () => {
+    const { misha } = await openWriting();
+    await type(misha, 'Плотина');
+    const entry = { seatId: misha.seatId, answer: 'Плотина' };
+    expect((await service.load(gameId)).entries).toEqual([entry]);
+    await act({ type: 'closeWriting' });
+    expect((await service.load(gameId)).entries).toEqual([entry]);
+    await act({ type: 'confirmWriting', correct: [] });
+    repo.calls = [];
+    expect((await service.load(gameId)).entries).toEqual([]);
+    expect(repo.calls).not.toContain('listEntries');
+  });
+});
+
 describe('the slower last winner', () => {
   /** Misha was right about the first cell; the buzzer of the second is open. */
   const afterMisha = async (on: boolean) => {

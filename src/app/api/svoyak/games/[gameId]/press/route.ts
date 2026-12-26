@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { MAX_SEATS, PressRequestSchema } from '@application/dtos/svoyak.dto';
 import { getServices } from '@application/services/factories';
@@ -9,6 +8,7 @@ import {
   limitPerKey,
   readBody,
   requireIds,
+  seatLimitKey,
   seatToken,
 } from '../../../request';
 
@@ -21,17 +21,16 @@ const PRESSES_PER_IP = MAX_SEATS * PRESSES_PER_SEAT;
 
 type RouteContext = { params: Promise<{ gameId: string }> };
 
-/** Holds the token sent, so a wrong one uses up nobody else's presses. */
-const seatKey = (seatId: string, token: string): string =>
-  `svoyak-press:${seatId}:${createHash('sha256').update(token).digest('hex')}`;
-
 export async function POST(request: Request, { params }: RouteContext) {
   try {
     const { gameId } = await params;
     requireIds(gameId);
     const input = await readBody(request, PressRequestSchema);
     const token = seatToken(request);
-    limitPerKey(seatKey(input.seatId, token), PRESSES_PER_SEAT);
+    limitPerKey(
+      seatLimitKey('svoyak-press', input.seatId, token),
+      PRESSES_PER_SEAT
+    );
     // Second, so what a seat's own limit refused takes nothing from the others.
     // It stops random tokens, which each have a limit of their own
     limitPerIp(request, 'svoyak-press-ip', PRESSES_PER_IP);

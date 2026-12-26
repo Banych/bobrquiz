@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
     act: vi.fn(),
     undo: vi.fn(),
     press: vi.fn(),
+    writeAnswer: vi.fn(),
+    ownAnswer: vi.fn(),
     load: vi.fn(),
   },
   packs: { get: vi.fn(), create: vi.fn(), replace: vi.fn(), remove: vi.fn() },
@@ -60,6 +62,10 @@ import {
 } from '@/app/api/svoyak/games/[gameId]/press/route';
 import { GET as remoteView } from '@/app/api/svoyak/games/[gameId]/remote/route';
 import { GET as seat } from '@/app/api/svoyak/games/[gameId]/seat/[seatId]/route';
+import {
+  GET as ownAnswer,
+  PUT as writeAnswer,
+} from '@/app/api/svoyak/games/[gameId]/seat/[seatId]/answer/route';
 import { GET as tvView } from '@/app/api/svoyak/games/[gameId]/tv/route';
 import { POST as undo } from '@/app/api/svoyak/games/[gameId]/undo/route';
 import {
@@ -121,10 +127,12 @@ const makeSeat = (id: string, name: string): SeatRecord => ({
 });
 const SEATS = [makeSeat('s1', 'Миша'), makeSeat('s2', 'Лена')];
 const PRESSES = [{ id: 'p1', seatId: 's2', reactionMs: 300, arrivedAt: 1300 }];
+const ENTRIES = [{ seatId: 's2', answer: 'Плотина' }];
 const loaded = (settled = false) => ({
   game: GAME,
   seats: SEATS,
   presses: PRESSES,
+  entries: ENTRIES,
   settled,
 });
 
@@ -660,6 +668,104 @@ describe.each([
     mocks.service.load.mockResolvedValue(loaded(true));
     mocks.broadcastState.mockRejectedValue(new Error('no broadcast'));
     expect((await route(get(), ctx)).status).toBe(200);
+  });
+});
+
+describe('the answer of a seat', () => {
+  const body = { askId: 'w1', answer: ' Плотина ' };
+  const write = (
+    sent: unknown = body,
+    { token = TOKEN, seatId = 's1' }: { token?: string; seatId?: string } = {}
+  ) => writeAnswer(post(sent, { 'x-seat-token': token }), seatCtx(seatId));
+  const read = (token = TOKEN) =>
+    ownAnswer(get({ 'x-seat-token': token }), seatCtx());
+
+  beforeEach(() => {
+    mocks.service.writeAnswer.mockResolvedValue({ result: 'saved' });
+    mocks.service.ownAnswer.mockResolvedValue({ askId: 'w1', answer: 'Пло' });
+  });
+
+  it('is saved with the token of its seat, and broadcast to nobody', async () => {
+    const response = await write();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ result: 'saved' });
+    expect(mocks.service.writeAnswer).toHaveBeenCalledWith({
+      gameId: 'g1',
+      seatId: 's1',
+      token: TOKEN,
+      askId: 'w1',
+      answer: 'Плотина',
+    });
+    expect(mocks.broadcastState).not.toHaveBeenCalled();
+    expect(mocks.broadcastRefresh).not.toHaveBeenCalled();
+  });
+
+  it('cannot name another seat or game in its body', async () => {
+    await write({ ...body, seatId: 's2', gameId: 'g2', token: 'other' });
+    expect(mocks.service.writeAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({ seatId: 's1', gameId: 'g1', token: TOKEN })
+    );
+  });
+
+  it('is read back with the token', async () => {
+    expect(await (await read()).json()).toEqual({ askId: 'w1', answer: 'Пло' });
+    expect(mocks.service.ownAnswer).toHaveBeenCalledWith('g1', 's1', TOKEN);
+  });
+
+  it('is 404 when the service refuses the seat', async () => {
+    const refusal = new SvoyakError('notFound', 'Seat not found');
+    mocks.service.writeAnswer.mockRejectedValue(refusal);
+    mocks.service.ownAnswer.mockRejectedValue(refusal);
+    expect((await write()).status).toBe(404);
+    expect((await read()).status).toBe(404);
+  });
+
+  it.each([
+    'text',
+    { answer: 'x' },
+    { askId: 'w1' },
+    { askId: 'w1', answer: 'x'.repeat(201) },
+  ])('is 400 for %j', async (sent) => {
+    const response = await write(sent);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual(BAD_INPUT);
+    expect(mocks.service.writeAnswer).not.toHaveBeenCalled();
+  });
+
+  it('stops the 151st save in a minute, not another seat or the real owner', async () => {
+    for (let n = 1; n <= 150; n += 1) {
+      expect((await write(body, { token: 'wrong' })).status).toBe(200);
+    }
+    const response = await write(body, { token: 'wrong' });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual(TOO_MANY);
+    expect((await write()).status).toBe(200);
+    expect((await write(body, { seatId: 's2' })).status).toBe(200);
+  });
+});
+
+describe('what was typed', () => {
+  it('reaches the remote, the TV as a number, and the phones not at all', async () => {
+    const question = {
+      ...GAME.state.question,
+      opening: null,
+      special: 'all',
+      writing: { askId: 'w1', open: false },
+    };
+    const game = { ...GAME, state: { ...GAME.state, question } };
+    mocks.service.load.mockResolvedValue({ ...loaded(), game });
+    const [remote, tv, open] = await Promise.all(
+      [remoteView, tvView, publicView].map(async (route) =>
+        (await route(get(), ctx)).json()
+      )
+    );
+    expect(remote.answers).toContainEqual({
+      seatId: 's2',
+      answer: 'Плотина',
+      matches: false,
+    });
+    expect(tv.wroteCount).toBe(1);
+    expect(JSON.stringify([tv, open])).not.toContain('Плотина');
   });
 });
 

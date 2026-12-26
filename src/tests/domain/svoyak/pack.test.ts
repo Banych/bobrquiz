@@ -4,7 +4,7 @@ import {
   meltedPrice,
   packProblems,
   packWarnings,
-  SPECIAL_TYPES,
+  PLAYABLE_TYPES,
   type CellType,
   type PackCell,
   type PackProblem,
@@ -48,7 +48,7 @@ describe('packProblems', () => {
     ]);
   });
 
-  it.each(SPECIAL_TYPES)('lets a %s cell be played', (type) =>
+  it.each(PLAYABLE_TYPES)('lets a %s cell be played', (type) =>
     expect(packProblems(packWith({ type }))).toEqual([])
   );
 
