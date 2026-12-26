@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { circleAt, countScore, insetTo, playMotion } from '@lib/svoyak-motion';
+import {
+  circleAt,
+  countScore,
+  insetTo,
+  playMotion,
+  RULES_MS,
+} from '@lib/svoyak-motion';
 
 const screen = { left: 10, top: 20, right: 1010, bottom: 620 };
 const key = { left: 110, top: 70, right: 210, bottom: 120 };
@@ -155,6 +161,16 @@ describe('playMotion', () => {
       ]);
     }
   );
+
+  it.each([0, RULES_MS])('brings the board %i ms after the start', (wait) => {
+    reduceMotion(false);
+    const boardKey = makeElement({ m: 'key', cell: '0.0' });
+    const rules = makeElement({ m: 'rules' });
+    const root = makeElement({}, wait ? [boardKey, rules] : [boardKey]);
+    playMotion(asElement(root), { kind: 'board' });
+    expect(boardKey.animate.mock.calls[0]?.[1]).toMatchObject({ delay: wait });
+    expect(rules.animate).toHaveBeenCalledTimes(wait ? 1 : 0);
+  });
 
   it('grows a surprise out of its key, then moves its parts', () => {
     reduceMotion(false);

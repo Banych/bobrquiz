@@ -30,6 +30,9 @@ export const circleAt = (outer: Box, inner: Box, percent: number): string =>
     inner.top - outer.top
   }px)`;
 
+/** How long the rule of a round is read before its board comes. */
+export const RULES_MS = 3500;
+
 /** From any point of the screen, this reaches the opposite corner. */
 const WHOLE_SCREEN = 150;
 
@@ -136,7 +139,19 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
         )
       );
       break;
-    case 'board':
+    case 'board': {
+      const rules = part(root, 'rules');
+      const wait = rules ? RULES_MS : 0;
+      const shown = 'circle(150%)';
+      move(
+        rules,
+        [
+          { clipPath: shown, opacity: 1 },
+          { clipPath: shown, opacity: 1, offset: 0.9 },
+          { clipPath: shown, opacity: 0 },
+        ],
+        { duration: RULES_MS }
+      );
       parts(root, 'key').forEach((key) => {
         const [row = 0, column = 0] = (key.dataset.cell ?? '')
           .split('.')
@@ -144,17 +159,18 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
         enter(
           key,
           { transform: 'translateY(8vmin) scale(.5)', opacity: 0 },
-          { duration: 420, delay: (row + column) * 45, easing: POP }
+          { duration: 420, delay: wait + (row + column) * 45, easing: POP }
         );
       });
       parts(root, 'rank').forEach((row, index) =>
         enter(
           row,
           { transform: 'translateX(20vmin)', opacity: 0 },
-          { duration: 350, delay: 200 + index * 30, easing: OUT }
+          { duration: 350, delay: wait + 200 + index * 30, easing: OUT }
         )
       );
       break;
+    }
     case 'special':
     case 'open': {
       const key =

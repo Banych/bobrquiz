@@ -267,6 +267,7 @@ describe('toPublicView', () => {
       roundName: 'Round 1',
       roundNumber: 1,
       roundCount: 2,
+      noMinus: false,
       board: [],
       seats: [
         { id: 'misha', name: 'Миша', score: 0, tested: true, color: 0 },
@@ -329,6 +330,8 @@ describe('toPublicView', () => {
       slowed: null,
       special: null,
       intro: false,
+      answerer: null,
+      leak: null,
       robbed: null,
       gift: null,
     });
@@ -639,6 +642,86 @@ describe('a special cell', () => {
   });
 });
 
+describe('cells that change their price, and rounds without minus', () => {
+  const content = makePack(2);
+  content.rounds[1].noMinus = true;
+  content.rounds[0].themes[0].cells[0].type = 'cat';
+  Object.assign(content.rounds[0].themes[0].cells[1], {
+    type: 'melt',
+    price: 500,
+  });
+  const act = (
+    from: GameState,
+    ...actions: (HostAction | SystemAction)[]
+  ): GameState =>
+    actions.reduce(
+      (state, action) =>
+        reduce(state, action, {
+          content,
+          seatIds: SEATS.map(({ id }) => id),
+          now: 1000,
+          newId: () => 'opening-1',
+        }),
+      from
+    );
+  const open = (state: GameState, now = 1000) =>
+    toPublicView(makeGame(state, { content, now }), SEATS);
+  const receivers = (state: GameState) =>
+    toRemoteView(makeGame(state, { content }), SEATS, [], []).receivers;
+
+  it('tells the remote who may get a question from the bag', () => {
+    const surprise = act(board, { type: 'openCell', theme: 0, cell: 0 });
+    expect(receivers(board)).toEqual([]);
+    expect(receivers(surprise)).toEqual(['lena', 'anya']);
+    const given = act(surprise, {
+      type: 'giveQuestion',
+      seatId: 'anya',
+      price: 700,
+    });
+    expect(receivers(given)).toEqual([]);
+    const view = open(given);
+    expect(view.question).toMatchObject({
+      special: 'cat',
+      answerer: 'anya',
+      price: 700,
+      openingId: null,
+      mayPress: [],
+      leak: null,
+    });
+    expect(PublicViewSchema.parse(view)).toEqual(view);
+  });
+
+  it('tells how long the price has been falling, until a press', () => {
+    const buzzing = act(
+      board,
+      { type: 'openCell', theme: 0, cell: 1 },
+      { type: 'showQuestion' },
+      { type: 'openBuzzer' }
+    );
+    const leak = { full: 500, ms: 0 };
+    expect(open(buzzing, 8000).question?.leak).toEqual({
+      ...leak,
+      openMs: 7000,
+    });
+    expect(open(buzzing, 900).question?.leak?.openMs).toBe(0);
+    const won = act(buzzing, { ...lenaWins('opening-1'), reactionMs: 6000 });
+    const view = open(won, 60_000);
+    expect(view.question).toMatchObject({
+      price: 400,
+      leak: { full: 500, ms: 6000, openMs: 0 },
+    });
+    expect(PublicViewSchema.parse(view)).toEqual(view);
+  });
+
+  it('says that a round has no minus only while it is played', () => {
+    const second = act(board, { type: 'endRound' }, { type: 'nextRound' });
+    expect([open(board).noMinus, open(second).noMinus]).toEqual([false, true]);
+    const first = { ...content, rounds: [content.rounds[1]] };
+    const waiting = makeGame(lobby, { content: first });
+    expect(toPublicView(waiting, SEATS).noMinus).toBe(false);
+  });
+});
+
 describe('toRemoteView', () => {
   it('has no note when the cell has none', () => {
     const game = makeGame(question, { content: makePack(2) });
@@ -654,6 +737,7 @@ describe('toRemoteView', () => {
       clip: null,
       hasAnswerLink: false,
       giftPoints: null,
+      receivers: [],
     });
   });
 

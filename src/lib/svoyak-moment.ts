@@ -37,7 +37,7 @@ const openedCell = (before: PublicView, next: PublicView) => {
 };
 
 /** Each question uses up a cell, so the same board means the same question. */
-const isSameQuestion = (before: PublicView, next: PublicView): boolean =>
+export const isSameCell = (before: PublicView, next: PublicView): boolean =>
   before.question !== null &&
   next.question !== null &&
   before.question.warmUp === next.question.warmUp &&
@@ -75,9 +75,9 @@ const inSameQuestion = (
     const score = change(seatId);
     return !!score && now.price > 0 && score.to - score.from === now.price;
   };
-  const isWrong = (seatId: string): boolean => {
+  const isWrong = (seatId: string, price = now.price): boolean => {
     const score = change(seatId);
-    return !!score && now.price > 0 && score.from - score.to === now.price;
+    return !!score && price > 0 && score.from - score.to === price;
   };
 
   if (now.winner) {
@@ -85,7 +85,9 @@ const inSameQuestion = (
     // Undoing "Wrong" also brings a winner: into an opening that was over, or
     // in place of somebody whose own answer was not judged
     const isPress = was.winner
-      ? was.winner.seatId !== seatId && isWrong(was.winner.seatId)
+      ? was.winner.seatId !== seatId &&
+        // A leaking price has fallen since
+        isWrong(was.winner.seatId, was.price)
       : was.openingId === null || was.openingId === now.openingId;
     return isPress ? { kind: 'press', seatId } : null;
   }
@@ -108,16 +110,19 @@ const inSameQuestion = (
     now.openingId !== was.openingId;
   const wrong =
     was.winner?.seatId ??
+    // Until then a changed score is the host's own correction
+    (now.revealed ? now.answerer : null) ??
     (isReopened ? next.seats.find(({ id }) => isWrong(id))?.id : undefined);
   // A removed winner is gone from the seats, and was not wrong
   const score = wrong ? change(wrong) : null;
-  if (
-    score &&
-    (now.warmUp
-      ? // One who may press again was not judged: the host undid and reopened
-        isReopened && !now.mayPress.includes(score.seatId)
-      : isWrong(score.seatId))
-  ) {
+  // One who may press again was not judged: the host undid and reopened
+  const isOut =
+    score !== null && isReopened && !now.mayPress.includes(score.seatId);
+  // Without a loss the score tells nothing. An answer that was not right and is
+  // shown was wrong, but in the warm-up nothing tells a right one either
+  const isFree = now.warmUp || next.noMinus;
+  const isFreeWrong = isOut || (now.revealed && !now.warmUp);
+  if (score && (isFree ? isFreeWrong : isWrong(score.seatId))) {
     return { kind: 'wrong', ...score };
   }
 
@@ -153,7 +158,7 @@ export const momentBetween = (
         : null;
     case 'question': {
       if (!next.question) return null;
-      if (isSameQuestion(before, next)) return inSameQuestion(before, next);
+      if (isSameCell(before, next)) return inSameQuestion(before, next);
       // Undoing "Back to the board" returns to a shown answer
       if (next.question.revealed || next.question.winner) return null;
       const cell = openedCell(before, next);

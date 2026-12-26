@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   describeProblem,
+  meltedPrice,
   packProblems,
   SPECIAL_TYPES,
   type PackCell,
@@ -31,7 +32,7 @@ describe('packProblems', () => {
     [{ question: '' }, { code: 'questionMissing' }],
     [{ question: '  ' }, { code: 'questionMissing' }],
     [{ answer: '' }, { code: 'answerMissing' }],
-    [{ type: 'cat' }, { code: 'notSupportedYet', detail: 'cat' }],
+    [{ type: 'swap' }, { code: 'notSupportedYet', detail: 'swap' }],
   ])('names the cell for %o', (cell, problem) => {
     expect(packProblems(packWith(cell))).toEqual([
       { place: { ...inTheme, cell: { index: 0, label: '300' } }, ...problem },
@@ -49,7 +50,7 @@ describe('packProblems', () => {
     expect(packProblems(packWith({ type }))).toEqual([])
   );
 
-  it.each(['cat', 'all', 'melt', 'swap', 'flip'] as const)(
+  it.each(['all', 'swap', 'flip'] as const)(
     'does not know yet how to play a %s cell',
     (type) =>
       expect(packProblems(packWith({ type }))).toEqual([
@@ -67,14 +68,13 @@ describe('packProblems', () => {
     ]);
   });
 
-  it('says that rules for a round cannot be played yet', () => {
+  it('lets a round have no minus, but no random surprises yet', () => {
     const pack = makePack();
     Object.assign(pack.rounds[0], { noMinus: true, surprises: 3 });
     expect(packProblems(pack)).toEqual([
-      { place: inRound, code: 'notSupportedYet', detail: 'noMinus' },
       { place: inRound, code: 'notSupportedYet', detail: 'surprises' },
     ]);
-    Object.assign(pack.rounds[0], { noMinus: false, surprises: 0 });
+    Object.assign(pack.rounds[0], { noMinus: true, surprises: 0 });
     expect(packProblems(pack)).toEqual([]);
   });
 
@@ -127,6 +127,23 @@ describe('packProblems', () => {
     pack.supergame = { themes: [{ name: 'Озёра', question: '', answer: '' }] };
     expect(packProblems(pack)).toEqual([]);
   });
+});
+
+describe('meltedPrice', () => {
+  it.each([
+    [500, -1, 500],
+    [500, 0, 500],
+    [500, 4999, 500],
+    [500, 5000, 400],
+    [500, 12_000, 300],
+    [500, 19_999, 200],
+    [500, 20_000, 100],
+    [500, 600_000, 100],
+    [333, 5000, 266],
+    [1, 20_000, 1],
+  ])('of %i after %i ms is %i', (price, ms, left) =>
+    expect(meltedPrice(price, ms)).toBe(left)
+  );
 });
 
 describe('describeProblem', () => {

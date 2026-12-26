@@ -24,6 +24,7 @@ import {
   svoyakRequest,
 } from '@lib/svoyak-api';
 import { showNewer } from '@lib/svoyak-live';
+import { isSameCell } from '@lib/svoyak-moment';
 
 const POLL_MS = 2000;
 
@@ -38,9 +39,11 @@ const isSameQuestion = (a: PublicView, b: PublicView): boolean =>
   a.question !== null &&
   b.question !== null &&
   a.question.theme === b.question.theme &&
-  a.question.price === b.question.price &&
   // A doubled price may be the price of another cell
-  a.question.special === b.question.special;
+  a.question.special === b.question.special &&
+  (a.question.price === b.question.price ||
+    // These change their price while they are open
+    (['cat', 'melt'].includes(a.question.special ?? '') && isSameCell(a, b)));
 
 /** Whose clip is open changes with the answer; a refetch brings the new one. */
 const keptClip = (
@@ -95,6 +98,7 @@ export const remoteWithPublic = (
     clip: keptClip(shown, next),
     hasAnswerLink: same && shown.hasAnswerLink,
     giftPoints: same ? shown.giftPoints : null,
+    receivers: same && next.question?.intro ? shown.receivers : [],
   };
 };
 

@@ -38,6 +38,7 @@ const remote = (view = makeQuestionView(open)): RemoteView => ({
   clip,
   hasAnswerLink: true,
   giftPoints: null,
+  receivers: [],
 });
 
 describe('tvWithPublic', () => {
@@ -98,7 +99,37 @@ describe('tvWithPublic', () => {
   );
 });
 
+describe('a question whose price changes', () => {
+  it('stays on the screen, from the bag and with a falling price', () => {
+    for (const special of ['cat', 'melt'] as const) {
+      const before = makeQuestionView({ special, price: 500 });
+      const next = makeQuestionView({ special, price: 300 }, { version: 2 });
+      expect(tvWithPublic(tv(before), next).questionText).not.toBeNull();
+      expect(remoteWithPublic(remote(before), next).answer).toBe('Плотины');
+    }
+  });
+
+  it('gives way to another cell of its kind', () => {
+    const before = makeQuestionView({ special: 'melt', price: 500 });
+    const board = before.board.map((row) => ({
+      ...row,
+      cells: row.cells.map((cell) => ({ ...cell, used: true })),
+    }));
+    const next = makeQuestionView({ special: 'melt', price: 200 }, { board });
+    expect(tvWithPublic(tv(before), next).questionText).toBeNull();
+  });
+});
+
 describe('remoteWithPublic', () => {
+  it('lists who may get the question only while it is given', () => {
+    const bag = makeQuestionView({ special: 'cat', intro: true });
+    const shown = { ...remote(bag), receivers: ['lena'] };
+    expect(remoteWithPublic(shown, bag).receivers).toEqual(['lena']);
+    const given = makeQuestionView({ special: 'cat', answerer: 'lena' });
+    expect(remoteWithPublic(shown, given).receivers).toEqual([]);
+    expect(remoteWithPublic(shown, makeView()).receivers).toEqual([]);
+  });
+
   it('keeps the presses of the same opening only', () => {
     const judged = makeQuestionView({ openingId: 'o1', winner });
     expect(remoteWithPublic(remote(), judged)).toEqual({
@@ -134,6 +165,7 @@ describe('remoteWithPublic', () => {
       clip: null,
       hasAnswerLink: false,
       giftPoints: null,
+      receivers: [],
     });
   });
 });

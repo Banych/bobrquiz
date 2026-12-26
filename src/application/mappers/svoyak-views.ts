@@ -15,7 +15,9 @@ import { giftPoints, type PackCell } from '@domain/svoyak/pack';
 import {
   cellKey,
   isBeforeStart,
+  isNoMinus,
   mayPress,
+  receiversOf,
   scoreOf,
   slowedSeat,
 } from '@domain/svoyak/state';
@@ -70,12 +72,13 @@ const toPublicBoard = ({ content, state }: GameRecord): PublicView['board'] =>
       }));
 
 const toPublicQuestion = (
-  { content, state }: GameRecord,
+  { content, state, now }: GameRecord,
   seats: SeatRecord[]
 ): PublicView['question'] => {
   const { question } = state;
   if (!question) return null;
-  const { winner, cell } = question;
+  const { winner, cell, melt, opening } = question;
+  const openMs = opening && !winner ? Math.max(0, now - opening.openedAt) : 0;
   return {
     theme: cell && content.rounds[state.round].themes[cell.theme].name,
     price: question.price,
@@ -88,6 +91,8 @@ const toPublicQuestion = (
     // Of the opened cell, as the rules have noted it: never from the pack
     special: question.special ?? null,
     intro: question.intro ?? false,
+    answerer: question.answerer ?? null,
+    leak: melt ? { full: melt.full, ms: melt.ms, openMs } : null,
     robbed: question.robbed ?? null,
     gift: question.gift ?? null,
   };
@@ -112,6 +117,7 @@ export const toPublicView = (
     roundName: content.rounds[state.round]?.name ?? null,
     roundNumber: state.round + 1,
     roundCount: content.rounds.length,
+    noMinus: isNoMinus(state, content),
     board: toPublicBoard(game),
     seats: activeSeats(game, seats).map(({ id, name, tested }) => ({
       id,
@@ -176,5 +182,9 @@ export const toRemoteView = (
     clip: toOpenClip(game, clips),
     hasAnswerLink: linkOf(cell) !== null,
     giftPoints: cell && question?.special === 'bonus' ? giftPoints(cell) : null,
+    receivers: receiversOf(
+      game.state,
+      seats.map(({ id }) => id)
+    ),
   };
 };

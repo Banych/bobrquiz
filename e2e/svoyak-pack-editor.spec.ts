@@ -147,6 +147,26 @@ test('a normal question becomes a gift with points', async ({ page }) => {
   await expect(points).toHaveValue(/^[-−]50$/);
 });
 
+test('a round without minus and a question from the bag are saved', async ({
+  page,
+}) => {
+  await pasteBox(page).fill(packOf(FIRST));
+  await button(page, 'Put it into the editor').click();
+  const noMinus = page.getByRole('checkbox', { name: /^No Minus/ });
+  await expect(noMinus).not.toBeChecked();
+  await noMinus.click();
+  await button(page, 'Beavers, 100').click();
+  await page.getByRole('combobox', { name: 'Kind of question' }).click();
+  await page.getByRole('option', { name: 'Beaver in a Bag' }).click();
+
+  await saveNew(page);
+  await page.reload();
+  const cell = button(page, 'Beavers, 100, Beaver in a Bag');
+  await untilInteractive(cell);
+  await expect(noMinus).toBeChecked();
+  await expect(button(page, 'New game')).toBeEnabled();
+});
+
 const MELODY = 'e2e/fixtures/melody.mp3';
 /** The server asks storage about the file, and a dev server compiles first. */
 const SLOW = { timeout: 20_000 };

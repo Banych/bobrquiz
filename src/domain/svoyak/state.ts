@@ -2,6 +2,8 @@ import { SvoyakError } from './error';
 import {
   describeProblem,
   giftPoints,
+  MAX_PRICE,
+  meltedPrice,
   packProblems,
   specialOf,
   type PackCell,
@@ -27,7 +29,10 @@ export type ClipPlay = {
 export type OpenQuestion = {
   /** Null for the warm-up, which belongs to no board. */
   cell: CellRef | null;
-  /** 0 for the warm-up; already doubled in a `double` cell. */
+  /**
+   * 0 for the warm-up; already doubled in a `double` cell, as the host set it in
+   * a `cat` one, and what was left at the last press in a `melt` one.
+   */
   price: number;
   /** Seats that already answered this question wrongly. */
   answered: string[];
@@ -44,6 +49,10 @@ export type OpenQuestion = {
   intro?: boolean;
   /** Who lost the price to the right answer in a `thief` cell. */
   robbed?: string;
+  /** Who alone answers a `cat` cell, without a buzzer. */
+  answerer?: string;
+  /** In a `melt` cell: its whole price, and how long it has leaked so far. */
+  melt?: { full: number; ms: number };
   /** How a `bonus` cell ended; 0 points when the host gave none. */
   gift?: { seatId: string; points: number };
 };
@@ -81,6 +90,8 @@ export type HostAction =
   | { type: 'openCell'; theme: number; cell: number }
   /** After the surprise of a special cell. */
   | { type: 'showQuestion' }
+  /** Of a `cat` cell; shows the question too. */
+  | { type: 'giveQuestion'; seatId: string; price: number }
   | { type: 'openBuzzer' }
   | { type: 'judge'; correct: boolean }
   | { type: 'giveGift'; give: boolean }
@@ -207,6 +218,23 @@ const requireShown = (state: GameState): OpenQuestion => {
   if (question.intro)
     throw new SvoyakError('notNow', 'Show the question first');
   return question;
+};
+
+/** In a round without minus a wrong answer costs nothing. */
+export const isNoMinus = (state: GameState, { rounds }: PackContent): boolean =>
+  !isBeforeStart(state) && rounds[state.round]?.noMinus === true;
+
+/**
+ * Who may get the question of a `cat` cell: anybody but the chooser, unless
+ * nobody else is left. Empty while there is none to give. `seatIds` may hold
+ * removed ones.
+ */
+export const receiversOf = (state: GameState, seatIds: string[]): string[] => {
+  const { question, removed, chooser } = state;
+  if (question?.special !== 'cat' || !question.intro) return [];
+  const active = seatIds.filter((id) => !removed.includes(id));
+  const others = active.filter((id) => id !== chooser);
+  return others.length > 0 ? others : active;
 };
 
 /** The active seat with the lowest score; the first to join wins a tie. */
@@ -352,6 +380,7 @@ const openCell = (
       opening: null,
       winner: null,
       revealed: false,
+      ...(special === 'melt' && { melt: { full: cell.price, ms: 0 } }),
       ...(special
         ? { special, intro: true }
         : cell.clip && { clip: newPlay(ctx) }),
@@ -359,24 +388,57 @@ const openCell = (
   };
 };
 
+const giveQuestion = (
+  state: GameState,
+  { seatId, price }: { seatId: string; price: number },
+  ctx: RuleContext
+): GameState => {
+  const { special, intro } = requireQuestion(state);
+  if (special !== 'cat' || !intro)
+    throw new SvoyakError('notNow', 'There is no question to give');
+  requireActive(state, ctx, seatId);
+  if (!receiversOf(state, ctx.seatIds).includes(seatId))
+    throw new SvoyakError('notNow', 'The chooser cannot keep the question');
+  if (!Number.isInteger(price) || price < 1 || price > MAX_PRICE)
+    throw new SvoyakError('notNow', 'That is not a price');
+  const shown = withQuestionShown(state, ctx);
+  return { ...state, question: { ...shown, price, answerer: seatId } };
+};
+
+/** Its player was removed: the host chooses another one. */
+const takeQuestionBack = (
+  state: GameState,
+  { clip: _ended, answerer: _removed, ...question }: OpenQuestion,
+  ctx: RuleContext
+): GameState => {
+  const cell = question.cell && cellAt(state, question.cell, ctx);
+  const price = cell?.price ?? question.price;
+  return { ...state, question: { ...question, price, intro: true } };
+};
+
 const showQuestion = (state: GameState, ctx: RuleContext): GameState => {
+  if (requireQuestion(state).special === 'cat')
+    throw new SvoyakError('notNow', 'Give the question to a player');
+  return { ...state, question: withQuestionShown(state, ctx) };
+};
+
+const withQuestionShown = (
+  state: GameState,
+  ctx: RuleContext
+): OpenQuestion => {
   const { intro, ...question } = requireQuestion(state);
   if (!intro) throw new SvoyakError('notNow', 'The question is already shown');
   const cell = question.cell && cellAt(state, question.cell, ctx);
-  return {
-    ...state,
-    question: { ...question, ...(cell?.clip && { clip: newPlay(ctx) }) },
-  };
+  return { ...question, ...(cell?.clip && { clip: newPlay(ctx) }) };
 };
+
+/** Nobody answers a gift, and only one player a question from the bag. */
+const hasBuzzer = ({ special }: OpenQuestion): boolean =>
+  special !== 'bonus' && special !== 'cat';
 
 const openBuzzer = (state: GameState, ctx: RuleContext): GameState => {
   const question = requireShown(state);
-  if (
-    question.opening ||
-    question.revealed ||
-    // Nobody answers a gift
-    question.special === 'bonus'
-  ) {
+  if (question.opening || question.revealed || !hasBuzzer(question)) {
     throw new SvoyakError('notNow', 'The buzzer cannot be opened now');
   }
   return reopenOrReveal(state, question, ctx);
@@ -393,7 +455,7 @@ const clipStarted = (
     question?.clip?.startId === startId &&
     !question.opening &&
     !question.revealed &&
-    question.special !== 'bonus';
+    hasBuzzer(question);
   return opensBuzzer ? reopenOrReveal(state, question, ctx) : state;
 };
 
@@ -419,25 +481,57 @@ const judge = (
   ctx: RuleContext
 ): GameState => {
   const question = requireQuestion(state);
-  if (!question.winner) throw new SvoyakError('notNow', 'Nobody is answering');
-  const { seatId } = question.winner;
+  const seatId =
+    question.winner?.seatId ??
+    (question.revealed ? undefined : question.answerer);
+  if (!seatId) throw new SvoyakError('notNow', 'Nobody is answering');
   const counts = !isWarmUp(state);
-  const change = correct ? question.price : -question.price;
-  const scored = counts ? withPoints(state, seatId, change) : state;
+  const loss = isNoMinus(state, ctx.content) ? 0 : question.price;
+  const change = correct ? question.price : -loss;
+  const scored =
+    counts && change !== 0 ? withPoints(state, seatId, change) : state;
   if (correct) {
     const robbed =
       question.special === 'thief' ? leaderBeside(state, seatId, ctx) : null;
     return {
       ...(robbed ? withPoints(scored, robbed, -question.price) : scored),
-      ...(counts && { chooser: seatId, lastCorrect: seatId }),
+      ...(counts && { chooser: seatId }),
+      // The delay is for who was fast, and nobody pressed for a `cat` cell
+      ...(counts && question.winner && { lastCorrect: seatId }),
       question: { ...reveal(state, question, ctx), ...(robbed && { robbed }) },
     };
   }
-  return reopenOrReveal(
-    scored,
-    { ...question, answered: [...question.answered, seatId] },
-    ctx
-  );
+  const answered = [...question.answered, seatId];
+  return question.answerer
+    ? {
+        ...scored,
+        question: reveal(state, { ...question, answered }, ctx),
+      }
+    : reopenOrReveal(scored, { ...question, answered }, ctx);
+};
+
+const nobodyKnows = (state: GameState, ctx: RuleContext): GameState => {
+  const question = requireShown(state);
+  if (question.revealed)
+    throw new SvoyakError('notNow', 'The answer is already shown');
+  if (!hasBuzzer(question))
+    throw new SvoyakError('notNow', 'Nobody presses for this one');
+  const openMs =
+    question.opening && !question.winner
+      ? ctx.now - question.opening.openedAt
+      : 0;
+  // The price stays where everybody has just seen it
+  return {
+    ...state,
+    question: reveal(state, leaked(question, openMs), ctx),
+  };
+};
+
+/** The question after its price has leaked for another `ms`, if it does. */
+const leaked = (question: OpenQuestion, ms: number): OpenQuestion => {
+  if (!question.melt) return question;
+  const melt = { ...question.melt, ms: question.melt.ms + ms };
+  return { ...question, melt, price: meltedPrice(melt.full, melt.ms) };
 };
 
 /** The chooser gets it, and goes on choosing. */
@@ -490,6 +584,8 @@ const removeSeat = (
       state.chooser === seatId ? lowestSeat(removed, ctx) : state.chooser,
   };
   const question = next.question;
+  if (question?.answerer === seatId && !question.revealed)
+    return takeQuestionBack(next, question, ctx);
   if (!question?.opening) return next;
   if (question.winner?.seatId === seatId) {
     return reopenOrReveal(next, question, ctx);
@@ -525,7 +621,10 @@ const pressWon = (state: GameState, action: SystemAction): GameState => {
   const { openingId, seatId, reactionMs } = action;
   return {
     ...state,
-    question: { ...question, winner: { openingId, seatId, reactionMs } },
+    question: {
+      ...leaked(question, reactionMs),
+      winner: { openingId, seatId, reactionMs },
+    },
   };
 };
 
@@ -549,6 +648,8 @@ export const reduce = (
       return openCell(state, action, ctx);
     case 'showQuestion':
       return showQuestion(state, ctx);
+    case 'giveQuestion':
+      return giveQuestion(state, action, ctx);
     case 'openBuzzer':
       return openBuzzer(state, ctx);
     case 'pressWon':
@@ -557,14 +658,8 @@ export const reduce = (
       return judge(state, action.correct, ctx);
     case 'giveGift':
       return giveGift(state, action.give, ctx);
-    case 'nobodyKnows': {
-      const question = requireShown(state);
-      if (question.revealed)
-        throw new SvoyakError('notNow', 'The answer is already shown');
-      if (question.special === 'bonus')
-        throw new SvoyakError('notNow', 'Nobody answers a gift');
-      return { ...state, question: reveal(state, question, ctx) };
-    }
+    case 'nobodyKnows':
+      return nobodyKnows(state, ctx);
     case 'backToBoard':
       return backToBoard(state, ctx);
     case 'playClip':

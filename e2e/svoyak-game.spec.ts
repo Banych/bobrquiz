@@ -433,6 +433,160 @@ test('a double price, a thief and a gift, with their surprises', async ({
   for (const phone of [ann, bob]) await phone.context().close();
 });
 
+test('a question from the bag, a leaking price and a round without minus', async ({
+  browser,
+  context,
+  page: remote,
+}) => {
+  test.setTimeout(240_000);
+
+  const ask = (price: number, type?: string) => ({
+    price,
+    type,
+    question: `Question for ${price}`,
+    answer: `Answer for ${price}`,
+  });
+  const roundOf = (name: string, theme: string, ...cells: object[]) => ({
+    name,
+    themes: [{ name: theme, cells }],
+  });
+  const rounds = [
+    roundOf('Round 1', 'Beavers', ask(100, 'cat'), ask(500, 'melt')),
+    {
+      ...roundOf('Round 2', 'Lakes', ask(200), ask(300, 'cat')),
+      noMinus: true,
+    },
+  ];
+  const { request } = remote;
+  const saved = await request.post('/api/svoyak/packs', {
+    data: { json: JSON.stringify({ title: 'E2E bag', rounds }) },
+  });
+  expect(saved.status(), await saved.text()).toBe(200);
+  packId = ((await saved.json()) as { packId: string }).packId;
+  const created = await request.post('/api/svoyak/games', {
+    data: { packId, tvLanguage: 'en' },
+  });
+  expect(created.status(), await created.text()).toBe(200);
+  const { gameId } = (await created.json()) as { gameId: string };
+
+  const tv = await context.newPage();
+  await recordShow(tv);
+  await tv.goto(`/host/svoyak/${gameId}/tv`);
+  await untilInteractive(button(tv, 'Start the show'));
+  await button(tv, 'Start the show').click();
+  const code = await tv.getByRole('heading', { level: 1 }).innerText();
+  await remote.goto(`/host/svoyak/${gameId}/remote`);
+  const ann = await openPhone(browser, code, 'Ann', 'en-US');
+  const bob = await openPhone(browser, code, 'Bob', 'en-US');
+  await remote.getByRole('combobox', { name: 'Who chooses' }).click();
+  await remote.getByRole('option', { name: 'Ann' }).click();
+  await button(remote, 'Start the game').click();
+  await expect(tv.getByText('Ann chooses')).toBeVisible();
+
+  const special = slide(tv, 'special');
+  const question = slide(tv, 'question');
+  const answer = slide(tv, 'answer-slide');
+  const answerer = tv.getByTestId('svoyak-answerer');
+
+  // The bag: never for the one who chose; the host raises the price first
+  await button(remote, 'Beavers, 100').click();
+  await expect(special).toContainText('Beaver in a Bag');
+  await expect(area(ann)).toContainText('Say who gets the question');
+  await expect(button(remote, 'Show question')).toHaveCount(0);
+  await expect(button(remote, 'Bob')).toBeEnabled();
+  await expect(button(remote, 'Ann')).toHaveCount(0);
+  await button(remote, 'Raise the price').click();
+  await button(remote, 'Bob').click();
+  await expect(question).toContainText('Beavers · 200 · Beaver in a Bag');
+  await expect(answerer).toHaveText('Bob answers');
+  await expect(area(bob)).toContainText('for 200');
+  await expect(area(ann)).toContainText('Bob answers');
+  await expect(button(remote, 'Open buzzer')).toHaveCount(0);
+
+  // Wrong, undone to the judging, then undone to the bag, then right
+  await button(remote, 'Wrong').click();
+  await expect(answer).toContainText('Answer for 100');
+  await expect(scoreOn(answer, 'Bob')).toHaveText('−200');
+  await expect(area(bob)).toContainText('−200');
+  await button(remote, 'Undo').click();
+  await expect(answerer).toHaveText('Bob answers');
+  await expect(scoreOn(question, 'Bob')).toHaveText('0');
+  await button(remote, 'Undo').click();
+  await expect(special).toContainText('Beaver in a Bag');
+  await button(remote, 'Bob').click();
+  await button(remote, 'Correct').click();
+  await button(remote, 'Stay').click();
+  await expect(answer).toContainText('Bob +100');
+  await button(remote, 'Back to the board').click();
+  await expect(tv.getByText('Bob chooses')).toBeVisible();
+
+  // The dam: 5 s take a fifth, and it goes on after a wrong answer
+  const melting = tv.getByTestId('svoyak-melting');
+  await button(remote, 'Beavers, 500').click();
+  await expect(special).toContainText('Leaky Dam');
+  await button(remote, 'Show question').click();
+  await button(remote, 'Open buzzer').click();
+  await expect(melting).toHaveText('500');
+  await expect(melting).toHaveText('400');
+  // A phone may have seen the opening a little later than the TV
+  await tv.waitForTimeout(1500);
+  await area(ann).click();
+  await expect(tv.getByTestId('svoyak-winner')).toHaveText('Ann');
+  await expect(area(ann)).toContainText('for 400');
+  await button(remote, 'Wrong').click();
+  await expect(scoreOn(question, 'Ann')).toHaveText('−400');
+  await expect(melting).toHaveText('400');
+  await expect(melting).toHaveText('300');
+  await tv.waitForTimeout(1500);
+  await area(bob).click();
+  await expect(area(bob)).toContainText('for 300');
+  await button(remote, 'Correct').click();
+  await button(remote, 'Stay').click();
+  await expect(answer).toContainText('Bob +300');
+  await button(remote, 'Undo').click();
+  await expect(tv.getByTestId('svoyak-winner')).toHaveText('Bob');
+  await button(remote, 'Correct').click();
+  await button(remote, 'Stay').click();
+  await expect(scoreOn(answer, 'Bob')).toHaveText('400');
+  await button(remote, 'Back to the board').click();
+
+  // A round without minus: its rule first, then wrong answers for nothing
+  await expect(
+    tv.getByRole('heading', { name: 'The round is over' })
+  ).toBeVisible();
+  await tv.evaluate(() => {
+    (window as unknown as Recorded).played.length = 0;
+  });
+  await button(remote, 'Next round').click();
+  await expect(slide(tv, 'rules')).toContainText(
+    'A wrong answer costs nothing'
+  );
+  await expectPlayed(tv, 'rules', 'key');
+  await expect(tv.getByText('Round 2 of 2 · No Minus').first()).toBeVisible();
+  await button(remote, 'Lakes, 200').click();
+  await button(remote, 'Open buzzer').click();
+  await expect(roundKey(ann)).toHaveText('Press');
+  await area(ann).click();
+  await expect(tv.getByTestId('svoyak-winner')).toHaveText('Ann');
+  await button(remote, 'Wrong').click();
+  await expect(area(ann)).toContainText('No Minus. Now the others may press');
+  await expect(scoreOn(question, 'Ann')).toHaveText('−400');
+  await button(remote, 'Undo').click();
+  await expect(tv.getByTestId('svoyak-winner')).toHaveText('Ann');
+  await button(remote, 'Correct').click();
+  await button(remote, 'Stay').click();
+  await expect(scoreOn(answer, 'Ann')).toHaveText('−200');
+  await button(remote, 'Back to the board').click();
+  await button(remote, 'Lakes, 300').click();
+  await expect(special).toContainText('A wrong answer costs nothing');
+  await button(remote, 'Bob').click();
+  await button(remote, 'Wrong').click();
+  await expect(area(bob)).toContainText('Wrong');
+  await expect(scoreOn(answer, 'Bob')).toHaveText('400');
+
+  for (const phone of [ann, bob]) await phone.context().close();
+});
+
 /** Uploads a fixture as the pack editor does, and answers the clip's id. */
 const addClip = async (
   { request }: Page,

@@ -5,6 +5,7 @@ import type {
   SpecialType,
   TvView,
 } from '@application/dtos/svoyak.dto';
+import { useMeltedPrice } from '@hooks/use-melted-price';
 import type { TvClips } from '@hooks/use-svoyak-tv-clips';
 import { cn } from '@/lib/utils';
 import { gainText } from '@lib/svoyak-board';
@@ -30,9 +31,16 @@ type TvQuestionProps = {
 export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
   const { public: game, clip } = view;
   const { question } = game;
+  const price = useMeltedPrice(question);
   if (!question) return null;
   if (question.special && question.intro)
-    return <SpecialSlide special={question.special} text={text} />;
+    return (
+      <SpecialSlide
+        special={question.special}
+        isNoMinus={game.noMinus}
+        text={text}
+      />
+    );
   const shown = question.warmUp
     ? text.warmUp
     : { question: view.questionText, answer: view.answer };
@@ -56,8 +64,11 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
   const { gift } = question;
   // Named beside who took the points only: alone it reads as a wrong answer
   const robbed = held && seatOf(question.robbed);
+  // Has the question from the bag; the clip goes on, so nothing covers it
+  const answerer = question.revealed ? undefined : seatOf(question.answerer);
+  const answering = held ?? answerer;
   let status = '';
-  if (held) status = text.tv.answers(held.name);
+  if (answering) status = text.tv.answers(answering.name);
   else if (question.openingId) status = text.tv.pressNow;
   return (
     <>
@@ -78,7 +89,7 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
           </p>
           <Slide
             name="question"
-            heading={headingOf(game, text)}
+            heading={headingOf(game, text, price)}
             clipPlayers={hasClip ? game.seats.length : null}
             isHidden={held !== undefined}
           >
@@ -109,6 +120,23 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
               )}
             >
               {question.openingId && !held ? text.tv.pressNow : null}
+              {question.openingId && !held && question.leak ? (
+                <span
+                  data-testid="svoyak-melting"
+                  className="ml-[3vmin] rounded-[1.6vmin] bg-pine-key px-[2vmin] text-pine-key-ink tabular-nums"
+                >
+                  {price}
+                </span>
+              ) : null}
+              {answerer ? (
+                <span
+                  data-testid="svoyak-answerer"
+                  style={seatStyle(answerer)}
+                  className="max-w-full truncate rounded-[1.6vmin] bg-(--pc) px-[3vmin] py-[0.5vmin] text-pine-ink"
+                >
+                  {text.tv.answers(answerer.name)}
+                </span>
+              ) : null}
             </p>
             <SeatStrip
               seats={(gift ? pressed : game).seats}
@@ -154,21 +182,28 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
   );
 }
 
-const headingOf = ({ question }: PublicView, text: SvoyakText): string =>
+const headingOf = (
+  { question }: PublicView,
+  text: SvoyakText,
+  price = question?.price
+): string =>
   !question || question.warmUp
     ? text.warmUp.title
     : [
         question.theme,
-        question.price,
+        price,
         ...(question.special ? [text.special[question.special].name] : []),
       ].join(' · ');
 
 /** Full screen, before the question: what is different about this cell. */
 function SpecialSlide({
   special,
+  isNoMinus,
   text,
 }: {
   special: SpecialType;
+  /** Else "Wrong counts double" would be a lie. */
+  isNoMinus: boolean;
   text: SvoyakText;
 }) {
   const { name, rule } = text.special[special];
@@ -190,6 +225,11 @@ function SpecialSlide({
         className="mt-[2vmin] text-[4.8vmin] leading-tight text-balance"
       >
         {rule}
+        {isNoMinus ? (
+          <span className="mt-[2vmin] block text-[3.6vmin] font-semibold">
+            {text.noMinus.name}. {text.noMinus.rule}
+          </span>
+        ) : null}
       </p>
     </div>
   );

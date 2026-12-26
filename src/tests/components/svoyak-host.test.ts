@@ -48,6 +48,7 @@ const remote = (
     clip: null,
     hasAnswerLink: false,
     giftPoints: null,
+    receivers: [],
     ...over,
   } satisfies RemoteView;
   return renderToStaticMarkup(
@@ -112,6 +113,12 @@ describe('the remote', () => {
     expect(html).toContain('Плотины');
   });
 
+  it('says that wrong answers cost nothing in this round', () => {
+    const rule = 'A wrong answer costs nothing';
+    expect(remote(makeView({ noMinus: true }))).toContain(rule);
+    expect(remote(makeView())).not.toContain(rule);
+  });
+
   describe('with a special cell', () => {
     it('shows the question after its surprise', () => {
       const html = remote(makeQuestionView({ special: 'double', intro: true }));
@@ -120,6 +127,38 @@ describe('the remote', () => {
       expect(keyOf(html, 'Show question')).not.toBe('');
       expect(keyOf(html, 'Open buzzer')).toBe('');
       expect(keyOf(html, 'Nobody knows')).toBe('');
+    });
+
+    it('offers the question from the bag to the others, with its price', () => {
+      const bag = makeQuestionView({ special: 'cat', intro: true });
+      const html = remote(bag, { receivers: ['lena'] });
+      expect(html).toContain('Who gets the question?');
+      expect(html).toMatch(
+        new RegExp(`<button[^>]*--pc:${LENA}[^>]*><span[^>]*>Лена<`)
+      );
+      expect(html).not.toMatch(/<button[^>]*><span[^>]*>Миша</);
+      expect(html).toMatch(/<output[^>]*>200<\/output>/);
+      expect(html).toContain('aria-label="Raise the price"');
+      expect(keyOf(html, 'Show question')).toBe('');
+    });
+
+    it('judges the one who got it, without a press', () => {
+      const html = remote(
+        makeQuestionView({ special: 'cat', answerer: 'lena' })
+      );
+      expect(html).toContain('Лена answers');
+      expect(keyOf(html, 'Correct')).not.toBe('');
+      expect(keyOf(html, 'Wrong')).not.toBe('');
+      expect(keyOf(html, 'Open buzzer')).toBe('');
+      expect(keyOf(html, 'Nobody knows')).toBe('');
+    });
+
+    it('shows the price as it falls', () => {
+      const leak = { full: 500, ms: 0, openMs: 11_000 };
+      const html = remote(
+        makeQuestionView({ special: 'melt', price: 500, openingId: 'o1', leak })
+      );
+      expect(html).toContain('Бобры · 300');
     });
 
     it('gives a gift or not, with no buzzer', () => {

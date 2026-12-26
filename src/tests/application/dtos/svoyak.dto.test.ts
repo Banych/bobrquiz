@@ -20,6 +20,7 @@ const publicView = {
   roundName: 'Round 1',
   roundNumber: 1,
   roundCount: 1,
+  noMinus: false,
   board: [{ theme: 'Бобры', cells: [{ price: 100, used: true }] }],
   seats: [{ id: 'lena', name: 'Лена', score: -100, tested: true, color: 0 }],
   chooser: null,
@@ -34,6 +35,8 @@ const publicView = {
     slowed: null,
     special: null,
     intro: false,
+    answerer: null,
+    leak: { full: 500, ms: 6000, openMs: 0 },
     robbed: null,
     gift: null,
   },
@@ -76,6 +79,7 @@ describe('svoyak view schemas', () => {
       slowLastWinner: false,
       hasAnswerLink: false,
       giftPoints: null,
+      receivers: [],
     };
     expect(TvViewSchema.safeParse(tv).success).toBe(false);
     expect(RemoteViewSchema.safeParse(remote).success).toBe(false);
@@ -96,6 +100,7 @@ const ACTIONS: { [T in HostAction['type']]: Extract<HostAction, { type: T }> } =
     warmUp: { type: 'warmUp' },
     setSlowLastWinner: { type: 'setSlowLastWinner', on: true },
     showQuestion: { type: 'showQuestion' },
+    giveQuestion: { type: 'giveQuestion', seatId: 's1', price: 300 },
     openBuzzer: { type: 'openBuzzer' },
     judge: { type: 'judge', correct: false },
     giveGift: { type: 'giveGift', give: true },
@@ -128,6 +133,10 @@ describe('HostActionSchema', () => {
     ],
     ['a gift that is neither given nor not', { type: 'giveGift' }],
     ['points the remote names', { ...ACTIONS.giveGift, give: 500 }],
+    ['a question for nobody', { type: 'giveQuestion', price: 300 }],
+    ['a question for nothing', { ...ACTIONS.giveQuestion, price: 0 }],
+    ['a price that is too high', { ...ACTIONS.giveQuestion, price: 100_001 }],
+    ['half a point of a price', { ...ACTIONS.giveQuestion, price: 1.5 }],
     ['half a point', { ...ACTIONS.setScore, score: 0.5 }],
     ['a negative cell', { ...ACTIONS.openCell, cell: -1 }],
     ['an unknown language', { ...ACTIONS.setTvLanguage, language: 'de' }],
