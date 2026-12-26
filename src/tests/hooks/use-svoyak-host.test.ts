@@ -85,6 +85,7 @@ describe('tvWithPublic', () => {
     ['the board', makeView()],
     ['another price', makeQuestionView({ price: 300 })],
     ['another theme', makeQuestionView({ theme: 'Космос' })],
+    ['a doubled price', makeQuestionView({ special: 'double' })],
   ])('drops the question at %s', (_name, next) =>
     expect(tvWithPublic(tv(), next)).toEqual({
       public: next,

@@ -291,6 +291,21 @@ describe('the TV', () => {
       const html = render([asked, won, over], 'Плотины');
       expect(html).toContain('Лена +200 · Миша −200');
       expect(layer(html, 'answer-slide')).toContain(LENA);
+      // A TV that was loaded again does not know who took them
+      const reloaded = render([over], 'Плотины');
+      expect(reloaded).toContain('Плотины');
+      expect(reloaded).not.toContain('Миша −200');
+    });
+
+    it('keeps the old score until a gift is shown', () => {
+      const gift = { special: 'bonus' as const };
+      const before = makeQuestionView({ ...gift }, { seats: lenaAt(100) });
+      const after = makeQuestionView(
+        { ...gift, revealed: true, gift: { seatId: 'lena', points: 777 } },
+        { version: 4, seats: lenaAt(877) }
+      );
+      expect(render([before, after])).not.toContain('877');
+      expect(render([before, after], '')).toContain('877');
     });
 
     const given = (points: number) =>

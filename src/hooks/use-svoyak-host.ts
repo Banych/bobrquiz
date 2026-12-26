@@ -38,7 +38,9 @@ const isSameQuestion = (a: PublicView, b: PublicView): boolean =>
   a.question !== null &&
   b.question !== null &&
   a.question.theme === b.question.theme &&
-  a.question.price === b.question.price;
+  a.question.price === b.question.price &&
+  // A doubled price may be the price of another cell
+  a.question.special === b.question.special;
 
 /** Whose clip is open changes with the answer; a refetch brings the new one. */
 const keptClip = (

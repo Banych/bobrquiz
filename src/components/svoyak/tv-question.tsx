@@ -50,11 +50,12 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
     moment?.kind === 'wrong' && past?.seatId === moment.seatId
       ? seatOf(past.seatId)
       : undefined;
-  // Until the answer's text arrives, a right answer looks as it did: the score
+  // Until the answer's text arrives, a right answer or a gift looks as it did: the score
   // counts up only then
   const pressed = question.revealed && before ? before : game;
   const { gift } = question;
-  const robbed = seatOf(question.robbed);
+  // Named beside who took the points only: alone it reads as a wrong answer
+  const robbed = held && seatOf(question.robbed);
   let status = '';
   if (held) status = text.tv.answers(held.name);
   else if (question.openingId) status = text.tv.pressNow;
@@ -109,7 +110,10 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
             >
               {question.openingId && !held ? text.tv.pressNow : null}
             </p>
-            <SeatStrip seats={game.seats} label={text.scores} />
+            <SeatStrip
+              seats={(gift ? pressed : game).seats}
+              label={text.scores}
+            />
           </Slide>
         </>
       )}
@@ -388,7 +392,7 @@ function AnswerSlide({
           {title}
         </h1>
         {answer && points ? (
-          <p className="max-w-full shrink-0 truncate text-[4.6vmin] leading-tight font-bold">
+          <p className="line-clamp-2 max-w-full shrink-0 text-[4.6vmin] leading-tight font-bold text-balance">
             {points}
           </p>
         ) : null}

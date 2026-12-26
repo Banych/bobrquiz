@@ -138,7 +138,7 @@ describe('the remote', () => {
       const view = makeQuestionView({ special: 'bonus' }, { chooser: null });
       const html = remote(view, { giftPoints: 500 });
       expect(keyOf(html, 'Give points')).toContain('disabled=""');
-      expect(keyOf(html, 'No points')).not.toContain('disabled=""');
+      expect(html).not.toContain('+500');
     });
   });
 

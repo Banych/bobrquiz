@@ -641,6 +641,8 @@ function GiftKeys({
   /** Null until this screen's own view has arrived. */
   points: number | null;
 }) {
+  // Else a second tap on "Show question" would decide it
+  const isReady = useSettled();
   const give = (isGiven: boolean) =>
     void run({ type: 'giveGift', give: isGiven });
   return (
@@ -656,7 +658,7 @@ function GiftKeys({
       <div className="grid grid-cols-2 gap-3">
         <KeyButton
           tone="plain"
-          disabled={busy}
+          disabled={busy || !isReady}
           onClick={() => give(false)}
           className="h-24 text-2xl"
         >
@@ -664,7 +666,7 @@ function GiftKeys({
         </KeyButton>
         <KeyButton
           tone="good"
-          disabled={busy || !chooser || points === null}
+          disabled={busy || !isReady || !chooser || points === null}
           onClick={() => give(true)}
           className="h-24 text-2xl"
         >
@@ -708,16 +710,22 @@ function ClipKeys({
 /** They appear where "Nobody knows" was, maybe under a finger on its way. */
 const JUDGE_DELAY_MS = 400;
 
+/** False just after the keys appeared in the place of another one. */
+const useSettled = (): boolean => {
+  const [isSettled, setIsSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSettled(true), JUDGE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return isSettled;
+};
+
 function JudgeButtons({
   text,
   busy,
   run,
 }: Pick<Controls, 'text' | 'busy' | 'run'>) {
-  const [isReady, setIsReady] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setIsReady(true), JUDGE_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, []);
+  const isReady = useSettled();
   return (
     <div className="grid grid-cols-2 gap-3">
       <KeyButton
