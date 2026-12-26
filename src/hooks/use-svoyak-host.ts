@@ -38,7 +38,9 @@ const isSameQuestion = (a: PublicView, b: PublicView): boolean =>
   a.question !== null &&
   b.question !== null &&
   a.question.theme === b.question.theme &&
-  a.question.price === b.question.price;
+  a.question.price === b.question.price &&
+  // A doubled price may be the price of another cell
+  a.question.special === b.question.special;
 
 /** Whose clip is open changes with the answer; a refetch brings the new one. */
 const keptClip = (
@@ -46,7 +48,8 @@ const keptClip = (
   next: PublicView
 ): OpenClip | null =>
   isSameQuestion(shown.public, next) &&
-  shown.public.question?.revealed === next.question?.revealed
+  shown.public.question?.revealed === next.question?.revealed &&
+  shown.public.question?.intro === next.question?.intro
     ? shown.clip
     : null;
 
@@ -91,6 +94,7 @@ export const remoteWithPublic = (
     slowLastWinner: shown.slowLastWinner,
     clip: keptClip(shown, next),
     hasAnswerLink: same && shown.hasAnswerLink,
+    giftPoints: same ? shown.giftPoints : null,
   };
 };
 

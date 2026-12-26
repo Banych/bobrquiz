@@ -25,7 +25,7 @@ import { useSvoyakActions, useSvoyakRemote } from '@hooks/use-svoyak-host';
 import { useWakeLock } from '@hooks/use-wake-lock';
 import { cn } from '@/lib/utils';
 import { requestCode } from '@lib/svoyak-api';
-import { randomCell, rankSeats, scoreText } from '@lib/svoyak-board';
+import { gainText, randomCell, rankSeats, scoreText } from '@lib/svoyak-board';
 import { errorText, svoyakText, type SvoyakText } from '@lib/svoyak-text';
 import { ConfirmButton } from './confirm-button';
 import { ALERT, KeyButton, SeatDot } from './key-button';
@@ -491,6 +491,7 @@ function Question({
   const winner = seatOf(question.winner?.seatId);
   const chooser = seatOf(game.chooser);
   const { warmUp } = question;
+  const special = question.special && text.special[question.special];
   const shown = warmUp
     ? text.warmUp
     : {
@@ -502,13 +503,22 @@ function Question({
   return (
     <div className="space-y-4">
       <Section title={shown.title}>
-        <p className="text-lg break-words">{shown.question}</p>
-        <div className="rounded-2xl bg-card p-3">
-          <p className="text-sm">{text.remote.rightAnswer}</p>
-          <p className="text-3xl leading-tight font-black break-words">
-            {shown.answer}
+        {special ? (
+          <p>
+            <span className="text-xl font-black">{special.name}. </span>
+            {special.rule}
           </p>
-        </div>
+        ) : null}
+        <p className="text-lg break-words">{shown.question}</p>
+        {/* A gift may have none */}
+        {shown.answer || !special ? (
+          <div className="rounded-2xl bg-card p-3">
+            <p className="text-sm">{text.remote.rightAnswer}</p>
+            <p className="text-3xl leading-tight font-black break-words">
+              {shown.answer}
+            </p>
+          </div>
+        ) : null}
         {view.note ? (
           <p className="break-words">
             <span className="font-semibold">{text.remote.note}: </span>
@@ -570,6 +580,23 @@ function Question({
             {warmUp ? text.remote.backToLobby : text.remote.backToBoard}
           </KeyButton>
         </>
+      ) : question.intro ? (
+        <KeyButton
+          seat={chooser}
+          disabled={busy}
+          onClick={() => void run({ type: 'showQuestion' })}
+          className="h-24 w-full text-2xl"
+        >
+          {text.remote.showQuestion}
+        </KeyButton>
+      ) : question.special === 'bonus' ? (
+        <GiftKeys
+          chooser={chooser}
+          points={view.giftPoints}
+          text={text}
+          busy={busy}
+          run={run}
+        />
       ) : (
         <>
           {question.openingId ? (
@@ -599,6 +626,54 @@ function Question({
         </>
       )}
     </div>
+  );
+}
+
+/** Who gets the gift and how much, and whether they do. */
+function GiftKeys({
+  chooser,
+  points,
+  text,
+  busy,
+  run,
+}: Pick<Controls, 'text' | 'busy' | 'run'> & {
+  chooser: PublicSeat | undefined;
+  /** Null until this screen's own view has arrived. */
+  points: number | null;
+}) {
+  // Else a second tap on "Show question" would decide it
+  const isReady = useSettled();
+  const give = (isGiven: boolean) =>
+    void run({ type: 'giveGift', give: isGiven });
+  return (
+    <>
+      {chooser && points !== null ? (
+        <p
+          style={seatStyle(chooser)}
+          className="rounded-2xl bg-(--pc) px-3 py-2 text-center text-xl font-extrabold break-words text-pine-ink"
+        >
+          {chooser.name} {gainText(points)}
+        </p>
+      ) : null}
+      <div className="grid grid-cols-2 gap-3">
+        <KeyButton
+          tone="plain"
+          disabled={busy || !isReady}
+          onClick={() => give(false)}
+          className="h-24 text-2xl"
+        >
+          {text.noPoints}
+        </KeyButton>
+        <KeyButton
+          tone="good"
+          disabled={busy || !isReady || !chooser || points === null}
+          onClick={() => give(true)}
+          className="h-24 text-2xl"
+        >
+          {text.remote.givePoints}
+        </KeyButton>
+      </div>
+    </>
   );
 }
 
@@ -635,16 +710,22 @@ function ClipKeys({
 /** They appear where "Nobody knows" was, maybe under a finger on its way. */
 const JUDGE_DELAY_MS = 400;
 
+/** False just after the keys appeared in the place of another one. */
+const useSettled = (): boolean => {
+  const [isSettled, setIsSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSettled(true), JUDGE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return isSettled;
+};
+
 function JudgeButtons({
   text,
   busy,
   run,
 }: Pick<Controls, 'text' | 'busy' | 'run'>) {
-  const [isReady, setIsReady] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setIsReady(true), JUDGE_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, []);
+  const isReady = useSettled();
   return (
     <div className="grid grid-cols-2 gap-3">
       <KeyButton

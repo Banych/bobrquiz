@@ -5,6 +5,7 @@ import {
   packText,
   readPack,
   SavePackRequestSchema,
+  SPECIAL_TYPES,
 } from '@application/dtos/svoyak-pack.dto';
 import { SVOYAK_PROMPT } from '@lib/svoyak-prompt';
 import { placeText, problemText, svoyakText } from '@lib/svoyak-text';
@@ -70,11 +71,21 @@ describe('readPack', () => {
       ['notSupportedYet', 'noMinus'],
       ['notSupportedYet', 'surprises'],
       ['notSupportedYet', 'cat'],
-      ['notSupportedYet', 'bonus'],
     ]);
   });
 
-  it.each(['cat', 'bonus', 'double', 'thief', 'all', 'melt', 'swap', 'flip'])(
+  it.each(['bonus', 'double', 'thief'])(
+    'keeps a %s cell, ready to be played',
+    (type) => {
+      const value = withCells({ ...cell, type });
+      expect(readValue(value).content?.rounds[0].themes[0].cells[0].type).toBe(
+        type
+      );
+      expect(linesOf(value)).toEqual([]);
+    }
+  );
+
+  it.each(['cat', 'all', 'melt', 'swap', 'flip'])(
     'keeps a %s cell, which cannot be played yet',
     (type) => {
       const value = withCells({ ...cell, type });
@@ -304,6 +315,11 @@ describe('SVOYAK_PROMPT', () => {
     const { content, problems } = readPack(sample);
     expect(problems).toEqual([]);
     expect(content?.rounds).toHaveLength(1);
+  });
+
+  it('asks for the special cells that can be played, and no others', () => {
+    const asked = [...SVOYAK_PROMPT.matchAll(/^ {2}- "(\w+)":/gm)];
+    expect(asked.map(([, type]) => type).sort()).toEqual([...SPECIAL_TYPES]);
   });
 });
 

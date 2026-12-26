@@ -3,8 +3,8 @@
 For the full rehearsal on production, due 2026-12-30. The spec's bar: a whole game without touching
 the database. Button names are the English ones; the remote and the TV can also be in Russian.
 
-Only normal questions can be played today, with or without a sound, video or picture. The editor lists
-any other cell type as "Cannot be played yet".
+Playable today: normal questions, Double, Beaver Thief and Beaver's Gift, with or without a sound, video
+or picture. The editor lists any other cell type as "Cannot be played yet".
 
 ## The day before
 
@@ -37,6 +37,8 @@ any other cell type as "Cannot be played yet".
       "Correct" does the board come back by itself, and not when the answer has a clip or a link.)
 - [ ] An answer with a YouTube link: the video plays by itself, with sound, and an ad at the start is bearable.
       Else upload a clip instead.
+- [ ] A Double, a Beaver Thief and a Beaver's Gift: the TV shows the name and the rule, and "Show question" goes
+      on. Everybody understood the rule without the host explaining it.
 - [ ] "Undo" after a wrong tap on "Correct": the score goes back. Once the board has come back, it takes
       two taps: the first only reopens the answer.
 - [ ] A guest reloads the page in the middle of a question: same name, same score, can press.

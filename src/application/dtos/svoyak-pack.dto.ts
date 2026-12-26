@@ -22,6 +22,8 @@ export {
   MAX_ROUNDS,
   MAX_THEMES,
   PACK_PROBLEM_CODES,
+  SPECIAL_TYPES,
+  specialOf,
   type PackContent,
   type PackPlace,
   type PackProblem,
@@ -33,7 +35,7 @@ export const PACK_JSON_MAX_LENGTH = 500_000;
 export const LONG_QUESTION = 200;
 /** More would help nobody, and one file could hold a hundred thousand. */
 const MAX_PROBLEMS = 200;
-const MAX_POINTS = 100_000;
+export const MAX_POINTS = 100_000;
 export const MAX_NAME = 80;
 export const MAX_QUESTION = 1000;
 export const MAX_ANSWER = 200;

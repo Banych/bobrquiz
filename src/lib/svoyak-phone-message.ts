@@ -3,7 +3,7 @@ import type {
   PressResult,
   PublicView,
 } from '@application/dtos/svoyak.dto';
-import { rankSeats, scoreText } from './svoyak-board';
+import { gainText, rankSeats, scoreText } from './svoyak-board';
 import type { BuzzerClock } from './svoyak-buzzer-clock';
 import type { Moment } from './svoyak-moment';
 import { svoyakText } from './svoyak-text';
@@ -83,9 +83,28 @@ function questionMessage(
   { view, seatId, clock, now, result, gain = 0, language }: Input,
   say: (title: string, detail?: string, canTouch?: boolean) => PhoneMessage
 ): PhoneMessage {
-  const text = svoyakText[language].phone;
-  const { openingId, winner } = question;
+  const { phone: text, special: specials, noPoints } = svoyakText[language];
+  const { openingId, winner, gift } = question;
+  const special = question.special && specials[question.special];
+  const nameOf = (id: string | null) =>
+    view.seats.find((seat) => seat.id === id)?.name;
+  // Too early means nothing yet: these can't be pressed
+  if (special && question.intro) return say(special.name, special.rule);
+  if (special && gift) {
+    if (gift.points === 0) return say(special.name, noPoints);
+    const points = gainText(gift.points);
+    if (gift.seatId === seatId) return say(points, special.name);
+    const name = nameOf(gift.seatId);
+    return say(special.name, name ? `${name} ${points}` : text.lookAtTv);
+  }
+  if (special && question.special === 'bonus' && !question.revealed) {
+    if (view.chooser === seatId) return say(text.giftForYou, text.lookAtTv);
+    const name = nameOf(view.chooser);
+    return say(special.name, name ? text.giftFor(name) : text.lookAtTv);
+  }
   if (question.revealed) {
+    if (question.robbed === seatId)
+      return say(text.robbed, gainText(-question.price));
     if (gain > 0) return say(text.right, `+${gain}`);
     if (gain < 0) return say(text.wrong, scoreText(gain));
     return say(text.wait, text.answerShown);

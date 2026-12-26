@@ -2,14 +2,17 @@ import type { ReactNode } from 'react';
 import type {
   PublicSeat,
   PublicView,
+  SpecialType,
   TvView,
 } from '@application/dtos/svoyak.dto';
 import type { TvClips } from '@hooks/use-svoyak-tv-clips';
 import { cn } from '@/lib/utils';
+import { gainText } from '@lib/svoyak-board';
 import type { SvoyakText } from '@lib/svoyak-text';
 import { isAnswerShown, type Show } from '@lib/svoyak-show';
 import { fitText } from '@lib/svoyak-tv-size';
 import { QuestionText } from './question-text';
+import { SpecialIcon } from './special-icon';
 import { CLIP_HEADING, ClipSpace, TvClip, TvLink } from './tv-clip';
 import { SeatStrip, seatStyle } from './tv-seat-strip';
 
@@ -28,10 +31,12 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
   const { public: game, clip } = view;
   const { question } = game;
   if (!question) return null;
+  if (question.special && question.intro)
+    return <SpecialSlide special={question.special} text={text} />;
   const shown = question.warmUp
     ? text.warmUp
     : { question: view.questionText, answer: view.answer };
-  const seatOf = (id: string | undefined): PublicSeat | undefined =>
+  const seatOf = (id: string | null | undefined): PublicSeat | undefined =>
     game.seats.find((seat) => seat.id === id);
   const held = seatOf(show.held?.seatId);
   const hasClip = clip !== null;
@@ -45,9 +50,12 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
     moment?.kind === 'wrong' && past?.seatId === moment.seatId
       ? seatOf(past.seatId)
       : undefined;
-  // Until the answer's text arrives, a right answer looks as it did: the score
+  // Until the answer's text arrives, a right answer or a gift looks as it did: the score
   // counts up only then
   const pressed = question.revealed && before ? before : game;
+  const { gift } = question;
+  // Named beside who took the points only: alone it reads as a wrong answer
+  const robbed = held && seatOf(question.robbed);
   let status = '';
   if (held) status = text.tv.answers(held.name);
   else if (question.openingId) status = text.tv.pressNow;
@@ -58,9 +66,10 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
           {...common}
           hasClip={hasClip || link !== null}
           game={game}
-          seat={held}
+          seat={held ?? (gift?.points ? seatOf(gift.seatId) : undefined)}
           answer={shown.answer ?? ''}
-          gain={show.held?.gain ?? null}
+          gain={show.held?.gain ?? gift?.points ?? null}
+          loss={robbed ? { name: robbed.name, points: -question.price } : null}
         />
       ) : (
         <>
@@ -101,7 +110,10 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
             >
               {question.openingId && !held ? text.tv.pressNow : null}
             </p>
-            <SeatStrip seats={game.seats} label={text.scores} />
+            <SeatStrip
+              seats={(gift ? pressed : game).seats}
+              label={text.scores}
+            />
           </Slide>
         </>
       )}
@@ -145,7 +157,43 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
 const headingOf = ({ question }: PublicView, text: SvoyakText): string =>
   !question || question.warmUp
     ? text.warmUp.title
-    : `${question.theme} · ${question.price}`;
+    : [
+        question.theme,
+        question.price,
+        ...(question.special ? [text.special[question.special].name] : []),
+      ].join(' · ');
+
+/** Full screen, before the question: what is different about this cell. */
+function SpecialSlide({
+  special,
+  text,
+}: {
+  special: SpecialType;
+  text: SvoyakText;
+}) {
+  const { name, rule } = text.special[special];
+  return (
+    <div
+      data-m="special"
+      className="absolute inset-0 flex flex-col items-center justify-center overflow-hidden bg-background p-[3vmin] text-center"
+    >
+      <SpecialIcon special={special} className="mb-[3vmin] h-[34vmin]" />
+      <h1
+        data-m="special-name"
+        className="leading-[1.05] font-black tracking-tight"
+        style={{ fontSize: fitText(name, 15, 90) }}
+      >
+        {name}
+      </h1>
+      <p
+        data-m="special-rule"
+        className="mt-[2vmin] text-[4.8vmin] leading-tight text-balance"
+      >
+        {rule}
+      </p>
+    </div>
+  );
+}
 
 function Slide({
   name,
@@ -282,6 +330,7 @@ function AnswerSlide({
   hasClip,
   answer,
   gain,
+  loss,
   text,
 }: {
   game: PublicView;
@@ -289,9 +338,21 @@ function AnswerSlide({
   questionText: string;
   hasClip: boolean;
   answer: string;
+  /** 0 for a gift without points. */
   gain: number | null;
+  /** Of the player who was robbed. */
+  loss: { name: string; points: number } | null;
   text: SvoyakText;
 }) {
+  const points = [
+    seat && gain ? `${seat.name} ${gainText(gain)}` : null,
+    gain === 0 ? text.noPoints : null,
+    loss && `${loss.name} ${gainText(loss.points)}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  // A gift may have no answer: then the points are what everybody waits for
+  const title = answer || points;
   return (
     <Slide
       name="answer-slide"
@@ -316,21 +377,23 @@ function AnswerSlide({
             {questionText}
           </p>
         )}
-        <p className="shrink-0 text-[3.5vmin] leading-tight opacity-80">
-          {text.tv.rightAnswer}
-        </p>
+        {answer ? (
+          <p className="shrink-0 text-[3.5vmin] leading-tight opacity-80">
+            {text.tv.rightAnswer}
+          </p>
+        ) : null}
         <h1
           data-m="answer"
           className={cn(
-            hasClip ? barAnswerSize(answer) : answerSize(answer),
+            hasClip ? barAnswerSize(title) : answerSize(title),
             'max-w-full shrink-0 leading-[1.05] font-black tracking-tight'
           )}
         >
-          {answer}
+          {title}
         </h1>
-        {seat && gain !== null ? (
-          <p className="max-w-full shrink-0 truncate text-[4.6vmin] leading-tight font-bold">
-            {seat.name} +{gain}
+        {answer && points ? (
+          <p className="line-clamp-2 max-w-full shrink-0 text-[4.6vmin] leading-tight font-bold text-balance">
+            {points}
           </p>
         ) : null}
       </div>

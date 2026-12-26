@@ -5,6 +5,7 @@ import {
   FilmIcon,
   ImageIcon,
   PlusIcon,
+  SparklesIcon,
   Trash2Icon,
   Volume2Icon,
 } from 'lucide-react';
@@ -13,6 +14,7 @@ import {
   MAX_CELLS,
   MAX_NAME,
   MAX_THEMES,
+  specialOf,
   type PackContent,
   type PackProblem,
 } from '@application/dtos/svoyak-pack.dto';
@@ -114,7 +116,7 @@ export function PackRoundGrid({
                       isBad={hasProblem(problems, position)}
                       isSelected={isSamePosition(selected, position)}
                       onClick={() => onSelect(position)}
-                      packs={packs}
+                      text={text}
                     />
                   );
                 })}
@@ -160,13 +162,13 @@ export function PackRoundGrid({
 const KIND_ICONS = { sound: Volume2Icon, video: FilmIcon, image: ImageIcon };
 
 function CellButton({
-  cell: { price, checked },
+  cell: { price, checked, type },
   kinds,
   label,
   isBad,
   isSelected,
   onClick,
-  packs,
+  text,
 }: {
   cell: Cell;
   kinds: ClipKind[];
@@ -174,10 +176,13 @@ function CellButton({
   isBad: boolean;
   isSelected: boolean;
   onClick: () => void;
-  packs: SvoyakText['packs'];
+  text: SvoyakText;
 }) {
+  const { packs } = text;
+  const special = specialOf(type);
   const status = [
     isBad && packs.hasProblem,
+    special && text.special[special].name,
     checked && packs.isChecked,
     ...kinds.map((kind) => packs.clips.kinds[kind]),
   ];
@@ -198,6 +203,7 @@ function CellButton({
     >
       {price || '?'}
       <span className="flex gap-0.5 empty:hidden">
+        {special ? <SparklesIcon aria-hidden /> : null}
         {checked ? <CheckIcon aria-hidden /> : null}
         {kinds.map((kind) => {
           const Icon = KIND_ICONS[kind];

@@ -9,6 +9,7 @@ import {
   type HostAction,
   type SystemAction,
 } from '@domain/svoyak/state';
+import type { PackCell } from '@domain/svoyak/pack';
 import { makePack } from './fixtures';
 
 type Action = HostAction | SystemAction;
@@ -554,5 +555,187 @@ describe('a clip in a question', () => {
         expect.objectContaining({ code: 'notNow' })
       );
     }
+  });
+});
+
+describe('special cells', () => {
+  /** 100 and 200 of the first theme are special; 100 of the second is not. */
+  const playSpecial = (
+    cells: Partial<PackCell>[],
+    actions: Action[],
+    from: GameState = initialState
+  ): GameState => {
+    const content = makePack();
+    cells.forEach((cell, at) =>
+      Object.assign(content.rounds[0].themes[0].cells[at], cell)
+    );
+    const ctx = { ...makeContext(), content };
+    return actions.reduce((state, action) => reduce(state, action, ctx), from);
+  };
+  const showQuestion: Action = { type: 'showQuestion' };
+  const gift = (give: boolean): Action => ({ type: 'giveGift', give });
+  const remove = (seatId: string): Action => ({ type: 'removeSeat', seatId });
+  const asked = [start('a'), open(0, 0), showQuestion, openBuzzer];
+
+  it('show the surprise first, and then the question', () => {
+    const cells = [{ type: 'thief' as const }];
+    const surprise = playSpecial(cells, [start('a'), open(0, 0)]);
+    expect(surprise.question).toMatchObject({ special: 'thief', intro: true });
+    const shown = playSpecial(cells, [showQuestion], surprise);
+    expect(shown.question).toMatchObject({ special: 'thief', revealed: false });
+    expect(shown.question).not.toHaveProperty('intro');
+  });
+
+  it('start the clip with the question, not with the surprise', () => {
+    const cells = [{ type: 'double' as const, clip: { id: 'c1' } }];
+    const surprise = playSpecial(cells, [start('a'), open(0, 0)]);
+    expect(surprise.question).not.toHaveProperty('clip');
+    const shown = playSpecial(cells, [showQuestion], surprise);
+    expect(shown.question?.clip).toEqual({ startId: 'o1', playing: true });
+  });
+
+  it.each<[string, Action]>([
+    ['the buzzer', openBuzzer],
+    ['the answer', nobodyKnows],
+    ['a judgement', judge(true)],
+    ['the board', backToBoard],
+    ['a gift', gift(true)],
+  ])('refuse %s during the surprise', (_, action) => {
+    for (const type of ['double', 'thief', 'bonus'] as const)
+      expect(() =>
+        playSpecial([{ type }], [start('a'), open(0, 0), action])
+      ).toThrow(expect.objectContaining({ code: 'notNow' }));
+  });
+
+  it('refuse to show a question twice, or one without a surprise', () => {
+    for (const actions of [
+      [...asked, showQuestion],
+      [start('a'), open(1, 0), showQuestion],
+      [start('a'), showQuestion],
+    ])
+      expect(() => playSpecial([{ type: 'double' }], actions)).toThrow(
+        expect.objectContaining({ code: 'notNow' })
+      );
+  });
+
+  it('can be left by ending the round', () => {
+    const actions: Action[] = [start('a'), open(0, 0), { type: 'endRound' }];
+    expect(playSpecial([{ type: 'bonus' }], actions).phase).toBe('roundEnd');
+  });
+
+  it('a double one counts double, right and wrong', () => {
+    const cells = [{ type: 'double' as const }];
+    const wrong = playSpecial(cells, [...asked, won('b'), judge(false)]);
+    expect(wrong.scores.b).toBe(-200);
+    const right = playSpecial(cells, [won('c', 'o2'), judge(true)], wrong);
+    expect(right.scores).toEqual({ a: 0, b: -200, c: 200 });
+    expect(right.chooser).toBe('c');
+  });
+
+  describe('the thief', () => {
+    const cells = [{ type: 'thief' as const }];
+    const scored = [start('a'), score('b', 300), score('c', 500)];
+    const steal = [open(0, 0), showQuestion, openBuzzer];
+    const played = (...actions: Action[]) =>
+      playSpecial(cells, [...scored, ...steal, ...actions]);
+
+    it('takes a right answer’s price from the leader', () => {
+      const state = played(won('a'), judge(true));
+      expect(state.scores).toEqual({ a: 100, b: 300, c: 400 });
+      expect(state.question).toMatchObject({ robbed: 'c', revealed: true });
+      expect(state.chooser).toBe('a');
+    });
+
+    it('takes from the second when the leader was right', () => {
+      const state = played(won('c'), judge(true));
+      expect(state.scores).toEqual({ a: 0, b: 200, c: 600 });
+    });
+
+    it('leaves the leader alone after a wrong answer', () => {
+      const state = played(won('a'), judge(false));
+      expect(state.scores).toEqual({ a: -100, b: 300, c: 500 });
+      expect(state.question).not.toHaveProperty('robbed');
+    });
+
+    it('takes from the first to join when scores are equal, below 0 too', () => {
+      const state = playSpecial(cells, [
+        start('a'),
+        ...steal,
+        won('a'),
+        judge(true),
+      ]);
+      expect(state.scores).toEqual({ a: 100, b: -100, c: 0 });
+    });
+
+    it('never takes from a removed player, or from nobody', () => {
+      const two = played(remove('c'), won('a'), judge(true));
+      expect(two.scores).toMatchObject({ a: 100, b: 200, c: 500 });
+      const alone = played(remove('b'), remove('c'), won('a'), judge(true));
+      expect(alone.scores).toEqual({ a: 100, b: 300, c: 500 });
+      expect(alone.question).not.toHaveProperty('robbed');
+    });
+  });
+
+  describe('the gift', () => {
+    const cells = [
+      { type: 'bonus' as const, points: -300, answer: '' },
+      { type: 'bonus' as const, clip: { id: 'c1' } },
+    ];
+    const opened = [start('b'), open(0, 0), showQuestion];
+
+    it('brings the chooser its points, less than 0 too, and they stay', () => {
+      const state = playSpecial(cells, [...opened, gift(true)]);
+      expect(state.scores).toEqual({ a: 0, b: -300, c: 0 });
+      expect(state).toMatchObject({ chooser: 'b', lastCorrect: null });
+      expect(state.question).toMatchObject({
+        revealed: true,
+        gift: { seatId: 'b', points: -300 },
+      });
+      expect(playSpecial(cells, [backToBoard], state).phase).toBe('board');
+    });
+
+    it('brings its price when the pack names no points', () => {
+      const actions = [start('b'), open(0, 1), showQuestion, gift(true)];
+      expect(playSpecial(cells, actions).scores.b).toBe(200);
+    });
+
+    it('may bring nothing', () => {
+      const state = playSpecial(cells, [...opened, gift(false)]);
+      expect(state.scores).toEqual({ a: 0, b: 0, c: 0 });
+      expect(state.question?.gift).toEqual({ seatId: 'b', points: 0 });
+    });
+
+    it('goes to the new chooser when the old one was removed', () => {
+      const actions = [...opened, remove('b'), gift(true)];
+      expect(playSpecial(cells, actions).scores).toMatchObject({
+        a: -300,
+        b: 0,
+      });
+      const nobody = [remove('a'), remove('c'), remove('b'), gift(true)];
+      const state = playSpecial(cells, [...opened, ...nobody]);
+      expect(state.question?.revealed).toBe(true);
+      expect(state.question).not.toHaveProperty('gift');
+    });
+
+    it('has no buzzer, not even when its clip starts', () => {
+      const state = playSpecial(cells, [start('b'), open(0, 1), showQuestion]);
+      expect(state.question?.clip?.startId).toBe('o1');
+      const started: Action = { type: 'clipStarted', startId: 'o1' };
+      expect(playSpecial(cells, [started], state)).toBe(state);
+      for (const action of [openBuzzer, nobodyKnows])
+        expect(() => playSpecial(cells, [action], state)).toThrow(
+          expect.objectContaining({ code: 'notNow' })
+        );
+    });
+
+    it('is given once, and only where there is one', () => {
+      for (const actions of [
+        [...opened, gift(true), gift(true)],
+        [start('b'), open(1, 0), gift(true)],
+      ])
+        expect(() => playSpecial(cells, actions)).toThrow(
+          expect.objectContaining({ code: 'notNow' })
+        );
+    });
   });
 });

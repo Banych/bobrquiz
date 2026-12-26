@@ -17,6 +17,12 @@ const SOUNDS = {
     [220, 0],
     [165, 0.2],
   ],
+  special: [
+    [392, 0],
+    [466, 0.14],
+    [554, 0.28],
+    [784, 0.46],
+  ],
   end: [
     [784, 0],
     [659, 0.18],
@@ -40,12 +46,16 @@ const MOMENT_SOUNDS: Partial<Record<Moment['kind'], SoundName>> = {
   press: 'press',
   right: 'right',
   wrong: 'wrong',
+  special: 'special',
   roundEnd: 'end',
   finished: 'right',
 };
 
-export const soundOf = ({ kind }: Moment): SoundName | null =>
-  MOMENT_SOUNDS[kind] ?? null;
+export const soundOf = (moment: Moment): SoundName | null => {
+  if (moment.kind === 'gift')
+    return moment.to > moment.from ? 'right' : 'wrong';
+  return MOMENT_SOUNDS[moment.kind] ?? null;
+};
 
 /** A sound that had to wait longer than this belongs to the past. */
 const TOO_LATE_MS = 1000;

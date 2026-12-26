@@ -1,0 +1,47 @@
+import type { SpecialType } from '@application/dtos/svoyak.dto';
+import { cn } from '@/lib/utils';
+
+/** From the approved page, 120 by 120. */
+const SHAPES: Record<SpecialType, React.ReactNode> = {
+  bonus: (
+    <path d="M18 52h84v50H18zM12 32h96v20H12zM60 32v70M60 32c-34 2-30-28-10-20 8 4 10 20 10 20s2-16 10-20c20-8 24 22-10 20" />
+  ),
+  double: (
+    <>
+      <rect x="14" y="34" width="62" height="62" rx="12" />
+      <path d="M44 20h42a14 14 0 0 1 14 14v42" />
+    </>
+  ),
+  thief: (
+    <>
+      <path d="M10 46q50-22 100 0v14q-6 22-26 22-16 0-24-16-8 16-24 16-20 0-26-22z" />
+      <g className="fill-pine-key stroke-none">
+        <circle cx="38" cy="60" r="7" />
+        <circle cx="82" cy="60" r="7" />
+      </g>
+    </>
+  ),
+};
+
+/** The picture of a special cell; its name always stands beside it. */
+export function SpecialIcon({
+  special,
+  className,
+}: {
+  special: SpecialType;
+  className?: string;
+}) {
+  return (
+    <svg
+      data-m="special-icon"
+      aria-hidden
+      viewBox="0 0 120 120"
+      className={cn(
+        'fill-none stroke-pine-key stroke-[9] [stroke-linecap:round] [stroke-linejoin:round]',
+        className
+      )}
+    >
+      {SHAPES[special]}
+    </svg>
+  );
+}

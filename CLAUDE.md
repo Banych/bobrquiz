@@ -200,6 +200,10 @@ browser and server Realtime clients. Spec and plan:
   one is refused, except `setScore`, `setChooser`, `removeSeat`, `setTvLanguage` and
   `setSlowLastWinner`, which apply to the newest state. A field added to `GameState` is missing in saved
   games: make it optional and handle that (ADR-030).
+- Special cells: `SPECIAL_TYPES` in `domain/svoyak/pack.ts` lists the playable ones. Opening one sets
+  `special` and `intro` on `state.question`; the screens learn the kind from there, never from the pack.
+  `showQuestion` ends the surprise and starts the clip. On screen: `SpecialSlide` in `tv-question.tsx`,
+  `special-icon.tsx`, `GiftKeys` in `remote-screen.tsx`, `pack-type-box.tsx` in the editor.
 - Warm-up: a question whose `cell` is null, opened from the lobby. Ask `isBeforeStart`, not
   `phase === 'lobby'`, whether the game has started.
 - Views: `application/mappers/svoyak-views.ts` decides what each screen may know. The public view is

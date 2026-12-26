@@ -37,6 +37,7 @@ const remote = (view = makeQuestionView(open)): RemoteView => ({
   slowLastWinner: true,
   clip,
   hasAnswerLink: true,
+  giftPoints: null,
 });
 
 describe('tvWithPublic', () => {
@@ -74,10 +75,17 @@ describe('tvWithPublic', () => {
     expect(remoteWithPublic(remote(), revealed).clip).toBeNull();
   });
 
+  it('drops the clip when an undo brings the surprise back', () => {
+    const surprise = makeQuestionView({ special: 'double', intro: true });
+    expect(tvWithPublic(tv(), surprise).clip).toBeNull();
+    expect(remoteWithPublic(remote(), surprise).clip).toBeNull();
+  });
+
   it.each([
     ['the board', makeView()],
     ['another price', makeQuestionView({ price: 300 })],
     ['another theme', makeQuestionView({ theme: 'Космос' })],
+    ['a doubled price', makeQuestionView({ special: 'double' })],
   ])('drops the question at %s', (_name, next) =>
     expect(tvWithPublic(tv(), next)).toEqual({
       public: next,
@@ -105,6 +113,13 @@ describe('remoteWithPublic', () => {
     });
   });
 
+  it('keeps the points of a gift with its question only', () => {
+    const gift = makeQuestionView({ special: 'bonus' });
+    const shown = { ...remote(gift), giftPoints: 500 };
+    expect(remoteWithPublic(shown, gift).giftPoints).toBe(500);
+    expect(remoteWithPublic(shown, makeView()).giftPoints).toBeNull();
+  });
+
   it('drops the question at the board', () => {
     const next = makeView();
     expect(remoteWithPublic(remote(), next)).toEqual({
@@ -118,6 +133,7 @@ describe('remoteWithPublic', () => {
       slowLastWinner: true,
       clip: null,
       hasAnswerLink: false,
+      giftPoints: null,
     });
   });
 });

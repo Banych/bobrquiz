@@ -1,15 +1,23 @@
 import type { PublicView } from '@application/dtos/svoyak.dto';
 
+type ScoreChange = { seatId: string; from: number; to: number };
+
 /** What has just happened on the TV, to be animated and heard. */
 export type Moment =
   | { kind: 'join'; seatIds: string[] }
   | { kind: 'board' }
   /** Null in the warm-up, which has no cell. */
-  | { kind: 'open'; cell: { theme: number; cell: number } | null }
+  | {
+      /** A special cell shows its surprise first, and then opens without a cell. */
+      kind: 'open' | 'special';
+      cell: { theme: number; cell: number } | null;
+    }
   | { kind: 'buzzer' }
   | { kind: 'press'; seatId: string }
-  | { kind: 'right'; seatId: string; from: number; to: number }
-  | { kind: 'wrong'; seatId: string; from: number; to: number }
+  /** `robbed` lost the points to the right answer. */
+  | ({ kind: 'right'; robbed?: ScoreChange } & ScoreChange)
+  | ({ kind: 'wrong' } & ScoreChange)
+  | ({ kind: 'gift' } & ScoreChange)
   | { kind: 'reveal' }
   | { kind: 'roundEnd' }
   | { kind: 'finished' };
@@ -55,10 +63,10 @@ const inSameQuestion = (
 ): Moment | null => {
   const was = before.question;
   const now = next.question;
-  // From a shown answer the only way inside the question is an undo
-  if (!was || !now || was.revealed) return null;
+  // From a shown answer, or back to the surprise, the only way is an undo
+  if (!was || !now || was.revealed || now.intro) return null;
 
-  const change = (seatId: string) => {
+  const change = (seatId: string): ScoreChange | null => {
     const from = scoreIn(before, seatId);
     const to = scoreIn(next, seatId);
     return from === null || to === null ? null : { seatId, from, to };
@@ -82,10 +90,16 @@ const inSameQuestion = (
     return isPress ? { kind: 'press', seatId } : null;
   }
 
+  if (now.gift) {
+    const score = now.gift.points === 0 ? null : change(now.gift.seatId);
+    return score ? { kind: 'gift', ...score } : { kind: 'reveal' };
+  }
+
   // The TV may have missed the press, but the chooser is who was right
   if (now.revealed && next.chooser && isRight(next.chooser)) {
     const score = change(next.chooser);
-    if (score) return { kind: 'right', ...score };
+    const robbed = now.robbed ? change(now.robbed) : null;
+    if (score) return { kind: 'right', ...score, ...(robbed && { robbed }) };
   }
 
   const isReopened =
@@ -110,9 +124,9 @@ const inSameQuestion = (
   // Also for every answer in the warm-up: without points nothing tells a right
   // one from the last wrong one
   if (now.revealed) return { kind: 'reveal' };
-  return now.openingId !== null && was.openingId === null
-    ? { kind: 'buzzer' }
-    : null;
+  if (now.openingId !== null && was.openingId === null)
+    return { kind: 'buzzer' };
+  return was.intro ? { kind: 'open', cell: null } : null;
 };
 
 /**
@@ -149,6 +163,7 @@ export const momentBetween = (
           before.roundNumber === next.roundNumber &&
           cell !== null;
       if (!isNew) return null;
+      if (next.question.intro) return { kind: 'special', cell };
       return next.question.openingId === null
         ? { kind: 'open', cell }
         : { kind: 'buzzer' };

@@ -8,6 +8,7 @@ import {
   type SystemAction,
 } from '@domain/svoyak/state';
 import { momentBetween } from '@lib/svoyak-moment';
+import type { CellType } from '@domain/svoyak/pack';
 import { makePack } from '../domain/svoyak/fixtures';
 
 const IDS = ['misha', 'lena', 'anya'];
@@ -260,5 +261,86 @@ describe('momentBetween', () => {
 
     it('names the board of the first round', () =>
       expect(moment(open, board)).toEqual({ kind: 'board' }));
+  });
+});
+
+describe('the moments of special cells', () => {
+  const special = (type: CellType, points?: number) => {
+    const content = makePack(2);
+    Object.assign(content.rounds[0].themes[0].cells[0], { type, points });
+    const go = (from: GameState, ...actions: (HostAction | SystemAction)[]) =>
+      actions.reduce(
+        (state, action) =>
+          reduce(state, action, {
+            content,
+            seatIds: IDS,
+            now: 1000,
+            newId: () => `opening-${(openings += 1)}`,
+          }),
+        from
+      );
+    const surprise = go(board, { type: 'openCell', theme: 0, cell: 0 });
+    const shown = go(surprise, { type: 'showQuestion' });
+    return { go, surprise, shown };
+  };
+  const OPEN = { kind: 'open', cell: null };
+
+  it('has the surprise, then the question, and no undo of either', () => {
+    const { surprise, shown } = special('double');
+    const cell = { theme: 0, cell: 0 };
+    expect(moment(board, surprise)).toEqual({ kind: 'special', cell });
+    expect(moment(surprise, shown)).toEqual(OPEN);
+    expect(moment(shown, surprise)).toBeNull();
+    expect(moment(surprise, board)).toBeNull();
+  });
+
+  it('knows a doubled answer, right and wrong', () => {
+    const { go, shown } = special('double');
+    const won = press(go(shown, { type: 'openBuzzer' }), 'lena');
+    const change = { seatId: 'lena', from: 0 };
+    expect(moment(won, go(won, right))).toEqual({
+      kind: 'right',
+      ...change,
+      to: 200,
+    });
+    expect(moment(won, go(won, wrong))).toEqual({
+      kind: 'wrong',
+      ...change,
+      to: -200,
+    });
+  });
+
+  it('names who was robbed, and nobody after a wrong answer', () => {
+    const { go, shown } = special('thief');
+    const won = press(go(shown, { type: 'openBuzzer' }), 'lena');
+    const over = go(won, right);
+    expect(moment(won, over)).toEqual({
+      kind: 'right',
+      seatId: 'lena',
+      from: 0,
+      to: 100,
+      robbed: { seatId: 'misha', from: 0, to: -100 },
+    });
+    expect(moment(over, won)).toBeNull();
+    expect(moment(won, go(won, wrong))).toEqual({
+      kind: 'wrong',
+      seatId: 'lena',
+      from: 0,
+      to: -100,
+    });
+  });
+
+  it.each([
+    // The same as the price must not look like a right answer
+    [100, { kind: 'gift', seatId: 'misha', from: 0, to: 100 }],
+    [-50, { kind: 'gift', seatId: 'misha', from: 0, to: -50 }],
+    [0, { kind: 'reveal' }],
+  ])('knows a gift of %i', (points, expected) => {
+    const { go, shown } = special('bonus', points);
+    const given = go(shown, { type: 'giveGift', give: true });
+    expect(moment(shown, given)).toEqual(expected);
+    expect(moment(given, shown)).toBeNull();
+    const kept = go(shown, { type: 'giveGift', give: false });
+    expect(moment(shown, kept)).toEqual({ kind: 'reveal' });
   });
 });

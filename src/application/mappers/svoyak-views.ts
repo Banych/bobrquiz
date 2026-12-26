@@ -11,7 +11,7 @@ import type {
   SeatRecord,
 } from '@domain/repositories/svoyak-repository';
 import { isLate, type Press } from '@domain/svoyak/buzzer';
-import type { PackCell } from '@domain/svoyak/pack';
+import { giftPoints, type PackCell } from '@domain/svoyak/pack';
 import {
   cellKey,
   isBeforeStart,
@@ -85,6 +85,11 @@ const toPublicQuestion = (
     revealed: question.revealed,
     warmUp: cell === null,
     slowed: slowedSeat(state),
+    // Of the opened cell, as the rules have noted it: never from the pack
+    special: question.special ?? null,
+    intro: question.intro ?? false,
+    robbed: question.robbed ?? null,
+    gift: question.gift ?? null,
   };
 };
 
@@ -129,7 +134,7 @@ export const toTvView = (
   const cell = openCell(game);
   return {
     public: toPublicView(game, seats),
-    questionText: cell?.question ?? null,
+    questionText: game.state.question?.intro ? null : (cell?.question ?? null),
     answer: game.state.question?.revealed ? (cell?.answer ?? null) : null,
     clip: toOpenClip(game, clips),
     answerLink: game.state.question?.revealed ? linkOf(cell) : null,
@@ -170,5 +175,6 @@ export const toRemoteView = (
     slowLastWinner: game.state.slowLastWinner ?? false,
     clip: toOpenClip(game, clips),
     hasAnswerLink: linkOf(cell) !== null,
+    giftPoints: cell && question?.special === 'bonus' ? giftPoints(cell) : null,
   };
 };
