@@ -48,6 +48,7 @@ export const makeQuestion = (
   robbed: null,
   gift: null,
   changed: [],
+  changedBy: null,
   ...over,
 });
 

@@ -102,9 +102,9 @@ const inSameQuestion = (
     return score ? { kind: 'gift', ...score } : { kind: 'reveal' };
   }
 
-  const { changed } = now;
+  const { changed, changedBy } = now;
   if (changed.length > 0) {
-    const score = next.chooser && change(next.chooser);
+    const score = changedBy && change(changedBy);
     return score ? { kind: 'right', ...score, changed } : { kind: 'reveal' };
   }
 

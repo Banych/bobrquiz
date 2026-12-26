@@ -349,12 +349,28 @@ const cases: Case[] = [
     canTouch: false,
   },
   {
-    name: 'the one who turned another score over',
+    name: 'a chooser who is not the one who turned a score over',
     view: makeQuestionView({
       special: 'flip',
       revealed: true,
       changed: [{ seatId: 'lena', from: 300, to: -300 }],
+      changedBy: 'lena',
     }),
+    en: ['Wait', 'The answer is on the TV'],
+    ru: ['Ждём', 'Ответ на экране'],
+    canTouch: false,
+  },
+  {
+    name: 'the one who turned another score over, not choosing any more',
+    view: makeQuestionView(
+      {
+        special: 'flip',
+        revealed: true,
+        changed: [{ seatId: 'lena', from: 300, to: -300 }],
+        changedBy: 'misha',
+      },
+      { chooser: 'lena' }
+    ),
     en: ['Correct', 'Upside Down'],
     ru: ['Верно', 'Вверх дном'],
     canTouch: false,

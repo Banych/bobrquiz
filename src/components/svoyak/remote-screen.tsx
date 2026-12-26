@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   MAX_PRICE,
   type HostAction,
@@ -832,32 +832,63 @@ const useSettled = (): boolean => {
 function JudgeButtons({
   special,
   targets,
-  text,
-  busy,
-  run,
+  ...controls
 }: Pick<Controls, 'text' | 'busy' | 'run'> & {
   special: SpecialType | null;
   targets: PublicSeat[];
 }) {
-  const isReady = useSettled();
-  const [isChoosing, setIsChoosing] = useState(false);
-  // Even without anybody to name: the names come a little later than the winner
-  const mayChange = special === 'swap' || special === 'flip';
-  if (mayChange && isChoosing)
+  const [step, setStep] = useState<'judge' | 'choose' | 'judgeAgain'>('judge');
+  const { swapWith, flipWhose } = controls.text.remote;
+  if (step === 'choose')
     return (
       <ScoreKeys
-        title={
-          special === 'swap' ? text.remote.swapWith : text.remote.flipWhose
-        }
+        // New names are new keys, which wait like the first ones
+        key={targets.map(({ id }) => id).join()}
+        title={special === 'swap' ? swapWith : flipWhose}
         targets={targets}
-        onCancel={() => setIsChoosing(false)}
-        text={text}
-        busy={busy}
-        run={run}
+        onCancel={() => setStep('judgeAgain')}
+        {...controls}
       />
     );
+  // Even without anybody to name: the names come a little later than the winner
+  const mayChange = special === 'swap' || special === 'flip';
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <JudgeKeys
+      takesFocus={step === 'judgeAgain'}
+      onChoose={mayChange ? () => setStep('choose') : null}
+      {...controls}
+    />
+  );
+}
+
+/** Focuses keys that took the place of the one that was tapped. */
+const useFocusOnMount = (isWanted: boolean) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isWanted) ref.current?.focus();
+  }, [isWanted]);
+  return ref;
+};
+
+function JudgeKeys({
+  takesFocus,
+  onChoose,
+  text,
+  busy,
+  run,
+}: Pick<Controls, 'text' | 'busy' | 'run'> & {
+  takesFocus: boolean;
+  /** What "Correct" does in a cell that may change scores. */
+  onChoose: (() => void) | null;
+}) {
+  const isReady = useSettled();
+  const ref = useFocusOnMount(takesFocus);
+  return (
+    <div
+      ref={ref}
+      tabIndex={-1}
+      className="grid grid-cols-2 gap-3 outline-none"
+    >
       <KeyButton
         tone="danger"
         disabled={busy || !isReady}
@@ -869,11 +900,7 @@ function JudgeButtons({
       <KeyButton
         tone="good"
         disabled={busy || !isReady}
-        onClick={() =>
-          mayChange
-            ? setIsChoosing(true)
-            : void run({ type: 'judge', correct: true })
-        }
+        onClick={onChoose ?? (() => void run({ type: 'judge', correct: true }))}
         className="h-24 text-2xl"
       >
         {text.remote.correct}
@@ -897,30 +924,16 @@ function ScoreKeys({
 }) {
   // They appear under the finger that tapped "Correct"
   const isDisabled = !useSettled() || busy;
+  const ref = useFocusOnMount(true);
   return (
-    <>
-      {targets.length > 0 ? (
-        <Section title={title}>
-          <div className="grid grid-cols-2 gap-3">
-            {targets.map((seat) => (
-              <KeyButton
-                key={seat.id}
-                seat={seat}
-                disabled={isDisabled}
-                onClick={() =>
-                  void run({ type: 'changeScores', seatId: seat.id })
-                }
-                className="h-auto min-h-16 min-w-0 flex-col gap-0 py-2 break-words"
-              >
-                <span className="max-w-full min-w-0 break-words">
-                  {seat.name}
-                </span>
-                <span className="tabular-nums">{scoreText(seat.score)}</span>
-              </KeyButton>
-            ))}
-          </div>
-        </Section>
-      ) : null}
+    <div
+      ref={ref}
+      tabIndex={-1}
+      role="group"
+      aria-label={title}
+      className="space-y-3 outline-none"
+    >
+      {/* Above the names, which come later and would push it down */}
       <div className="grid grid-cols-2 gap-3">
         <KeyButton
           tone="plain"
@@ -939,6 +952,26 @@ function ScoreKeys({
           {text.remote.takePrice}
         </KeyButton>
       </div>
-    </>
+      <Section title={title}>
+        <div className="grid grid-cols-2 gap-3">
+          {targets.map((seat) => (
+            <KeyButton
+              key={seat.id}
+              seat={seat}
+              disabled={isDisabled}
+              onClick={() =>
+                void run({ type: 'changeScores', seatId: seat.id })
+              }
+              className="h-auto min-h-16 min-w-0 flex-col gap-0 py-2 break-words"
+            >
+              <span className="max-w-full min-w-0 break-words">
+                {seat.name}
+              </span>
+              <span className="tabular-nums">{scoreText(seat.score)}</span>
+            </KeyButton>
+          ))}
+        </div>
+      </Section>
+    </div>
   );
 }

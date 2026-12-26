@@ -879,6 +879,7 @@ describe('special cells', () => {
       expect(state.question).toMatchObject({
         revealed: true,
         winner: null,
+        changedBy: 'b',
         changed: [
           { seatId: 'b', from: -100, to: 300 },
           { seatId: 'a', from: 300, to: -100 },
@@ -1143,7 +1144,7 @@ describe('random surprises', () => {
     }
   });
 
-  it('are drawn again after the start was undone', () => {
+  it('are drawn anew by each start, in another cell and of another type', () => {
     const [first, last] = [() => 0, () => 0.999].map((random) =>
       startWith(contentWith(1), random)
     );

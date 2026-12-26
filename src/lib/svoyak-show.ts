@@ -20,7 +20,9 @@ const isSameAnswer = (before: PublicView, next: PublicView): boolean =>
   !!next.question?.revealed &&
   before.roundNumber === next.roundNumber &&
   before.question.theme === next.question.theme &&
-  before.question.price === next.question.price;
+  before.question.price === next.question.price &&
+  // The price that was taken, undone and swapped, all while the TV was away
+  before.question.changed.length === next.question.changed.length;
 
 /** The view drops the winner when the answer shows; the TV keeps the colour. */
 const heldIn = (

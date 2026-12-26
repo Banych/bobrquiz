@@ -128,8 +128,7 @@ function questionMessage(
   if (question.revealed) {
     const own = question.changed.find((change) => change.seatId === seatId);
     if (special && own) return say(special.name, changeText(own));
-    // The chooser is who was right
-    if (special && question.changed.length > 0 && view.chooser === seatId)
+    if (special && question.changedBy === seatId)
       return say(text.right, special.name);
     if (question.robbed === seatId)
       return say(text.robbed, gainText(-question.price));

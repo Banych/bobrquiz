@@ -97,6 +97,7 @@ const toPublicQuestion = (
     robbed: question.robbed ?? null,
     gift: question.gift ?? null,
     changed: question.changed ?? [],
+    changedBy: question.changedBy ?? null,
   };
 };
 

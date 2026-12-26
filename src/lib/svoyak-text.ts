@@ -898,7 +898,11 @@ export const problemText = (
   language: Language,
   { code, detail, limit }: PackProblem
 ): string => {
-  return svoyakText[language].packs.problems[code](detail, limit);
+  const text = svoyakText[language];
+  // The editor has a field for it, with this name
+  const field =
+    detail === 'surprises' ? `${text.surprises.name} (${detail})` : detail;
+  return text.packs.problems[code](field, limit);
 };
 
 /**

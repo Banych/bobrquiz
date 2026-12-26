@@ -85,6 +85,7 @@ describe('nextShow', () => {
           { seatId: 'lena', from: 100, to: 0 },
           { seatId: 'misha', from: 0, to: 100 },
         ],
+        changedBy: 'lena',
       },
       { version: 4, chooser: 'lena', seats: scored(0) }
     );
@@ -92,6 +93,12 @@ describe('nextShow', () => {
       seatId: 'lena',
       gain: null,
     });
+    // The price was taken, undone and swapped while the TV was away
+    const late = nextShow(play(open, pressed, right), {
+      ...swapped,
+      version: 7,
+    });
+    expect(late.held).toBeNull();
   });
 
   it('drops the colour after a wrong answer', () => {

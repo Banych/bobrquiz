@@ -336,6 +336,7 @@ describe('toPublicView', () => {
       robbed: null,
       gift: null,
       changed: [],
+      changedBy: null,
     });
   });
 
@@ -764,6 +765,7 @@ describe('changed scores and random surprises', () => {
       { seatId: 'lena', from: 0, to: 300 },
       { seatId: 'misha', from: 300, to: 0 },
     ]);
+    expect(view.public.question?.changedBy).toBe('lena');
     expect(RemoteViewSchema.parse(view)).toEqual(view);
   });
 

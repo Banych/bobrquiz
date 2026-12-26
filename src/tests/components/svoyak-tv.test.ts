@@ -332,7 +332,7 @@ describe('the TV', () => {
         { seatId: 'misha', from: -300, to: 100 },
       ];
       const over = makeQuestionView(
-        { ...swap, revealed: true, changed },
+        { ...swap, revealed: true, changed, changedBy: 'lena' },
         { version: 4, chooser: 'lena', seats: lenaAt(-300) }
       );
       const line = 'Лена 100 → −300 · Миша −300 → 100';

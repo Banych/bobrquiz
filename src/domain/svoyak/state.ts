@@ -62,6 +62,8 @@ export type OpenQuestion = {
   gift?: { seatId: string; points: number };
   /** What the right answer to a `swap` or `flip` cell did instead of its price. */
   changed?: ScoreChange[];
+  /** Whose right answer that was; the host may name another chooser meanwhile. */
+  changedBy?: string;
 };
 
 export type GamePhase =
@@ -603,7 +605,7 @@ const changeScores = (
     scores: { ...state.scores, ...scores },
     chooser: winner,
     lastCorrect: winner,
-    question: { ...reveal(state, question, ctx), changed },
+    question: { ...reveal(state, question, ctx), changed, changedBy: winner },
   };
 };
 

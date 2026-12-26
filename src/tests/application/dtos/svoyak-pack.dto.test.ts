@@ -330,6 +330,13 @@ describe('the texts of problems', () => {
     expect(problemText(language, problem)).toContain('pirce');
   });
 
+  it('names the field of the editor for too many surprises', () => {
+    const problem = { place: {}, code: 'tooMany' as const, limit: 3 };
+    expect(problemText('ru', { ...problem, detail: 'surprises' })).toBe(
+      'Слишком много: Случайные сюрпризы (surprises), можно 3'
+    );
+  });
+
   it('never shows "undefined"', () => {
     for (const code of ['tooLong', 'wrongType', 'badValue'] as const) {
       const problem = { place: {}, code, limit: 5 };

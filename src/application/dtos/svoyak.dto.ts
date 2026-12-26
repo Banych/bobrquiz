@@ -109,6 +109,7 @@ export const PublicViewSchema = z.object({
       gift: z.object({ seatId: z.string(), points: z.number() }).nullable(),
       /** Scores that the right answer changed instead of bringing the price. */
       changed: z.array(ScoreChangeSchema),
+      changedBy: z.string().nullable(),
     })
     .nullable(),
 });

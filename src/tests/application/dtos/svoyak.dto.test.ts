@@ -41,6 +41,7 @@ const publicView = {
     robbed: null,
     gift: null,
     changed: [{ seatId: 'lena', from: -100, to: 100 }],
+    changedBy: 'lena',
   },
 };
 
