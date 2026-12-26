@@ -180,6 +180,11 @@ Details, all proposed:
   unsent answer counts, as in the supergame. Then the remote lists all answers; those equal to
   the right one, ignoring case and spaces at the ends, are already ticked, and the host corrects the
   ticks and confirms. The TV shows no answer before that.
+  - As built (server, 2026-12-26; revisitable): the phone saves about twice a second, so the last half second before
+    the close can be lost. Phones show the field, never the question. There is no countdown. The host may tick a
+    player without a text, whose phone may have failed. The TV shows how many have written, and all answers once
+    they are confirmed; the public view tells only who was right. Undo goes back to the ticks, then to the writing,
+    with every text kept.
 - **Beaver in a Bag** with only one player left goes to that player.
 - **Beaver Swap and Upside Down:** the winner says the name aloud and the host taps it on the remote, or taps
   "Take the price", which is a normal right answer. The TV then shows both scores, or the one, change. Players the host
@@ -522,6 +527,7 @@ Vlad needs the editor to prepare the pack.
 | 5 | Special cells, No Minus, Random Surprises | Dec 28 | Each type is played, right and wrong |
 | 6 | Typing: Everyone Writes, supergame, final table | Dec 28 | Played with a tie, a negative score and a missing bid |
 | 7 | Player cards | Dec 29 | Both cards played on each kind of cell |
+| 7a | English and Russian for the whole interface (Vlad, 2026-12-26) | Dec 29 | Every svoyak screen, message, error, page title and screen-reader label exists in both languages, was read through in both on a phone, the remote, the TV and in the editor, and nothing is cut off in the longer one |
 | | Pictures, if wanted | Dec 29 | |
 | 8 | Full rehearsal with the real pack, fixes, menu link | Dec 30 | A whole game without touching the database |
 

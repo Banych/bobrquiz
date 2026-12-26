@@ -24,6 +24,8 @@ const tv = (view = makeQuestionView(open)): TvView => ({
   answer: null,
   clip,
   answerLink: null,
+  wroteCount: 0,
+  written: [],
   loadAhead: ['https://files/a.mp3'],
 });
 const remote = (view = makeQuestionView(open)): RemoteView => ({
@@ -40,6 +42,8 @@ const remote = (view = makeQuestionView(open)): RemoteView => ({
   giftPoints: null,
   receivers: [],
   targets: [],
+  wroteCount: 0,
+  answers: [],
 });
 
 describe('tvWithPublic', () => {
@@ -95,6 +99,8 @@ describe('tvWithPublic', () => {
       answer: null,
       clip: null,
       answerLink: null,
+      wroteCount: 0,
+      written: [],
       loadAhead: ['https://files/a.mp3'],
     })
   );
@@ -183,7 +189,42 @@ describe('remoteWithPublic', () => {
       giftPoints: null,
       receivers: [],
       targets: [],
+      wroteCount: 0,
+      answers: [],
     });
+  });
+});
+
+describe('an answer from everybody', () => {
+  const ask = (open: boolean, askId = 'w1', revealed = false) =>
+    makeQuestionView({ special: 'all', writing: { askId, open }, revealed });
+  const answers = [{ seatId: 'lena', answer: 'Плотины', matches: true }];
+  const written = [{ seatId: 'lena', answer: 'Плотины', correct: true }];
+
+  it('keeps the count while the same writing goes on, or closes', () => {
+    const shownTv = { ...tv(ask(true)), wroteCount: 2 };
+    const shownRemote = { ...remote(ask(true)), wroteCount: 2 };
+    expect(tvWithPublic(shownTv, ask(false)).wroteCount).toBe(2);
+    expect(remoteWithPublic(shownRemote, ask(false)).wroteCount).toBe(2);
+    for (const next of [ask(true, 'w2'), ask(false, 'w1', true), makeView()]) {
+      expect(tvWithPublic(shownTv, next).wroteCount).toBe(0);
+      expect(remoteWithPublic(shownRemote, next).wroteCount).toBe(0);
+    }
+  });
+
+  it('keeps the answers on the remote only until they are confirmed', () => {
+    const shown = { ...remote(ask(false)), answers };
+    expect(remoteWithPublic(shown, ask(false)).answers).toEqual(answers);
+    for (const next of [ask(true), ask(false, 'w1', true), makeView()])
+      expect(remoteWithPublic(shown, next).answers).toEqual([]);
+  });
+
+  it('takes them off the TV when an undo hides them again', () => {
+    const shown = { ...tv(ask(false, 'w1', true)), written };
+    expect(tvWithPublic(shown, ask(false, 'w1', true)).written).toEqual(
+      written
+    );
+    expect(tvWithPublic(shown, ask(false)).written).toEqual([]);
   });
 });
 

@@ -1,8 +1,9 @@
 # Svoyak buzzer: from the first press to the winner on the TV (2026-12-24)
 
 **Status:** measured locally and on production with scripted phones. One real
-phone played a game on production without trouble (2026-12-25, no numbers taken); the test with several real
-phones is still open.
+phone played a game on production without trouble (2026-12-25, no numbers taken). Vlad then tested the buzzer with
+two phones, a laptop as the TV and an iPad as the remote, and it worked well (reported 2026-12-26, no numbers
+taken). More phones at once are left to the rehearsal.
 
 **Ran:** branch `feat/svoyak-buzzer`, `yarn build && yarn start` (Next.js 16.4.6, Node 24.18.1) with
 `DATABASE_POOL_MAX=10`, CachyOS at home, the dev Supabase project (`eu-west-1`). One database round

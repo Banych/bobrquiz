@@ -23,7 +23,7 @@ export {
   MAX_THEMES,
   PACK_PROBLEM_CODES,
   packWarnings,
-  SPECIAL_TYPES,
+  PLAYABLE_TYPES,
   specialOf,
   type PackContent,
   type PackPlace,

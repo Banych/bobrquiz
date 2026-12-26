@@ -5,7 +5,7 @@ import {
   packText,
   readPack,
   SavePackRequestSchema,
-  SPECIAL_TYPES,
+  PLAYABLE_TYPES,
 } from '@application/dtos/svoyak-pack.dto';
 import { SVOYAK_PROMPT } from '@lib/svoyak-prompt';
 import { placeText, problemText, svoyakText } from '@lib/svoyak-text';
@@ -316,7 +316,7 @@ describe('SVOYAK_PROMPT', () => {
 
   it('asks for the special cells that can be played, and no others', () => {
     const asked = [...SVOYAK_PROMPT.matchAll(/^ {2}- "(\w+)":/gm)];
-    expect(asked.map(([, type]) => type).sort()).toEqual([...SPECIAL_TYPES]);
+    expect(asked.map(([, type]) => type).sort()).toEqual([...PLAYABLE_TYPES]);
   });
 });
 

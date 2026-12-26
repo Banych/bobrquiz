@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 
 /** From the approved page, 120 by 120; its beaver in the bag is the app's own. */
 const SHAPES: Record<SpecialType, React.ReactNode> = {
+  all: <path d="M22 98l6-26 52-52 20 20-52 52zM68 32l20 20M62 104h40" />,
   bonus: (
     <path d="M18 52h84v50H18zM12 32h96v20H12zM60 32v70M60 32c-34 2-30-28-10-20 8 4 10 20 10 20s2-16 10-20c20-8 24 22-10 20" />
   ),

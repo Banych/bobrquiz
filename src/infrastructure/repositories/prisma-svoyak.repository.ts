@@ -10,6 +10,7 @@ import type { Press } from '@domain/svoyak/buzzer';
 import { clipRefs, type ClipContentType } from '@domain/svoyak/clip';
 import type { PackContent } from '@domain/svoyak/pack';
 import { isGameFull, type GameState } from '@domain/svoyak/state';
+import type { Entry } from '@domain/svoyak/writing';
 import { prisma } from '@infrastructure/database/prisma/client';
 import {
   Prisma,
@@ -498,5 +499,42 @@ export class PrismaSvoyakRepository implements ISvoyakRepository {
         return [{ id, seatId, reactionMs, arrivedAt }];
       }),
     };
+  }
+
+  async saveAnswer({
+    gameId,
+    seatId,
+    askId,
+    answer,
+  }: {
+    gameId: string;
+    seatId: string;
+    askId: string;
+    answer: string;
+  }): Promise<boolean> {
+    // The lock waits for a close that is being saved, then looks at the new
+    // state; a close waits for the answers that were first
+    const count = await prisma.$executeRaw`
+      INSERT INTO "svoyak_entries" ("id", "askId", "gameId", "seatId", "answer")
+      SELECT gen_random_uuid()::text, ${askId}::text, g."id", s."id", ${answer}::text
+      FROM "svoyak_games" g
+      JOIN "svoyak_seats" s ON s."gameId" = g."id"
+      WHERE g."id" = ${gameId} AND s."id" = ${seatId}
+        AND g."state" #>> '{question,writing,askId}' = ${askId}
+        AND g."state" #>> '{question,writing,open}' = 'true'
+      FOR SHARE OF g
+      ON CONFLICT ("askId", "seatId") DO UPDATE SET "answer" = EXCLUDED."answer"`;
+    return count > 0;
+  }
+
+  async listEntries(askId: string): Promise<Entry[]> {
+    const entries = await prisma.svoyakEntry.findMany({
+      where: { askId },
+      select: { seatId: true, answer: true },
+    });
+    return entries.map(({ seatId, answer }) => ({
+      seatId,
+      answer: answer ?? '',
+    }));
   }
 }

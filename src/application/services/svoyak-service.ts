@@ -1,6 +1,10 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { PlayerNameSchema } from '@application/dtos/player.dto';
-import type { PressResult } from '@application/dtos/svoyak.dto';
+import type {
+  OwnAnswer,
+  PressResult,
+  WriteAnswerResult,
+} from '@application/dtos/svoyak.dto';
 import {
   seatNameKey,
   type GameRecord,
@@ -28,6 +32,7 @@ import {
   type HostAction,
   type Language,
 } from '@domain/svoyak/state';
+import type { Entry } from '@domain/svoyak/writing';
 import { generateShortCode } from '@lib/join-code';
 import { SVOYAK_TEST_PACK } from './svoyak-test-pack';
 
@@ -323,11 +328,14 @@ export class SvoyakService {
       const seats = await this.repo.listSeats(gameId);
       const before = withStartScores(game.state, seats);
       const content = await this.contentFor(game, action);
+      const entries =
+        action.type === 'confirmWriting' ? await this.entriesOf(game) : [];
       const state = reduce(before, action, {
         content: content ?? game.content,
         seatIds: seats.map(({ id }) => id),
         now: game.now,
         newId: this.deps.newId,
+        entries,
       });
       // Nothing changed: an undo step for it would look broken
       if (state === before) return;
@@ -350,6 +358,58 @@ export class SvoyakService {
   ): Promise<PackContent | null> {
     if (action.type !== 'start' || packId === null) return null;
     return (await this.repo.findPack(packId))?.content ?? null;
+  }
+
+  /** What was typed for the open question, until the state itself holds it. */
+  private async entriesOf({ state }: GameRecord): Promise<Entry[]> {
+    const { writing, revealed } = state.question ?? {};
+    return writing && !revealed ? this.repo.listEntries(writing.askId) : [];
+  }
+
+  private async readSeat(
+    gameId: string,
+    seatId: string,
+    token: string
+  ): Promise<{ game: GameRecord; seat: SeatRecord }> {
+    const read = await this.repo.readForPress(gameId, seatId);
+    if (!read || !ownsSeat(read.seat, token))
+      throw new SvoyakError('notFound', 'Seat not found');
+    return read;
+  }
+
+  /** Stores what a phone's player has typed so far, in place of the last text. */
+  async writeAnswer({
+    gameId,
+    seatId,
+    token,
+    askId,
+    answer,
+  }: {
+    gameId: string;
+    seatId: string;
+    token: string;
+    askId: string;
+    answer: string;
+  }): Promise<WriteAnswerResult> {
+    const { game } = await this.readSeat(gameId, seatId, token);
+    if (game.state.removed.includes(seatId)) return { result: 'closed' };
+    // Checks the ask itself, in the same statement that stores the text
+    const saved = await this.repo.saveAnswer({ gameId, seatId, askId, answer });
+    return { result: saved ? 'saved' : 'closed' };
+  }
+
+  /** For a phone that was loaded again: its own text, and nobody else's. */
+  async ownAnswer(
+    gameId: string,
+    seatId: string,
+    token: string
+  ): Promise<OwnAnswer> {
+    const { game } = await this.readSeat(gameId, seatId, token);
+    const askId = game.state.question?.writing?.askId;
+    if (!askId) return { askId: null, answer: '' };
+    const entries = await this.repo.listEntries(askId);
+    const own = entries.find((entry) => entry.seatId === seatId);
+    return { askId, answer: own?.answer ?? '' };
   }
 
   async undo(gameId: string, from: number): Promise<void> {
@@ -389,10 +449,7 @@ export class SvoyakService {
     onSaved: () => Promise<void>;
     onTested: () => Promise<void>;
   }): Promise<PressResult> {
-    const read = await this.repo.readForPress(gameId, seatId);
-    if (!read || !ownsSeat(read.seat, token))
-      throw new SvoyakError('notFound', 'Seat not found');
-    const { game, seat } = read;
+    const { game, seat } = await this.readSeat(gameId, seatId, token);
     if (game.state.phase === 'lobby') {
       if (!seat.tested && (await this.repo.markTested(seatId))) {
         await notify('onTested', onTested);
@@ -443,7 +500,8 @@ export class SvoyakService {
   }
 
   /**
-   * A game with its seats and the presses of the current opening. First names
+   * A game with its seats, the presses of the current opening and what was typed
+   * for the open question. First names
    * the winner of an opening whose window has passed, in case the function
    * that was waiting for it died.
    */
@@ -451,12 +509,20 @@ export class SvoyakService {
     game: GameRecord;
     seats: SeatRecord[];
     presses: Press[];
+    entries: Entry[];
     settled: boolean;
   }> {
     const { game, presses, saved } = await this.settle(gameId);
     const seats = await this.repo.listSeats(gameId);
+    const entries = await this.entriesOf(game);
     const state = withStartScores(game.state, seats);
-    return { game: { ...game, state }, seats, presses, settled: saved };
+    return {
+      game: { ...game, state },
+      seats,
+      presses,
+      entries,
+      settled: saved,
+    };
   }
 
   /** `settle` for a press; at most one runs per opening in this process. */

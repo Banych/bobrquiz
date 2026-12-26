@@ -34,6 +34,7 @@ const db = vi.hoisted(() => ({
     updateMany: vi.fn(),
   },
   svoyakPress: { createMany: vi.fn() },
+  svoyakEntry: { findMany: vi.fn() },
 }));
 
 vi.mock('@infrastructure/database/prisma/client', () => ({ prisma: db }));
@@ -468,6 +469,38 @@ describe('presses', () => {
     expect(db.svoyakPress.createMany).toHaveBeenCalledWith({
       data: [press],
       skipDuplicates: true,
+    });
+  });
+
+  it('saveAnswer stores it only while the game takes answers, under a lock', async () => {
+    const input = {
+      gameId: 'game-1',
+      seatId: 'seat-1',
+      askId: 'ask-1',
+      answer: 'Плотина',
+    };
+    db.$executeRaw.mockResolvedValueOnce(1);
+    expect(await repository.saveAnswer(input)).toBe(true);
+    const [sql, ...values] = db.$executeRaw.mock.calls[0];
+    expect(sql.join('?')).toContain("'{question,writing,open}' = 'true'");
+    expect(sql.join('?')).toContain('FOR SHARE OF g');
+    expect(values).toEqual(['ask-1', 'Плотина', 'game-1', 'seat-1', 'ask-1']);
+
+    db.$executeRaw.mockResolvedValueOnce(0);
+    expect(await repository.saveAnswer(input)).toBe(false);
+  });
+
+  it('listEntries reads those of one ask, a missing text as an empty one', async () => {
+    db.svoyakEntry.findMany.mockResolvedValueOnce([
+      { seatId: 'seat-1', answer: 'Плотина' },
+      { seatId: 'seat-2', answer: null },
+    ]);
+    expect(await repository.listEntries('ask-1')).toEqual([
+      { seatId: 'seat-1', answer: 'Плотина' },
+      { seatId: 'seat-2', answer: '' },
+    ]);
+    expect(db.svoyakEntry.findMany.mock.calls[0][0].where).toEqual({
+      askId: 'ask-1',
     });
   });
 

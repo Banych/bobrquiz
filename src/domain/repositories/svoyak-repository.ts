@@ -2,6 +2,7 @@ import type { Press } from '@domain/svoyak/buzzer';
 import type { ClipContentType } from '@domain/svoyak/clip';
 import type { PackContent } from '@domain/svoyak/pack';
 import type { GameState } from '@domain/svoyak/state';
+import type { Entry } from '@domain/svoyak/writing';
 
 export type PackRecord = {
   id: string;
@@ -179,4 +180,17 @@ export interface ISvoyakRepository {
   ): Promise<{ game: GameRecord; presses: Press[] } | null>;
   /** Presses of one opening and the database's clock, both in epoch ms. */
   listPresses(openingId: string): Promise<{ presses: Press[]; now: number }>;
+  /**
+   * Replaces what the seat has typed for `askId`. False, and no change, unless
+   * the game is taking answers for it now: once a close is saved, no answer
+   * that was on its way can follow.
+   */
+  saveAnswer(input: {
+    gameId: string;
+    seatId: string;
+    askId: string;
+    answer: string;
+  }): Promise<boolean>;
+  /** Seats that have typed nothing yet are missing. */
+  listEntries(askId: string): Promise<Entry[]>;
 }

@@ -209,6 +209,10 @@ browser and server Realtime clients. Spec and plan:
   `noMinus` is `isNoMinus` in `state.ts`; a wrong answer there changes no score, so `svoyak-moment.ts` tells it
   from who may still press. A right answer to `swap` or `flip` is `judge` (the price) or `changeScores` (somebody's
   score, from `targetsOf`); `question.changed` then holds every score it changed, and there is no gain to show.
+- Everyone Writes (`all`; server only so far, so it is not in `PLAYABLE_TYPES` of `pack.ts` and still stops a pack): the
+  host's `openWriting`, `closeWriting` and `confirmWriting` in `state.ts`. Phones save their text through
+  `games/[gameId]/seat/[seatId]/answer` into `svoyak_entries`, never into the game's state; `saveAnswer` in the
+  repository refuses it once a close is saved. The confirmed answers are `question.written`.
 - Random surprises: `start` draws them for all rounds into `state.surprises`, and `openCell` asks there before the
   pack. No view holds that field, only how many a round has. Both round rules reach the screens through `roundRules`
   in `svoyak-text.ts`. `packWarnings` in `pack.ts` is advice in the editor (`pack-warnings.tsx`) and never stops a game.

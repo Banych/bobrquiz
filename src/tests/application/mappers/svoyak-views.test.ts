@@ -337,6 +337,8 @@ describe('toPublicView', () => {
       gift: null,
       changed: [],
       changedBy: null,
+      writing: null,
+      right: [],
     });
   });
 
@@ -470,6 +472,8 @@ describe('toTvView', () => {
         file: { kind: 'sound', url: 'https://files/C-0-0-1.mp3' },
       },
       answerLink: null,
+      wroteCount: 0,
+      written: [],
       loadAhead: expect.any(Array),
     });
   });
@@ -645,6 +649,103 @@ describe('a special cell', () => {
   });
 });
 
+describe('an answer from everybody', () => {
+  const content = makePack();
+  Object.assign(content.rounds[0].themes[0].cells[0], {
+    type: 'all',
+    answer: 'Плотины',
+  });
+  const entries = [
+    { seatId: 'lena', answer: ' плотины' },
+    { seatId: 'misha', answer: 'TYPED-WRONG' },
+    { seatId: 'anya', answer: '' },
+    { seatId: 'gone', answer: 'TYPED-GONE' },
+  ];
+  const seats = [...SEATS, makeSeat('gone', 'Гость')];
+  const act = (from: GameState, ...actions: HostAction[]): GameState =>
+    actions.reduce(
+      (state, action) =>
+        reduce(state, action, {
+          content,
+          seatIds: seats.map(({ id }) => id),
+          now: 1000,
+          newId: () => 'ask-1',
+          entries,
+        }),
+      from
+    );
+  const viewsOf = (state: GameState) => {
+    const game = makeGame(state, { content });
+    return {
+      open: toPublicView(game, seats),
+      tv: toTvView(game, seats, [], entries),
+      remote: toRemoteView(game, seats, [], [], entries),
+    };
+  };
+  const asked = act(
+    { ...board, removed: ['gone'] },
+    { type: 'openCell', theme: 0, cell: 0 },
+    { type: 'showQuestion' }
+  );
+  const writing = act(asked, { type: 'openWriting' });
+  const closed = act(writing, { type: 'closeWriting' });
+  const confirmed = act(closed, { type: 'confirmWriting', correct: ['lena'] });
+
+  it('tells everybody when to type, and only how many have', () => {
+    expect(viewsOf(asked).open.question?.writing).toBeNull();
+    const { open, tv, remote } = viewsOf(writing);
+    expect(open.question).toMatchObject({
+      writing: { askId: 'ask-1', open: true },
+      right: [],
+      openingId: null,
+      mayPress: [],
+    });
+    expect([tv.wroteCount, remote.wroteCount]).toEqual([2, 2]);
+    expect(remote.answers).toEqual([]);
+  });
+
+  it('shows typed answers to nobody before the close, then to the remote', () => {
+    const before = viewsOf(writing);
+    const after = viewsOf(closed);
+    const hidden = [
+      before.open,
+      before.tv,
+      before.remote,
+      after.open,
+      after.tv,
+    ];
+    expect(JSON.stringify(hidden)).not.toMatch(/TYPED| плотины/);
+    expect(after.remote.answers).toEqual([
+      { seatId: 'misha', answer: 'TYPED-WRONG', matches: false },
+      { seatId: 'lena', answer: ' плотины', matches: true },
+      { seatId: 'anya', answer: '', matches: false },
+    ]);
+    expect(after.open.question?.writing?.open).toBe(false);
+  });
+
+  it('gives the TV the answers once confirmed, and the phones who was right', () => {
+    const { open, tv, remote } = viewsOf(confirmed);
+    expect(tv.written).toEqual([
+      { seatId: 'misha', answer: 'TYPED-WRONG', correct: false },
+      { seatId: 'lena', answer: ' плотины', correct: true },
+      { seatId: 'anya', answer: '', correct: false },
+    ]);
+    expect(tv.answer).toBe('Плотины');
+    expect(open.question?.right).toEqual(['lena']);
+    expect(JSON.stringify(open)).not.toContain('TYPED');
+    expect(remote).toMatchObject({ answers: [], wroteCount: 0 });
+  });
+
+  it('is described completely by the schemas', () => {
+    for (const state of [writing, closed, confirmed]) {
+      const { open, tv, remote } = viewsOf(state);
+      expect(PublicViewSchema.parse(open)).toEqual(open);
+      expect(TvViewSchema.parse(tv)).toEqual(tv);
+      expect(RemoteViewSchema.parse(remote)).toEqual(remote);
+    }
+  });
+});
+
 describe('cells that change their price, and rounds without minus', () => {
   const content = makePack(2);
   content.rounds[1].noMinus = true;
@@ -808,6 +909,8 @@ describe('toRemoteView', () => {
       giftPoints: null,
       receivers: [],
       targets: [],
+      wroteCount: 0,
+      answers: [],
     });
   });
 

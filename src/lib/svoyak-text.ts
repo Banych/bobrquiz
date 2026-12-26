@@ -76,6 +76,10 @@ const en = {
       name: 'Leaky Dam',
       rule: 'The price falls until somebody presses',
     },
+    all: {
+      name: 'Everyone Writes',
+      rule: 'Everybody types an answer, and a wrong one costs nothing',
+    },
     swap: {
       name: 'Beaver Swap',
       rule: 'A right answer may swap scores with another player',
@@ -495,6 +499,10 @@ const ru: SvoyakText = {
     melt: {
       name: 'Плотина течёт',
       rule: 'Цена падает, пока никто не нажал',
+    },
+    all: {
+      name: 'Пишут все',
+      rule: 'Каждый пишет свой ответ, за ошибку ничего не снимают',
     },
     swap: {
       name: 'Бобр-меняла',

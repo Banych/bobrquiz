@@ -45,6 +45,11 @@ const isSameQuestion = (a: PublicView, b: PublicView): boolean =>
     // These change their price while they are open
     (['cat', 'melt'].includes(a.question.special ?? '') && isSameCell(a, b)));
 
+/** The writing goes on, or has just been closed. */
+const isSameWriting = (a: PublicView, b: PublicView): boolean =>
+  a.question?.writing?.askId === b.question?.writing?.askId &&
+  b.question?.revealed === false;
+
 const isSameWinner = (a: PublicView, b: PublicView): boolean =>
   a.question?.winner?.seatId === b.question?.winner?.seatId;
 
@@ -78,6 +83,8 @@ export const tvWithPublic = (shown: TvView, next: PublicView): TvView => {
     answer: isRevealed ? shown.answer : null,
     answerLink: isRevealed ? shown.answerLink : null,
     clip: clipUntilAnswer(shown, next),
+    wroteCount: isSameWriting(shown.public, next) ? shown.wroteCount : 0,
+    written: isRevealed ? shown.written : [],
     loadAhead: shown.loadAhead,
   };
 };
@@ -104,6 +111,12 @@ export const remoteWithPublic = (
     receivers: same && next.question?.intro ? shown.receivers : [],
     targets:
       sameOpening && isSameWinner(shown.public, next) ? shown.targets : [],
+    wroteCount: isSameWriting(shown.public, next) ? shown.wroteCount : 0,
+    // An undo may have opened the writing again
+    answers:
+      isSameWriting(shown.public, next) && !next.question?.writing?.open
+        ? shown.answers
+        : [],
   };
 };
 

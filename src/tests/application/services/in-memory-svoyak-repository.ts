@@ -10,6 +10,7 @@ import type { Press } from '@domain/svoyak/buzzer';
 import { clipRefs } from '@domain/svoyak/clip';
 import type { PackContent } from '@domain/svoyak/pack';
 import { isGameFull, type GameState } from '@domain/svoyak/state';
+import type { Entry } from '@domain/svoyak/writing';
 
 type StoredGame = Omit<GameRecord, 'canUndo' | 'now'> & {
   kept: GameState[];
@@ -55,6 +56,7 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
   private clips: (ClipRecord & { ownerId: string; createdAt: number })[] = [];
   private seats: SeatRecord[] = [];
   private presses: (Press & { openingId: string })[] = [];
+  private entries: (Entry & { askId: string })[] = [];
   private lastId = 0;
 
   async createPack({
@@ -347,6 +349,25 @@ export class InMemorySvoyakRepository implements ISvoyakRepository {
   async listPresses(openingId: string) {
     this.calls.push('listPresses');
     return { presses: this.pressesOf(openingId), now: this.clock };
+  }
+
+  async saveAnswer({
+    gameId,
+    ...entry
+  }: Entry & { gameId: string; askId: string }) {
+    const writing = this.games.get(gameId)?.state.question?.writing;
+    if (!writing?.open || writing.askId !== entry.askId) return false;
+    const isOther = ({ askId, seatId }: Entry & { askId: string }) =>
+      askId !== entry.askId || seatId !== entry.seatId;
+    this.entries = [...this.entries.filter(isOther), entry];
+    return true;
+  }
+
+  async listEntries(askId: string) {
+    this.calls.push('listEntries');
+    return this.entries
+      .filter((entry) => entry.askId === askId)
+      .map(({ seatId, answer }) => ({ seatId, answer }));
   }
 
   private requireSeat(seatId: string): SeatRecord {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { z } from 'zod';
 import { IdSchema, SvoyakError } from '@application/dtos/svoyak.dto';
 import { getServices } from '@application/services/factories';
@@ -68,3 +69,14 @@ export const readBody = async <T>(
 /** Empty when missing, which no seat accepts. */
 export const seatToken = (request: Request): string =>
   request.headers.get('x-seat-token') ?? '';
+
+/**
+ * For a limit of one seat. Holds the token sent, so a wrong one uses up nothing
+ * of the seat's own.
+ */
+export const seatLimitKey = (
+  routeName: string,
+  seatId: string,
+  token: string
+): string =>
+  `${routeName}:${seatId}:${createHash('sha256').update(token).digest('hex')}`;
