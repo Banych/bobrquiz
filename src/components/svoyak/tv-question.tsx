@@ -8,7 +8,7 @@ import type {
 import { useMeltedPrice } from '@hooks/use-melted-price';
 import type { TvClips } from '@hooks/use-svoyak-tv-clips';
 import { cn } from '@/lib/utils';
-import { gainText } from '@lib/svoyak-board';
+import { changeText, gainText } from '@lib/svoyak-board';
 import type { SvoyakText } from '@lib/svoyak-text';
 import { isAnswerShown, type Show } from '@lib/svoyak-show';
 import { fitText } from '@lib/svoyak-tv-size';
@@ -81,6 +81,10 @@ export function TvQuestion({ view, show, clips, text }: TvQuestionProps) {
           answer={shown.answer ?? ''}
           gain={show.held?.gain ?? gift?.points ?? null}
           loss={robbed ? { name: robbed.name, points: -question.price } : null}
+          changes={question.changed.flatMap((change) => {
+            const name = seatOf(change.seatId)?.name;
+            return name ? [`${name} ${changeText(change)}`] : [];
+          })}
         />
       ) : (
         <>
@@ -371,6 +375,7 @@ function AnswerSlide({
   answer,
   gain,
   loss,
+  changes,
   text,
 }: {
   game: PublicView;
@@ -382,12 +387,15 @@ function AnswerSlide({
   gain: number | null;
   /** Of the player who was robbed. */
   loss: { name: string; points: number } | null;
+  /** Scores that were swapped or turned over, with their players. */
+  changes: string[];
   text: SvoyakText;
 }) {
   const points = [
     seat && gain ? `${seat.name} ${gainText(gain)}` : null,
     gain === 0 ? text.noPoints : null,
     loss && `${loss.name} ${gainText(loss.points)}`,
+    ...changes,
   ]
     .filter(Boolean)
     .join(' · ');

@@ -268,6 +268,7 @@ describe('toPublicView', () => {
       roundNumber: 1,
       roundCount: 2,
       noMinus: false,
+      surprises: 0,
       board: [],
       seats: [
         { id: 'misha', name: 'Миша', score: 0, tested: true, color: 0 },
@@ -334,6 +335,8 @@ describe('toPublicView', () => {
       leak: null,
       robbed: null,
       gift: null,
+      changed: [],
+      changedBy: null,
     });
   });
 
@@ -722,6 +725,72 @@ describe('cells that change their price, and rounds without minus', () => {
   });
 });
 
+describe('changed scores and random surprises', () => {
+  const act = (
+    content: PackContent,
+    from: GameState,
+    ...actions: (HostAction | SystemAction)[]
+  ): GameState =>
+    actions.reduce(
+      (state, action) =>
+        reduce(state, action, {
+          content,
+          seatIds: SEATS.map(({ id }) => id),
+          now: 1000,
+          newId: () => 'opening-1',
+        }),
+      from
+    );
+
+  it('tells the remote alone whose score may change, and all what did', () => {
+    const content = makePack(2);
+    content.rounds[0].themes[0].cells[0].type = 'swap';
+    const won = act(
+      content,
+      board,
+      { type: 'setScore', seatId: 'misha', score: 300 },
+      { type: 'openCell', theme: 0, cell: 0 },
+      { type: 'showQuestion' },
+      { type: 'openBuzzer' },
+      lenaWins('opening-1')
+    );
+    const remote = toRemoteView(makeGame(won, { content }), SEATS, [], []);
+    expect(remote.targets).toEqual(['misha']);
+    expect(remote.public.question?.changed).toEqual([]);
+    expect(remote.public).not.toHaveProperty('targets');
+    const over = act(content, won, { type: 'changeScores', seatId: 'misha' });
+    const view = toRemoteView(makeGame(over, { content }), SEATS, [], []);
+    expect(view.targets).toEqual([]);
+    expect(view.public.question?.changed).toEqual([
+      { seatId: 'lena', from: 0, to: 300 },
+      { seatId: 'misha', from: 300, to: 0 },
+    ]);
+    expect(view.public.question?.changedBy).toBe('lena');
+    expect(RemoteViewSchema.parse(view)).toEqual(view);
+  });
+
+  it('tells how many cells hide a surprise, but never which', () => {
+    const content = makePack(2);
+    content.rounds[0].surprises = 2;
+    const started = act(content, lobby, { type: 'start', chooser: 'misha' });
+    const keys = Object.keys(started.surprises ?? {});
+    expect(keys).toHaveLength(2);
+    const game = makeGame(started, { content });
+    const views = [
+      toPublicView(game, SEATS),
+      toTvView(game, SEATS, []),
+      toRemoteView(game, SEATS, [], []),
+    ];
+    expect(views[0]).toMatchObject({ surprises: 2 });
+    for (const view of views)
+      expect(JSON.stringify(view)).not.toMatch(
+        /cat|double|melt|thief|\d\.\d\.\d/
+      );
+    const waiting = makeGame(lobby, { content });
+    expect(toPublicView(waiting, SEATS).surprises).toBe(0);
+  });
+});
+
 describe('toRemoteView', () => {
   it('has no note when the cell has none', () => {
     const game = makeGame(question, { content: makePack(2) });
@@ -738,6 +807,7 @@ describe('toRemoteView', () => {
       hasAnswerLink: false,
       giftPoints: null,
       receivers: [],
+      targets: [],
     });
   });
 

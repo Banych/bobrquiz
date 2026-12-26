@@ -10,6 +10,7 @@ export const makeView = (over: Partial<PublicView> = {}): PublicView => ({
   roundNumber: 1,
   roundCount: 1,
   noMinus: false,
+  surprises: 0,
   board: [
     {
       theme: 'Бобры',
@@ -46,6 +47,8 @@ export const makeQuestion = (
   leak: null,
   robbed: null,
   gift: null,
+  changed: [],
+  changedBy: null,
   ...over,
 });
 

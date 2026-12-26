@@ -3,7 +3,7 @@ import type {
   PressResult,
   PublicView,
 } from '@application/dtos/svoyak.dto';
-import { gainText, rankSeats, scoreText } from './svoyak-board';
+import { changeText, gainText, rankSeats, scoreText } from './svoyak-board';
 import type { BuzzerClock } from './svoyak-buzzer-clock';
 import type { Moment } from './svoyak-moment';
 import { svoyakText } from './svoyak-text';
@@ -31,11 +31,12 @@ type Input = {
 };
 
 /** What the last moment brought this seat, in points. */
-export const gainOf = (moment: Moment | null, seatId: string): number =>
-  (moment?.kind === 'right' || moment?.kind === 'wrong') &&
-  moment.seatId === seatId
-    ? moment.to - moment.from
-    : 0;
+export const gainOf = (moment: Moment | null, seatId: string): number => {
+  if (moment?.kind !== 'right' && moment?.kind !== 'wrong') return 0;
+  // Changed scores are told as such: a swap may even bring less
+  const isChange = moment.kind === 'right' && moment.changed !== undefined;
+  return moment.seatId === seatId && !isChange ? moment.to - moment.from : 0;
+};
 
 export const isWrongIn = (moment: Moment | null, seatId: string): boolean =>
   moment?.kind === 'wrong' && moment.seatId === seatId;
@@ -125,6 +126,10 @@ function questionMessage(
     return say(special.name, name ? text.giftFor(name) : text.lookAtTv);
   }
   if (question.revealed) {
+    const own = question.changed.find((change) => change.seatId === seatId);
+    if (special && own) return say(special.name, changeText(own));
+    if (special && question.changedBy === seatId)
+      return say(text.right, special.name);
     if (question.robbed === seatId)
       return say(text.robbed, gainText(-question.price));
     if (gain > 0) return say(text.right, `+${gain}`);

@@ -204,6 +204,24 @@ describe('playMotion', () => {
     ]);
   });
 
+  it('counts the changed scores only', () => {
+    reduceMotion(false);
+    const lena = makeSeat('0');
+    const mishaScore = makeElement({ m: 'score' }, [], '−300');
+    const misha = makeElement({ seat: 'misha' }, [mishaScore]);
+    playMotion(asElement(makeElement({}, [lena.seat, misha])), {
+      kind: 'right',
+      seatId: 'lena',
+      from: 0,
+      to: 0,
+      changed: [{ seatId: 'misha', from: 300, to: -300 }],
+    });
+    expect([lena.number.textContent, mishaScore.textContent]).toEqual([
+      '0',
+      '300',
+    ]);
+  });
+
   it('survives a screen without the parts it moves', () => {
     reduceMotion(false);
     const root = asElement(makeElement());

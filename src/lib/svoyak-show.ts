@@ -1,7 +1,7 @@
 import type { PublicView, TvView } from '@application/dtos/svoyak.dto';
 import { momentBetween, type Moment } from './svoyak-moment';
 
-/** Whose colour fills the TV; `gain` once their answer was right. */
+/** Whose colour fills the TV; `gain` once their answer has brought points. */
 export type Held = { seatId: string; gain: number | null };
 
 /** What the TV knows beyond the current state of the game. */
@@ -20,7 +20,9 @@ const isSameAnswer = (before: PublicView, next: PublicView): boolean =>
   !!next.question?.revealed &&
   before.roundNumber === next.roundNumber &&
   before.question.theme === next.question.theme &&
-  before.question.price === next.question.price;
+  before.question.price === next.question.price &&
+  // Undone and judged again while the TV was away: null for a taken price
+  before.question.changedBy === next.question.changedBy;
 
 /** The view drops the winner when the answer shows; the TV keeps the colour. */
 const heldIn = (
@@ -32,7 +34,8 @@ const heldIn = (
   if (question?.winner) return { seatId: question.winner.seatId, gain: null };
   if (!question?.revealed) return null;
   if (moment?.kind === 'right') {
-    return { seatId: moment.seatId, gain: moment.to - moment.from };
+    const gain = moment.changed ? null : moment.to - moment.from;
+    return { seatId: moment.seatId, gain };
   }
   return show && !moment && isSameAnswer(show.latest, next) ? show.held : null;
 };

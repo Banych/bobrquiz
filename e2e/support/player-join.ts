@@ -1,5 +1,6 @@
 import type { Page, Response } from '@playwright/test';
 import type { TestQuiz } from './quiz-fixtures';
+import { untilInteractive } from './until-interactive';
 
 const isJoinRequest = (response: Response) =>
   response.url().endsWith('/api/session/join') &&
@@ -12,7 +13,9 @@ export async function submitJoinForm(
   playerName: string
 ): Promise<Response> {
   await page.goto('/join');
-  await page.getByRole('textbox', { name: /join code/i }).fill(joinCode);
+  const code = page.getByRole('textbox', { name: /join code/i });
+  await untilInteractive(code);
+  await code.fill(joinCode);
   await page.getByRole('textbox', { name: /your name/i }).fill(playerName);
   const [response] = await Promise.all([
     page.waitForResponse(isJoinRequest, { timeout: 30_000 }),

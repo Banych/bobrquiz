@@ -16,6 +16,7 @@ import { svoyakText, type SvoyakText } from '@lib/svoyak-text';
 import { ConfirmButton } from './confirm-button';
 import { KeyButton, LIGHT_FIELD } from './key-button';
 import { PackProblems } from './pack-problems';
+import { PackWarnings } from './pack-warnings';
 
 type PackPasteProps = {
   /** What is in the editor now. */
@@ -125,11 +126,14 @@ export function PackPaste({
         <>
           <PackProblems problems={read.problems} language={language} />
           {read.preview ? (
-            <Preview
-              content={read.preview}
-              problems={read.problems}
-              packs={packs}
-            />
+            <>
+              <PackWarnings content={read.preview} language={language} />
+              <Preview
+                content={read.preview}
+                problems={read.problems}
+                packs={packs}
+              />
+            </>
           ) : null}
         </>
       ) : null}

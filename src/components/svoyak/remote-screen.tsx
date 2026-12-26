@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   MAX_PRICE,
   type HostAction,
@@ -10,6 +10,7 @@ import {
   type PublicView,
   type RemoteView,
   type SeatChange,
+  type SpecialType,
 } from '@application/dtos/svoyak.dto';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -28,7 +29,12 @@ import { useWakeLock } from '@hooks/use-wake-lock';
 import { cn } from '@/lib/utils';
 import { requestCode } from '@lib/svoyak-api';
 import { gainText, randomCell, rankSeats, scoreText } from '@lib/svoyak-board';
-import { errorText, svoyakText, type SvoyakText } from '@lib/svoyak-text';
+import {
+  errorText,
+  roundRules,
+  svoyakText,
+  type SvoyakText,
+} from '@lib/svoyak-text';
 import { ConfirmButton } from './confirm-button';
 import { ALERT, KeyButton, SeatDot } from './key-button';
 import { LanguageSwitch } from './language-switch';
@@ -86,7 +92,10 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
   const run = async (action: HostAction) => {
     autoReturn.stop();
     const done = await act(from, action);
-    if (done && action.type === 'judge' && action.correct) {
+    const isRight =
+      action.type === 'changeScores' ||
+      (action.type === 'judge' && action.correct);
+    if (done && isRight) {
       autoReturn.start(from + 1);
     }
     return done;
@@ -113,12 +122,18 @@ export function RemoteScreen({ gameId, initialLanguage }: RemoteScreenProps) {
         />
       </header>
 
-      {game.noMinus && game.phase !== 'finished' ? (
-        <p>
-          <span className="font-black">{text.noMinus.name}. </span>
-          {text.noMinus.rule}
-        </p>
-      ) : null}
+      {game.phase === 'finished'
+        ? null
+        : roundRules(
+            // During a question it is too late to count the surprises
+            { ...game, surprises: game.question ? 0 : game.surprises },
+            text
+          ).map(({ name, rule }) => (
+            <p key={name}>
+              <span className="font-black">{name}. </span>
+              {rule}
+            </p>
+          ))}
 
       {game.phase === 'lobby' ? <Lobby {...controls} /> : null}
       {game.phase === 'board' ? <Board {...controls} /> : null}
@@ -577,6 +592,8 @@ function Question({
           </p>
           <JudgeButtons
             key={`${question.openingId} ${answering.id}`}
+            special={question.special}
+            targets={game.seats.filter(({ id }) => view.targets.includes(id))}
             text={text}
             busy={busy}
             run={run}
@@ -813,13 +830,66 @@ const useSettled = (): boolean => {
 };
 
 function JudgeButtons({
+  special,
+  targets,
+  ...controls
+}: Pick<Controls, 'text' | 'busy' | 'run'> & {
+  special: SpecialType | null;
+  targets: PublicSeat[];
+}) {
+  const [step, setStep] = useState<'judge' | 'choose' | 'judgeAgain'>('judge');
+  const { swapWith, flipWhose } = controls.text.remote;
+  if (step === 'choose')
+    return (
+      <ScoreKeys
+        // New names are new keys, which wait like the first ones
+        key={targets.map(({ id }) => id).join()}
+        title={special === 'swap' ? swapWith : flipWhose}
+        targets={targets}
+        onCancel={() => setStep('judgeAgain')}
+        {...controls}
+      />
+    );
+  // Even without anybody to name: the names come a little later than the winner
+  const mayChange = special === 'swap' || special === 'flip';
+  return (
+    <JudgeKeys
+      takesFocus={step === 'judgeAgain'}
+      onChoose={mayChange ? () => setStep('choose') : null}
+      {...controls}
+    />
+  );
+}
+
+/** Focuses keys that took the place of the one that was tapped. */
+const useFocusOnMount = (isWanted: boolean) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // A scroll would move the keys under the finger
+    if (isWanted) ref.current?.focus({ preventScroll: true });
+  }, [isWanted]);
+  return ref;
+};
+
+function JudgeKeys({
+  takesFocus,
+  onChoose,
   text,
   busy,
   run,
-}: Pick<Controls, 'text' | 'busy' | 'run'>) {
+}: Pick<Controls, 'text' | 'busy' | 'run'> & {
+  takesFocus: boolean;
+  /** What "Correct" does in a cell that may change scores. */
+  onChoose: (() => void) | null;
+}) {
   const isReady = useSettled();
+  const ref = useFocusOnMount(takesFocus);
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div
+      ref={ref}
+      tabIndex={-1}
+      className="grid grid-cols-2 gap-3 outline-none"
+    >
       <KeyButton
         tone="danger"
         disabled={busy || !isReady}
@@ -831,11 +901,78 @@ function JudgeButtons({
       <KeyButton
         tone="good"
         disabled={busy || !isReady}
-        onClick={() => void run({ type: 'judge', correct: true })}
+        onClick={onChoose ?? (() => void run({ type: 'judge', correct: true }))}
         className="h-24 text-2xl"
       >
         {text.remote.correct}
       </KeyButton>
+    </div>
+  );
+}
+
+/** After "Correct": the winner has named a player, or takes the price. */
+function ScoreKeys({
+  title,
+  targets,
+  onCancel,
+  text,
+  busy,
+  run,
+}: Pick<Controls, 'text' | 'busy' | 'run'> & {
+  title: string;
+  targets: PublicSeat[];
+  onCancel: () => void;
+}) {
+  // They appear under the finger that tapped "Correct"
+  const isDisabled = !useSettled() || busy;
+  const ref = useFocusOnMount(true);
+  return (
+    <div
+      ref={ref}
+      tabIndex={-1}
+      role="group"
+      aria-label={title}
+      className="space-y-3 outline-none"
+    >
+      {/* Above the names, which come later and would push it down */}
+      <div className="grid grid-cols-2 gap-3">
+        <KeyButton
+          tone="plain"
+          disabled={isDisabled}
+          onClick={onCancel}
+          className="h-16 text-lg"
+        >
+          {text.cancel}
+        </KeyButton>
+        <KeyButton
+          tone="good"
+          disabled={isDisabled}
+          onClick={() => void run({ type: 'judge', correct: true })}
+          className="h-16 text-lg"
+        >
+          {text.remote.takePrice}
+        </KeyButton>
+      </div>
+      <Section title={title}>
+        <div className="grid grid-cols-2 gap-3">
+          {targets.map((seat) => (
+            <KeyButton
+              key={seat.id}
+              seat={seat}
+              disabled={isDisabled}
+              onClick={() =>
+                void run({ type: 'changeScores', seatId: seat.id })
+              }
+              className="h-auto min-h-16 min-w-0 flex-col gap-0 py-2 break-words"
+            >
+              <span className="max-w-full min-w-0 break-words">
+                {seat.name}
+              </span>
+              <span className="tabular-nums">{scoreText(seat.score)}</span>
+            </KeyButton>
+          ))}
+        </div>
+      </Section>
     </div>
   );
 }

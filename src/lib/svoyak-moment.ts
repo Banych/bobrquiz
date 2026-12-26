@@ -1,6 +1,4 @@
-import type { PublicView } from '@application/dtos/svoyak.dto';
-
-type ScoreChange = { seatId: string; from: number; to: number };
+import type { PublicView, ScoreChange } from '@application/dtos/svoyak.dto';
 
 /** What has just happened on the TV, to be animated and heard. */
 export type Moment =
@@ -14,8 +12,15 @@ export type Moment =
     }
   | { kind: 'buzzer' }
   | { kind: 'press'; seatId: string }
-  /** `robbed` lost the points to the right answer. */
-  | ({ kind: 'right'; robbed?: ScoreChange } & ScoreChange)
+  /**
+   * `robbed` lost the points to the right answer; `changed` are the scores that
+   * it changed instead of bringing points.
+   */
+  | ({
+      kind: 'right';
+      robbed?: ScoreChange;
+      changed?: ScoreChange[];
+    } & ScoreChange)
   | ({ kind: 'wrong' } & ScoreChange)
   | ({ kind: 'gift' } & ScoreChange)
   | { kind: 'reveal' }
@@ -95,6 +100,12 @@ const inSameQuestion = (
   if (now.gift) {
     const score = now.gift.points === 0 ? null : change(now.gift.seatId);
     return score ? { kind: 'gift', ...score } : { kind: 'reveal' };
+  }
+
+  const { changed, changedBy } = now;
+  if (changed.length > 0) {
+    const score = changedBy && change(changedBy);
+    return score ? { kind: 'right', ...score, changed } : { kind: 'reveal' };
   }
 
   // The TV may have missed the press, but the chooser is who was right

@@ -143,8 +143,9 @@ English and Russian. Only «Бобр в мешке» is Vlad's wording; the othe
 - After a special question the seat that answered correctly chooses next; otherwise, and after
   Beaver's Gift and Everyone Writes, the chooser stays.
 
-Built on 2026-12-26: Double, Beaver Thief, Beaver's Gift, Beaver in a Bag, Leaky Dam and No Minus rounds. The
-rest still stop a pack as "cannot be played yet". Decided while building:
+Built on 2026-12-26: Double, Beaver Thief, Beaver's Gift, Beaver in a Bag, Leaky Dam, Beaver Swap, Upside
+Down, and rounds with No Minus or Random Surprises. Only Everyone Writes still stops a pack as "cannot be played
+yet". Decided while building:
 
 - "Show question" is a step of its own for Undo: one tap brings the surprise back.
 - The TV gets the question's text, and a clip starts, only after "Show question". A touch during the
@@ -161,6 +162,11 @@ rest still stop a pack as "cannot be played yet". Decided while building:
   price where it was, and a price never falls below 1.
 - No Minus: the rule fills the TV for 3.5 s before the board of the round, and stays in the board's heading. The
   phone says "Wrong, No Minus".
+- Beaver Swap and Upside Down: "Correct" opens the choice on the remote only, so "Cancel" there needs no Undo.
+  It offers only players whose score would change: no equal scores in a swap, no 0 to turn over. The winner
+  chooses next, whatever happened to their score.
+- Random Surprises: the TV and the remote tell only how many there are. More of them than
+  normal cells in a round is a mistake in the pack ("Too many").
 
 Details, all proposed:
 

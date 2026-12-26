@@ -3,7 +3,9 @@ import {
   describeProblem,
   meltedPrice,
   packProblems,
+  packWarnings,
   SPECIAL_TYPES,
+  type CellType,
   type PackCell,
   type PackProblem,
 } from '@domain/svoyak/pack';
@@ -32,7 +34,7 @@ describe('packProblems', () => {
     [{ question: '' }, { code: 'questionMissing' }],
     [{ question: '  ' }, { code: 'questionMissing' }],
     [{ answer: '' }, { code: 'answerMissing' }],
-    [{ type: 'swap' }, { code: 'notSupportedYet', detail: 'swap' }],
+    [{ type: 'all' }, { code: 'notSupportedYet', detail: 'all' }],
   ])('names the cell for %o', (cell, problem) => {
     expect(packProblems(packWith(cell))).toEqual([
       { place: { ...inTheme, cell: { index: 0, label: '300' } }, ...problem },
@@ -50,12 +52,10 @@ describe('packProblems', () => {
     expect(packProblems(packWith({ type }))).toEqual([])
   );
 
-  it.each(['all', 'swap', 'flip'] as const)(
-    'does not know yet how to play a %s cell',
-    (type) =>
-      expect(packProblems(packWith({ type }))).toEqual([
-        expect.objectContaining({ code: 'notSupportedYet', detail: type }),
-      ])
+  it.each(['all'] as const)('does not know yet how to play a %s cell', (type) =>
+    expect(packProblems(packWith({ type }))).toEqual([
+      expect.objectContaining({ code: 'notSupportedYet', detail: type }),
+    ])
   );
 
   it.each([0, -100, 10.5, 100_001])('refuses the price %d', (price) => {
@@ -68,13 +68,15 @@ describe('packProblems', () => {
     ]);
   });
 
-  it('lets a round have no minus, but no random surprises yet', () => {
+  it('lets a round have no minus, and a surprise in each normal cell', () => {
     const pack = makePack();
-    Object.assign(pack.rounds[0], { noMinus: true, surprises: 3 });
+    Object.assign(pack.rounds[0], { noMinus: true, surprises: 4 });
+    expect(packProblems(pack)).toEqual([]);
+    pack.rounds[0].themes[0].cells[0].type = 'double';
     expect(packProblems(pack)).toEqual([
-      { place: inRound, code: 'notSupportedYet', detail: 'surprises' },
+      { place: inRound, code: 'tooMany', detail: 'surprises', limit: 3 },
     ]);
-    Object.assign(pack.rounds[0], { noMinus: true, surprises: 0 });
+    pack.rounds[0].surprises = 0;
     expect(packProblems(pack)).toEqual([]);
   });
 
@@ -126,6 +128,33 @@ describe('packProblems', () => {
     const pack = makePack();
     pack.supergame = { themes: [{ name: 'Озёра', question: '', answer: '' }] };
     expect(packProblems(pack)).toEqual([]);
+  });
+});
+
+describe('packWarnings', () => {
+  const withTypes = (rounds: number, ...at: [number, number, CellType][]) => {
+    const pack = makePack(rounds);
+    for (const [round, cell, type] of at)
+      pack.rounds[round].themes[0].cells[cell].type = type;
+    return packWarnings(pack).map(({ place, code, special }) =>
+      [place.round?.index, place.cell?.label, special, code].join(' ')
+    );
+  };
+
+  it('has none for one of each before the last round, or for other cells', () => {
+    expect(withTypes(2, [0, 0, 'swap'], [0, 1, 'flip'])).toEqual([]);
+    expect(withTypes(1, [0, 0, 'double'], [0, 1, 'double'])).toEqual([]);
+    expect(packWarnings({ title: 'Empty', rounds: [] })).toEqual([]);
+  });
+
+  it('names the second one of a kind, and any in the last round', () => {
+    expect(withTypes(3, [0, 0, 'swap'], [1, 1, 'swap'])).toEqual([
+      '1 200 swap repeated',
+    ]);
+    expect(withTypes(2, [0, 0, 'flip'], [1, 0, 'flip'])).toEqual([
+      '1 100 flip repeated',
+      '1 100 flip inLastRound',
+    ]);
   });
 });
 

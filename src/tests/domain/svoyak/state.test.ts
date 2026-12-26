@@ -6,11 +6,12 @@ import {
   receiversOf,
   reduce,
   slowedSeat,
+  targetsOf,
   type GameState,
   type HostAction,
   type SystemAction,
 } from '@domain/svoyak/state';
-import type { PackCell } from '@domain/svoyak/pack';
+import { RANDOM_TYPES, type PackCell } from '@domain/svoyak/pack';
 import { makePack } from './fixtures';
 
 type Action = HostAction | SystemAction;
@@ -851,6 +852,95 @@ describe('special cells', () => {
     });
   });
 
+  describe('the swap and the turned score', () => {
+    const cells = [{ type: 'swap' as const }, { type: 'flip' as const }];
+    const change = (seatId: string): Action => ({
+      type: 'changeScores',
+      seatId,
+    });
+    /** b has won the press; a has 300, b −100 and c 0. */
+    const wonIn = (cell: number, ...actions: Action[]) =>
+      playSpecial(cells, [
+        start('a'),
+        score('a', 300),
+        score('b', -100),
+        open(0, cell),
+        showQuestion,
+        openBuzzer,
+        won('b'),
+        ...actions,
+      ]);
+    const ids = ['a', 'b', 'c'];
+
+    it('a swap gives each the other’s score, and no price', () => {
+      const state = wonIn(0, change('a'));
+      expect(state.scores).toEqual({ a: -100, b: 300, c: 0 });
+      expect(state).toMatchObject({ chooser: 'b', lastCorrect: 'b' });
+      expect(state.question).toMatchObject({
+        revealed: true,
+        winner: null,
+        changedBy: 'b',
+        changed: [
+          { seatId: 'b', from: -100, to: 300 },
+          { seatId: 'a', from: 300, to: -100 },
+        ],
+      });
+    });
+
+    it.each([
+      ['a', { a: -300, b: -100, c: 0 }],
+      ['b', { a: 300, b: 100, c: 0 }],
+    ])('turns over the score of %s only', (seatId, scores) => {
+      const state = wonIn(1, change(seatId));
+      expect(state.scores).toEqual(scores);
+      expect(state.chooser).toBe('b');
+      expect(state.question?.changed).toHaveLength(1);
+    });
+
+    it.each([0, 1])('may bring the price instead: cell %i', (cell) => {
+      const price = (cell + 1) * 100;
+      const state = wonIn(cell, judge(true));
+      expect(state.scores).toEqual({ a: 300, b: price - 100, c: 0 });
+      expect(state.question).not.toHaveProperty('changed');
+    });
+
+    it.each([0, 1])('costs the price when wrong: cell %i', (cell) => {
+      const price = (cell + 1) * 100;
+      const state = wonIn(cell, judge(false));
+      expect(state.scores).toEqual({ a: 300, b: -100 - price, c: 0 });
+      expect(state.question?.opening?.id).toBe('o2');
+    });
+
+    it('offers only players whose score would change', () => {
+      expect(targetsOf(wonIn(0), ids)).toEqual(['a', 'c']);
+      expect(targetsOf(wonIn(1), ids)).toEqual(['a', 'b']);
+      expect(targetsOf(wonIn(0, score('c', -100)), ids)).toEqual(['a']);
+      expect(targetsOf(wonIn(0, remove('a')), ids)).toEqual(['c']);
+      expect(targetsOf(wonIn(0, change('a')), ids)).toEqual([]);
+      expect(targetsOf(play([...open100, won('b')]), ids)).toEqual([]);
+    });
+
+    it.each<[string, () => GameState, SvoyakErrorCode]>([
+      ['with themselves', () => wonIn(0, change('b')), 'notNow'],
+      ['a score of 0', () => wonIn(1, change('c')), 'notNow'],
+      [
+        'a removed player',
+        () => wonIn(0, remove('a'), change('a')),
+        'notFound',
+      ],
+      ['an unknown player', () => wonIn(0, change('x')), 'notFound'],
+      ['twice', () => wonIn(0, change('a'), change('a')), 'notNow'],
+      ['after wrong', () => wonIn(0, judge(false), change('a')), 'notNow'],
+      [
+        'in a normal cell',
+        () => play([...open100, won('b'), score('a', 300), change('a')]),
+        'notNow',
+      ],
+    ])('refuses to change scores: %s', (_, act, code) => {
+      expect(act).toThrow(expect.objectContaining({ code }));
+    });
+  });
+
   describe('the leaky dam', () => {
     const cells = [{ price: 500, type: 'melt' as const }];
     const pressed = (seatId: string, reactionMs: number, openingId = 'o1') =>
@@ -1013,5 +1103,75 @@ describe('a round without minus', () => {
       judge(false),
     ]);
     expect(state.scores.b).toBe(-100);
+  });
+});
+
+describe('random surprises', () => {
+  const contentWith = (...surprises: (number | undefined)[]) => {
+    const content = makePack(surprises.length);
+    surprises.forEach((count, round) =>
+      Object.assign(content.rounds[round], { surprises: count })
+    );
+    return content;
+  };
+  const startWith = (
+    content: ReturnType<typeof makePack>,
+    random?: () => number
+  ) => reduce(initialState, start('a'), { ...makeContext(), content, random });
+
+  it('are drawn at the start for every round, as many as it asks for', () => {
+    const { surprises = {} } = startWith(contentWith(2, undefined, 4));
+    const rounds = Object.keys(surprises).map((key) => key.split('.')[0]);
+    expect(rounds.sort()).toEqual(['0', '0', '2', '2', '2', '2']);
+    for (const type of Object.values(surprises))
+      expect(RANDOM_TYPES).toContain(type);
+  });
+
+  it('are never a gift, or a cell that changes scores', () => {
+    expect(RANDOM_TYPES).toEqual(['cat', 'double', 'melt', 'thief']);
+  });
+
+  it('take normal cells only', () => {
+    const content = contentWith(3);
+    content.rounds[0].themes[0].cells[0].type = 'flip';
+    for (const random of [() => 0, () => 0.999]) {
+      const { surprises } = startWith(content, random);
+      expect(Object.keys(surprises ?? {}).sort()).toEqual([
+        '0.0.1',
+        '0.1.0',
+        '0.1.1',
+      ]);
+    }
+  });
+
+  it('are drawn anew by each start, in another cell and of another type', () => {
+    const [first, last] = [() => 0, () => 0.999].map((random) =>
+      startWith(contentWith(1), random)
+    );
+    expect(first.surprises).toEqual({ '0.0.0': 'cat' });
+    expect(last.surprises).toEqual({ '0.1.1': 'thief' });
+    expect(initialState).not.toHaveProperty('surprises');
+  });
+
+  it('open as special cells, in their own round only', () => {
+    const ctx = { ...makeContext(), content: contentWith(0, 1) };
+    const at = (...actions: Action[]) =>
+      actions.reduce<GameState>((state, action) => reduce(state, action, ctx), {
+        ...startWith(ctx.content),
+        surprises: { '1.0.0': 'double' },
+      });
+    expect(at(open(0, 0)).question).not.toHaveProperty('special');
+    const second = at({ type: 'endRound' }, { type: 'nextRound' }, open(0, 0));
+    expect(second.question).toMatchObject({
+      special: 'double',
+      intro: true,
+      price: 200,
+    });
+  });
+
+  it('leave the state as it was without any', () => {
+    expect(startWith(contentWith(0, undefined))).not.toHaveProperty(
+      'surprises'
+    );
   });
 });

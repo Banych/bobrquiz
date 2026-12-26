@@ -203,11 +203,15 @@ browser and server Realtime clients. Spec and plan:
 - Special cells: `SPECIAL_TYPES` in `domain/svoyak/pack.ts` lists the playable ones. Opening one sets
   `special` and `intro` on `state.question`; the screens learn the kind from there, never from the pack.
   `showQuestion` ends the surprise and starts the clip. On screen: `SpecialSlide` in `tv-question.tsx`,
-  `special-icon.tsx`, `GiftKeys` and `GiveKeys` in `remote-screen.tsx`, `pack-type-box.tsx` in the editor.
+  `special-icon.tsx`, `GiftKeys`, `GiveKeys` and `ScoreKeys` in `remote-screen.tsx`, `pack-type-box.tsx` in the editor.
   A `cat` question has `answerer` instead of a `winner` (a winner would pause its clip). A `melt` price is
   fixed at each press; between presses the screens count it down in `hooks/use-melted-price.ts` (`lib/svoyak-leak.ts`). A round's
   `noMinus` is `isNoMinus` in `state.ts`; a wrong answer there changes no score, so `svoyak-moment.ts` tells it
-  from who may still press.
+  from who may still press. A right answer to `swap` or `flip` is `judge` (the price) or `changeScores` (somebody's
+  score, from `targetsOf`); `question.changed` then holds every score it changed, and there is no gain to show.
+- Random surprises: `start` draws them for all rounds into `state.surprises`, and `openCell` asks there before the
+  pack. No view holds that field, only how many a round has. Both round rules reach the screens through `roundRules`
+  in `svoyak-text.ts`. `packWarnings` in `pack.ts` is advice in the editor (`pack-warnings.tsx`) and never stops a game.
 - Warm-up: a question whose `cell` is null, opened from the lobby. Ask `isBeforeStart`, not
   `phase === 'lobby'`, whether the game has started.
 - Views: `application/mappers/svoyak-views.ts` decides what each screen may know. The public view is

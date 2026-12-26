@@ -29,6 +29,7 @@ const view: PublicView = {
   roundNumber: 1,
   roundCount: 1,
   noMinus: false,
+  surprises: 0,
   board: [],
   seats: [],
   chooser: null,

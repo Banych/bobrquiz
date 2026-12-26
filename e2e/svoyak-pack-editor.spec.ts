@@ -167,6 +167,32 @@ test('a round without minus and a question from the bag are saved', async ({
   await expect(button(page, 'New game')).toBeEnabled();
 });
 
+test('random surprises fit the round, and a late swap only warns', async ({
+  page,
+}) => {
+  await pasteBox(page).fill(packOf(FIRST));
+  await button(page, 'Put it into the editor').click();
+  await button(page, 'Beavers, 100').click();
+  const warning = page.getByText(/in the last round it may decide the game/);
+  await expect(warning).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Kind of question' }).click();
+  await page.getByRole('option', { name: 'Beaver Swap' }).click();
+  await expect(warning).toBeVisible();
+
+  const surprises = page.getByLabel(/^Random Surprises/);
+  const tooMany = page.getByText(/surprises.*at most|at most.*surprises/i);
+  await surprises.fill('99');
+  await expect(tooMany.first()).toBeVisible();
+  await surprises.fill('');
+  await expect(tooMany).toHaveCount(0);
+
+  await saveNew(page);
+  await page.reload();
+  await untilInteractive(button(page, 'Beavers, 100, Beaver Swap'));
+  await expect(warning).toBeVisible();
+  await expect(button(page, 'New game')).toBeEnabled();
+});
+
 const MELODY = 'e2e/fixtures/melody.mp3';
 /** The server asks storage about the file, and a dev server compiles first. */
 const SLOW = { timeout: 20_000 };

@@ -587,6 +587,165 @@ test('a question from the bag, a leaking price and a round without minus', async
   for (const phone of [ann, bob]) await phone.context().close();
 });
 
+test('a swap, a turned score and random surprises', async ({
+  browser,
+  context,
+  page: remote,
+}) => {
+  test.setTimeout(240_000);
+
+  const ask = (price: number, type?: string) => ({
+    price,
+    type,
+    question: `Question for ${price}`,
+    answer: `Answer for ${price}`,
+  });
+  const beavers = [ask(100, 'swap'), ask(200, 'flip'), ask(500)];
+  const rounds = [
+    { name: 'Round 1', themes: [{ name: 'Beavers', cells: beavers }] },
+    {
+      name: 'Round 2',
+      surprises: 2,
+      themes: [{ name: 'Lakes', cells: [ask(200), ask(300)] }],
+    },
+  ];
+  const { request } = remote;
+  const saved = await request.post('/api/svoyak/packs', {
+    data: { json: JSON.stringify({ title: 'E2E swap', rounds }) },
+  });
+  expect(saved.status(), await saved.text()).toBe(200);
+  packId = ((await saved.json()) as { packId: string }).packId;
+  const created = await request.post('/api/svoyak/games', {
+    data: { packId, tvLanguage: 'en' },
+  });
+  expect(created.status(), await created.text()).toBe(200);
+  const { gameId } = (await created.json()) as { gameId: string };
+
+  const tv = await context.newPage();
+  await recordShow(tv);
+  await tv.goto(`/host/svoyak/${gameId}/tv`);
+  await untilInteractive(button(tv, 'Start the show'));
+  await button(tv, 'Start the show').click();
+  const code = await tv.getByRole('heading', { level: 1 }).innerText();
+  await remote.goto(`/host/svoyak/${gameId}/remote`);
+  const ann = await openPhone(browser, code, 'Ann', 'en-US');
+  const bob = await openPhone(browser, code, 'Bob', 'ru-RU');
+  await remote.getByRole('combobox', { name: 'Who chooses' }).click();
+  await remote.getByRole('option', { name: 'Ann' }).click();
+  await button(remote, 'Start the game').click();
+  await expect(tv.getByText('Ann chooses')).toBeVisible();
+
+  const special = slide(tv, 'special');
+  const question = slide(tv, 'question');
+  const answer = slide(tv, 'answer-slide');
+  const winner = tv.getByTestId('svoyak-winner');
+  const press = async (phone: Page, name: string) => {
+    await expect(roundKey(phone)).toHaveText(name === 'Bob' ? 'Жми' : 'Press');
+    await area(phone).click();
+    await expect(winner).toHaveText(name);
+  };
+
+  // A normal one first: a right answer there asks for nobody's name
+  await button(remote, 'Beavers, 500').click();
+  await button(remote, 'Open buzzer').click();
+  await press(ann, 'Ann');
+  await button(remote, 'Correct').click();
+  await button(remote, 'Stay').click();
+  await expect(scoreOn(answer, 'Ann')).toHaveText('500');
+  await button(remote, 'Back to the board').click();
+
+  // The swap: wrong costs the price as usual
+  await button(remote, 'Beavers, 100').click();
+  await expect(special).toContainText('Beaver Swap');
+  await button(remote, 'Show question').click();
+  await button(remote, 'Open buzzer').click();
+  await press(bob, 'Bob');
+  await button(remote, 'Wrong').click();
+  await expect(scoreOn(question, 'Bob')).toHaveText('−100');
+  await button(remote, 'Undo').click();
+  await expect(winner).toHaveText('Bob');
+  // Right: the price, or the score of another; and the host may think again
+  await button(remote, 'Correct').click();
+  await expect(remote.getByText('Swap scores with whom?')).toBeVisible();
+  await expect(button(remote, 'Bob 0')).toHaveCount(0);
+  await button(remote, 'Cancel').click();
+  await expect(button(remote, 'Wrong')).toBeVisible();
+  await button(remote, 'Correct').click();
+  await button(remote, 'Take the price').click();
+  await button(remote, 'Stay').click();
+  await expect(answer).toContainText('Bob +100');
+  await button(remote, 'Undo').click();
+  await expect(winner).toHaveText('Bob');
+  await button(remote, 'Correct').click();
+  await button(remote, 'Ann 500').click();
+  await button(remote, 'Stay').click();
+  await expect(answer).toContainText('Bob 0 → 500 · Ann 500 → 0');
+  await expect(scoreOn(answer, 'Bob')).toHaveText('500');
+  await expect(scoreOn(answer, 'Ann')).toHaveText('0');
+  await expect(area(ann)).toContainText('500 → 0');
+  await expect(area(bob)).toContainText('0 → 500');
+  await button(remote, 'Undo').click();
+  await expect(winner).toHaveText('Bob');
+  await button(remote, 'Correct').click();
+  await button(remote, 'Ann 500').click();
+  await button(remote, 'Stay').click();
+  await expect(scoreOn(answer, 'Bob')).toHaveText('500');
+  await button(remote, 'Back to the board').click();
+  await expect(tv.getByText('Bob chooses')).toBeVisible();
+
+  // Upside down: Ann has nothing to turn over, so only Bob is offered
+  await button(remote, 'Beavers, 200').click();
+  await expect(special).toContainText('Upside Down');
+  await button(remote, 'Show question').click();
+  await button(remote, 'Open buzzer').click();
+  await press(ann, 'Ann');
+  await button(remote, 'Wrong').click();
+  await expect(scoreOn(question, 'Ann')).toHaveText('−200');
+  await button(remote, 'Undo').click();
+  await expect(winner).toHaveText('Ann');
+  await button(remote, 'Correct').click();
+  await expect(remote.getByText('Whose score to turn over?')).toBeVisible();
+  await expect(button(remote, 'Ann 0')).toHaveCount(0);
+  await button(remote, 'Bob 500').click();
+  await button(remote, 'Stay').click();
+  await expect(answer).toContainText('Bob 500 → −500');
+  await expect(scoreOn(answer, 'Bob')).toHaveText('−500');
+  await expect(area(bob)).toContainText('500 → −500');
+  await expect(area(ann)).toContainText('Correct');
+  await button(remote, 'Undo').click();
+  await expect(winner).toHaveText('Ann');
+  await button(remote, 'Correct').click();
+  await button(remote, 'Bob 500').click();
+  await button(remote, 'Stay').click();
+  await expect(scoreOn(answer, 'Bob')).toHaveText('−500');
+  await button(remote, 'Back to the board').click();
+
+  // Random surprises: how many is told, and each cell is one
+  await button(remote, 'Next round').click();
+  await expect(slide(tv, 'rules')).toContainText(
+    'Questions with a surprise: 2'
+  );
+  await expect(
+    tv.getByText('Round 2 of 2 · Surprises: 2').first()
+  ).toBeVisible();
+  for (const price of [200, 300]) {
+    const key = button(remote, `Lakes, ${price}`);
+    await key.click();
+    await expect(special).toContainText(
+      /Beaver in a Bag|Double|Leaky Dam|Beaver Thief/
+    );
+    // The same one after an undo
+    const kind = await special.innerText();
+    await button(remote, 'Undo').click();
+    await key.click();
+    await expect(special).toBeVisible();
+    expect(await special.innerText()).toBe(kind);
+    await button(remote, 'Undo').click();
+  }
+
+  for (const phone of [ann, bob]) await phone.context().close();
+});
+
 /** Uploads a fixture as the pack editor does, and answers the clip's id. */
 const addClip = async (
   { request }: Page,

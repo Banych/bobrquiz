@@ -45,6 +45,9 @@ const isSameQuestion = (a: PublicView, b: PublicView): boolean =>
     // These change their price while they are open
     (['cat', 'melt'].includes(a.question.special ?? '') && isSameCell(a, b)));
 
+const isSameWinner = (a: PublicView, b: PublicView): boolean =>
+  a.question?.winner?.seatId === b.question?.winner?.seatId;
+
 /** Whose clip is open changes with the answer; a refetch brings the new one. */
 const keptClip = (
   shown: TvView | RemoteView,
@@ -99,6 +102,8 @@ export const remoteWithPublic = (
     hasAnswerLink: same && shown.hasAnswerLink,
     giftPoints: same ? shown.giftPoints : null,
     receivers: same && next.question?.intro ? shown.receivers : [],
+    targets:
+      sameOpening && isSameWinner(shown.public, next) ? shown.targets : [],
   };
 };
 

@@ -77,6 +77,37 @@ describe('nextShow', () => {
     expect(corrected.held).toEqual(show.held);
   });
 
+  it('keeps the colour, but no gain, when scores were swapped', () => {
+    const swapped = makeQuestionView(
+      {
+        revealed: true,
+        changed: [
+          { seatId: 'lena', from: 100, to: 0 },
+          { seatId: 'misha', from: 0, to: 100 },
+        ],
+        changedBy: 'lena',
+      },
+      { version: 4, chooser: 'lena', seats: scored(0) }
+    );
+    expect(play(open, pressed, swapped).held).toEqual({
+      seatId: 'lena',
+      gain: null,
+    });
+    // The price was taken, undone and swapped while the TV was away
+    const late = nextShow(play(open, pressed, right), {
+      ...swapped,
+      version: 7,
+    });
+    expect(late.held).toBeNull();
+    // Or somebody else was right after all
+    const { question } = swapped;
+    const other = question && { ...question, changedBy: 'misha' };
+    const shown = play(open, pressed, swapped);
+    expect(
+      nextShow(shown, { ...swapped, version: 9, question: other }).held
+    ).toBeNull();
+  });
+
   it('drops the colour after a wrong answer', () => {
     const show = play(open, pressed, wrong);
     expect(show.moment?.kind).toBe('wrong');

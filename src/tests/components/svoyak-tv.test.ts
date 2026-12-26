@@ -106,6 +106,18 @@ describe('the TV', () => {
     expect(layer(render([lobby, usual]), 'rules')).toBeUndefined();
   });
 
+  it('shows both rules of a round, one after the other', () => {
+    const lobby = makeView({ phase: 'lobby' });
+    const next = makeView({ version: 2, noMinus: true, surprises: 3 });
+    const html = render([lobby, next], null, 'ru');
+    expect(html).toContain('Раунд 1 из 1 · Без минуса · Сюрпризы: 3');
+    expect(count(html, 'Вопросов с сюрпризом: 3')).toBe(2);
+    const alone = render([lobby, makeView({ version: 2, surprises: 1 })]);
+    expect(layer(alone, 'rules')).toBeDefined();
+    expect(alone).toContain('Questions with a surprise: 1');
+    expect(alone).not.toContain('No Minus');
+  });
+
   it('gives a long list of players the place of the small QR', () => {
     const html = render([makeView({ seats: crowd(30) })]);
     expect(count(html, 'data-m="rank"')).toBe(30);
@@ -309,6 +321,27 @@ describe('the TV', () => {
       const reloaded = render([over], 'Плотины');
       expect(reloaded).toContain('Плотины');
       expect(reloaded).not.toContain('Миша −200');
+    });
+
+    it('shows the changed scores in the place of points', () => {
+      const swap = { special: 'swap' as const };
+      const asked = makeQuestionView({ ...swap, openingId: 'o1' });
+      const won = { ...pressed, question: { ...pressed.question!, ...swap } };
+      const changed = [
+        { seatId: 'lena', from: 100, to: -300 },
+        { seatId: 'misha', from: -300, to: 100 },
+      ];
+      const over = makeQuestionView(
+        { ...swap, revealed: true, changed, changedBy: 'lena' },
+        { version: 4, chooser: 'lena', seats: lenaAt(-300) }
+      );
+      const line = 'Лена 100 → −300 · Миша −300 → 100';
+      const html = render([asked, won, over], 'Плотины');
+      expect(html).toContain(line);
+      expect(html).not.toContain('Лена −400');
+      expect(layer(html, 'answer-slide')).toContain(LENA);
+      // Also on a TV that was loaded again
+      expect(render([over], 'Плотины')).toContain(line);
     });
 
     it('names who got the question from the bag, with no colour over it', () => {

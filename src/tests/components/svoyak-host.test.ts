@@ -49,6 +49,7 @@ const remote = (
     hasAnswerLink: false,
     giftPoints: null,
     receivers: [],
+    targets: [],
     ...over,
   } satisfies RemoteView;
   return renderToStaticMarkup(
@@ -111,6 +112,14 @@ describe('the remote', () => {
       new RegExp(`<p style="--pc:${LENA}"[^>]*>Отвечает Лена</p>`)
     );
     expect(html).toContain('Плотины');
+  });
+
+  it('says how many questions of this round hide a surprise', () => {
+    expect(remote(makeView({ surprises: 3 }))).toContain(
+      'Questions with a surprise: 3'
+    );
+    for (const view of [makeView(), makeQuestionView({}, { surprises: 3 })])
+      expect(remote(view)).not.toContain('Questions with a surprise');
   });
 
   it('says that wrong answers cost nothing in this round', () => {
@@ -322,6 +331,28 @@ describe('the light screens', () => {
       })
     );
     expect(html).toContain('aria-label="Beavers, 100, Beaver Thief"');
+  });
+
+  it('ask how many surprises a round has, and warn of a late swap', () => {
+    const cells = [{ ...cell, type: 'swap' as const }, cell];
+    const round = { name: 'Round 1', themes: [{ name: 'Beavers', cells }] };
+    const editorOf = (rounds: PackContent['rounds']) =>
+      renderToStaticMarkup(
+        createElement(PackEditor, {
+          packId: 'p',
+          savedContent: { ...pack, rounds },
+          savedClips: { clips: [], usedBytes: 0 },
+          initialLanguage: 'en',
+        })
+      );
+    const late = editorOf([{ ...round, surprises: 1 }]);
+    expect(late).toMatch(
+      /<label[^>]*><input[^>]*value="1"[^>]*\/><span>Random Surprises/
+    );
+    const warning = 'Beaver Swap: in the last round it may decide the game';
+    expect(late).toContain(warning);
+    const last = { ...round, themes: [{ name: 'Lakes', cells: [cell] }] };
+    expect(editorOf([round, last])).not.toContain(warning);
   });
 
   it.each([

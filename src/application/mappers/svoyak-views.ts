@@ -20,6 +20,7 @@ import {
   receiversOf,
   scoreOf,
   slowedSeat,
+  targetsOf,
 } from '@domain/svoyak/state';
 
 const activeSeats = ({ state }: GameRecord, seats: SeatRecord[]) =>
@@ -95,6 +96,8 @@ const toPublicQuestion = (
     leak: melt ? { full: melt.full, ms: melt.ms, openMs } : null,
     robbed: question.robbed ?? null,
     gift: question.gift ?? null,
+    changed: question.changed ?? [],
+    changedBy: question.changedBy ?? null,
   };
 };
 
@@ -118,6 +121,9 @@ export const toPublicView = (
     roundNumber: state.round + 1,
     roundCount: content.rounds.length,
     noMinus: isNoMinus(state, content),
+    surprises: isBeforeStart(state)
+      ? 0
+      : (content.rounds[state.round]?.surprises ?? 0),
     board: toPublicBoard(game),
     seats: activeSeats(game, seats).map(({ id, name, tested }) => ({
       id,
@@ -158,6 +164,7 @@ export const toRemoteView = (
 ): RemoteView => {
   const cell = openCell(game);
   const { removed, question } = game.state;
+  const seatIds = seats.map(({ id }) => id);
   // A removed seat's press doesn't count when the winner is picked either
   const counted = presses.filter(({ seatId }) => !removed.includes(seatId));
   return {
@@ -182,9 +189,7 @@ export const toRemoteView = (
     clip: toOpenClip(game, clips),
     hasAnswerLink: linkOf(cell) !== null,
     giftPoints: cell && question?.special === 'bonus' ? giftPoints(cell) : null,
-    receivers: receiversOf(
-      game.state,
-      seats.map(({ id }) => id)
-    ),
+    receivers: receiversOf(game.state, seatIds),
+    targets: targetsOf(game.state, seatIds),
   };
 };
