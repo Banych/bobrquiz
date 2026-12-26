@@ -335,6 +335,31 @@ const cases: Case[] = [
     canTouch: false,
   },
   {
+    name: 'a score that was changed, also when it fell',
+    view: makeQuestionView({
+      special: 'swap',
+      revealed: true,
+      changed: [
+        { seatId: 'lena', from: -300, to: 500 },
+        { seatId: 'misha', from: 500, to: -300 },
+      ],
+    }),
+    en: ['Beaver Swap', '500 → −300'],
+    ru: ['Бобр-меняла', '500 → −300'],
+    canTouch: false,
+  },
+  {
+    name: 'the one who turned another score over',
+    view: makeQuestionView({
+      special: 'flip',
+      revealed: true,
+      changed: [{ seatId: 'lena', from: 300, to: -300 }],
+    }),
+    en: ['Correct', 'Upside Down'],
+    ru: ['Верно', 'Вверх дном'],
+    canTouch: false,
+  },
+  {
     name: 'a question from the bag, for the one who gives it',
     view: makeQuestionView({ special: 'cat', intro: true }),
     en: ['Beaver in a Bag', 'Say who gets the question'],
@@ -493,6 +518,12 @@ describe('gainOf', () => {
   it('is what a judged answer brought this seat', () => {
     expect(gainOf({ kind: 'right', ...score }, 'misha')).toBe(200);
     expect(gainOf({ kind: 'wrong', ...score, to: -100 }, 'misha')).toBe(-200);
+  });
+
+  it('is nothing for a swap, also when it brought less', () => {
+    const lost = { seatId: 'misha', from: 300, to: -100 };
+    const swap = { kind: 'right' as const, ...lost, changed: [lost] };
+    expect(gainOf(swap, 'misha')).toBe(0);
   });
 
   it('is nothing for the others, and at any other moment', () => {

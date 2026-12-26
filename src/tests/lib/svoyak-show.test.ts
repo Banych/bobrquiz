@@ -77,6 +77,23 @@ describe('nextShow', () => {
     expect(corrected.held).toEqual(show.held);
   });
 
+  it('keeps the colour, but no gain, when scores were swapped', () => {
+    const swapped = makeQuestionView(
+      {
+        revealed: true,
+        changed: [
+          { seatId: 'lena', from: 100, to: 0 },
+          { seatId: 'misha', from: 0, to: 100 },
+        ],
+      },
+      { version: 4, chooser: 'lena', seats: scored(0) }
+    );
+    expect(play(open, pressed, swapped).held).toEqual({
+      seatId: 'lena',
+      gain: null,
+    });
+  });
+
   it('drops the colour after a wrong answer', () => {
     const show = play(open, pressed, wrong);
     expect(show.moment?.kind).toBe('wrong');

@@ -19,13 +19,26 @@ export const SPECIAL_TYPES = [
   'bonus',
   'cat',
   'double',
+  'flip',
   'melt',
+  'swap',
   'thief',
 ] as const satisfies readonly CellType[];
 export type SpecialType = (typeof SPECIAL_TYPES)[number];
 
 export const specialOf = (type: CellType): SpecialType | null =>
   SPECIAL_TYPES.find((special) => special === type) ?? null;
+
+/** A right answer to them may change scores instead of bringing the price. */
+export const SCORE_CHANGERS: readonly CellType[] = ['flip', 'swap'];
+
+/**
+ * What a random surprise may be: a gift needs a text of its own, and those that
+ * change scores are too strong to come by chance.
+ */
+export const RANDOM_TYPES: readonly SpecialType[] = SPECIAL_TYPES.filter(
+  (type) => type !== 'bonus' && !SCORE_CHANGERS.includes(type)
+);
 
 /** Shown with the right answer; `from` and `to` are seconds of a video. */
 export type AnswerLink = { url: string; from?: number; to?: number };
@@ -180,11 +193,65 @@ const cellProblems = (place: PackPlace, cell: PackCell): PackProblem[] => {
   return problems;
 };
 
+type CellPlace = { theme: number; cell: number };
+
+const cellsWhere = (
+  { themes }: PackRound,
+  matches: (cell: PackCell) => boolean
+): CellPlace[] =>
+  themes.flatMap(({ cells }, theme) =>
+    cells.flatMap((given, cell) => (matches(given) ? [{ theme, cell }] : []))
+  );
+
+/** Those that a random surprise may take. */
+export const normalCells = (round: PackRound): CellPlace[] =>
+  cellsWhere(round, ({ type }) => type === 'normal');
+
 const roundRuleProblems = (
   place: PackPlace,
-  { surprises }: PackRound
-): PackProblem[] =>
-  surprises ? [{ place, code: 'notSupportedYet', detail: 'surprises' }] : [];
+  round: PackRound
+): PackProblem[] => {
+  const limit = normalCells(round).length;
+  return (round.surprises ?? 0) > limit
+    ? [{ place, code: 'tooMany', detail: 'surprises', limit }]
+    : [];
+};
+
+/** What the host should think about; never stops a game. */
+export type PackWarning = {
+  place: PackPlace;
+  code: 'repeated' | 'inLastRound';
+  special: SpecialType;
+};
+
+/** Cells that change scores decide a game when there are many, or late ones. */
+export const packWarnings = ({ rounds }: PackContent): PackWarning[] => {
+  const seen = new Set<CellType>();
+  return rounds.flatMap((round, roundIndex) =>
+    cellsWhere(round, ({ type }) => SCORE_CHANGERS.includes(type)).flatMap(
+      ({ theme, cell }) => {
+        const { name, cells } = round.themes[theme];
+        const { type, price } = cells[cell];
+        const special = specialOf(type);
+        if (!special) return [];
+        const place = {
+          round: namedStep(roundIndex, round.name),
+          theme: namedStep(theme, name),
+          cell: cellStep(cell, price),
+        };
+        const isRepeated = seen.has(type);
+        seen.add(type);
+        const codes = [
+          ...(isRepeated ? (['repeated'] as const) : []),
+          ...(roundIndex === rounds.length - 1
+            ? (['inLastRound'] as const)
+            : []),
+        ];
+        return codes.map((code) => ({ place, code, special }));
+      }
+    )
+  );
+};
 
 /**
  * Everything that stops this pack from being played; empty when it is ready.

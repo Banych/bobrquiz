@@ -21,6 +21,7 @@ const publicView = {
   roundNumber: 1,
   roundCount: 1,
   noMinus: false,
+  surprises: 3,
   board: [{ theme: 'Бобры', cells: [{ price: 100, used: true }] }],
   seats: [{ id: 'lena', name: 'Лена', score: -100, tested: true, color: 0 }],
   chooser: null,
@@ -39,6 +40,7 @@ const publicView = {
     leak: { full: 500, ms: 6000, openMs: 0 },
     robbed: null,
     gift: null,
+    changed: [{ seatId: 'lena', from: -100, to: 100 }],
   },
 };
 
@@ -80,6 +82,7 @@ describe('svoyak view schemas', () => {
       hasAnswerLink: false,
       giftPoints: null,
       receivers: [],
+      targets: [],
     };
     expect(TvViewSchema.safeParse(tv).success).toBe(false);
     expect(RemoteViewSchema.safeParse(remote).success).toBe(false);
@@ -103,6 +106,7 @@ const ACTIONS: { [T in HostAction['type']]: Extract<HostAction, { type: T }> } =
     giveQuestion: { type: 'giveQuestion', seatId: 's1', price: 300 },
     openBuzzer: { type: 'openBuzzer' },
     judge: { type: 'judge', correct: false },
+    changeScores: { type: 'changeScores', seatId: 's1' },
     giveGift: { type: 'giveGift', give: true },
     nobodyKnows: { type: 'nobodyKnows' },
     backToBoard: { type: 'backToBoard' },
@@ -131,6 +135,7 @@ describe('HostActionSchema', () => {
       'a score below minus a million',
       { ...ACTIONS.setScore, score: -1_000_001 },
     ],
+    ['changed scores of nobody', { type: 'changeScores' }],
     ['a gift that is neither given nor not', { type: 'giveGift' }],
     ['points the remote names', { ...ACTIONS.giveGift, give: 500 }],
     ['a question for nobody', { type: 'giveQuestion', price: 300 }],

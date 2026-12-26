@@ -56,7 +56,7 @@ const linesOf = (value: unknown) =>
   );
 
 describe('readPack', () => {
-  it('reads the sample of the design, naming what cannot be played yet', () => {
+  it('reads the sample of the design, naming what cannot be played', () => {
     const { content, preview, problems } = readValue(makeSample());
     const sample = makeSample();
     const [first, second, third] = sample.rounds[0].themes[0].cells;
@@ -68,12 +68,13 @@ describe('readPack', () => {
     expect(content?.supergame).toEqual(sample.supergame);
     expect(preview).toBe(content);
     expect(problems.map(({ code, detail }) => [code, detail])).toEqual([
-      ['notSupportedYet', 'surprises'],
+      // The sample has only one normal cell for its three
+      ['tooMany', 'surprises'],
     ]);
     expect(content?.rounds[0].noMinus).toBe(true);
   });
 
-  it.each(['bonus', 'cat', 'double', 'melt', 'thief'])(
+  it.each(['bonus', 'cat', 'double', 'flip', 'melt', 'swap', 'thief'])(
     'keeps a %s cell, ready to be played',
     (type) => {
       const value = withCells({ ...cell, type });
@@ -84,18 +85,15 @@ describe('readPack', () => {
     }
   );
 
-  it.each(['all', 'swap', 'flip'])(
-    'keeps a %s cell, which cannot be played yet',
-    (type) => {
-      const value = withCells({ ...cell, type });
-      expect(readValue(value).content?.rounds[0].themes[0].cells[0].type).toBe(
-        type
-      );
-      expect(linesOf(value)).toEqual([
-        `Round 1, Бобры, 100: notSupportedYet ${type}`,
-      ]);
-    }
-  );
+  it.each(['all'])('keeps a %s cell, which cannot be played yet', (type) => {
+    const value = withCells({ ...cell, type });
+    expect(readValue(value).content?.rounds[0].themes[0].cells[0].type).toBe(
+      type
+    );
+    expect(linesOf(value)).toEqual([
+      `Round 1, Бобры, 100: notSupportedYet ${type}`,
+    ]);
+  });
 
   it('reads back what it has read', () => {
     const { content } = readValue(makeSample());

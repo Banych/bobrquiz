@@ -6,8 +6,10 @@ import { useRouter } from 'next/navigation';
 import type { Language } from '@application/dtos/svoyak.dto';
 import type { PackClips } from '@application/dtos/svoyak-clip.dto';
 import {
+  MAX_CELLS,
   MAX_NAME,
   MAX_ROUNDS,
+  MAX_THEMES,
   packText,
   readPack,
   type PackContent,
@@ -55,6 +57,7 @@ import { PackClipList } from './pack-clip-list';
 import { PackPaste } from './pack-paste';
 import { PackProblems } from './pack-problems';
 import { PackRoundGrid } from './pack-round-grid';
+import { PackWarnings } from './pack-warnings';
 
 type PackEditorProps = {
   /** Null for a pack that is not saved yet. */
@@ -327,6 +330,25 @@ export function PackEditor({
                   {text.noMinus.name}. {text.noMinus.rule}
                 </span>
               </Label>
+              <Label className="min-h-11 gap-3 text-base">
+                <Input
+                  value={current.surprises ?? ''}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  onChange={({ target }) =>
+                    setContent(
+                      changeRound(content, round, {
+                        surprises: readCount(target.value),
+                      })
+                    )
+                  }
+                  className={cn(
+                    LIGHT_FIELD,
+                    'h-11 w-16 shrink-0 text-center text-base tabular-nums md:text-base'
+                  )}
+                />
+                <span>{packs.surprises}</span>
+              </Label>
               <PackRoundGrid
                 content={content}
                 round={round}
@@ -361,6 +383,7 @@ export function PackEditor({
           language={language}
           onSelect={select}
         />
+        <PackWarnings content={shownContent} language={language} />
         <Unchecked content={content} packs={packs} onSelect={select} />
         {packId ? (
           <PackClipList
@@ -420,6 +443,11 @@ export function PackEditor({
     </main>
   );
 }
+
+/** Of random surprises; nothing for none, and never more than a round can hold. */
+const readCount = (typed: string): number | undefined =>
+  Math.min(Number(typed.replace(/\D/g, '')), MAX_THEMES * MAX_CELLS) ||
+  undefined;
 
 type PackTexts = SvoyakText['packs'];
 

@@ -1,5 +1,6 @@
 import type {
   Language,
+  PublicView,
   SpecialType,
   SvoyakErrorCode,
 } from '@application/dtos/svoyak.dto';
@@ -7,6 +8,7 @@ import type {
   PackPlace,
   PackProblem,
   PackProblemCode,
+  PackWarning,
 } from '@application/dtos/svoyak-pack.dto';
 
 /** 0.12, or 0.004 when two decimals would show nothing. */
@@ -33,6 +35,9 @@ type ProblemTexts = Record<
   PackProblemCode,
   (detail?: string, limit?: number) => string
 >;
+
+/** `name` is the kind of cell. */
+type WarningTexts = Record<PackWarning['code'], (name: string) => string>;
 
 type SpecialTexts = Record<SpecialType, { name: string; rule: string }>;
 
@@ -71,10 +76,23 @@ const en = {
       name: 'Leaky Dam',
       rule: 'The price falls until somebody presses',
     },
+    swap: {
+      name: 'Beaver Swap',
+      rule: 'A right answer may swap scores with another player',
+    },
+    flip: {
+      name: 'Upside Down',
+      rule: 'A right answer may turn anybody’s plus into a minus, or back',
+    },
   } satisfies SpecialTexts as SpecialTexts,
   noPoints: 'No points',
   /** The rule of a whole round. */
   noMinus: { name: 'No Minus', rule: 'A wrong answer costs nothing' },
+  surprises: {
+    name: 'Random Surprises',
+    short: (count: number) => `Surprises: ${count}`,
+    rule: (count: number) => `Questions with a surprise: ${count}`,
+  },
 
   join: {
     title: 'Join the game',
@@ -173,6 +191,9 @@ const en = {
     showQuestion: 'Show question',
     givePoints: 'Give points',
     whoGetsIt: 'Who gets the question?',
+    swapWith: 'Swap scores with whom?',
+    flipWhose: 'Whose score to turn over?',
+    takePrice: 'Take the price',
     price: 'Price',
     lowerPrice: 'Lower the price',
     raisePrice: 'Raise the price',
@@ -284,6 +305,12 @@ const en = {
     answer: 'Answer',
     note: 'Note for the host',
     hasProblem: 'has a mistake',
+    surprises: 'Random Surprises: how many normal questions become special',
+    warnings: {
+      repeated: (name) => `${name}: one in a pack is enough`,
+      inLastRound: (name) =>
+        `${name}: in the last round it may decide the game`,
+    } satisfies WarningTexts as WarningTexts,
     longQuestion: (length: number) =>
       `Long question, ${length} characters: it may be hard to read on the TV`,
     supergameLater: 'The supergame is saved, but it cannot be played yet',
@@ -469,9 +496,22 @@ const ru: SvoyakText = {
       name: 'Плотина течёт',
       rule: 'Цена падает, пока никто не нажал',
     },
+    swap: {
+      name: 'Бобр-меняла',
+      rule: 'За верный ответ можно поменяться очками',
+    },
+    flip: {
+      name: 'Вверх дном',
+      rule: 'За верный ответ можно перевернуть любой счёт: плюс станет минусом или наоборот',
+    },
   },
   noPoints: 'Без очков',
   noMinus: { name: 'Без минуса', rule: 'За неверный ответ очки не снимают' },
+  surprises: {
+    name: 'Случайные сюрпризы',
+    short: (count) => `Сюрпризы: ${count}`,
+    rule: (count) => `Вопросов с сюрпризом: ${count}`,
+  },
 
   join: {
     title: 'Войти в игру',
@@ -570,6 +610,9 @@ const ru: SvoyakText = {
     showQuestion: 'Показать вопрос',
     givePoints: 'Дать очки',
     whoGetsIt: 'Кому отдать вопрос?',
+    swapWith: 'С кем поменяться очками?',
+    flipWhose: 'Чей счёт перевернуть?',
+    takePrice: 'Взять цену',
     price: 'Цена',
     lowerPrice: 'Снизить цену',
     raisePrice: 'Поднять цену',
@@ -680,6 +723,12 @@ const ru: SvoyakText = {
     answer: 'Ответ',
     note: 'Заметка для ведущего',
     hasProblem: 'есть ошибка',
+    surprises: 'Случайные сюрпризы: сколько обычных вопросов станут особыми',
+    warnings: {
+      repeated: (name) => `${name}: на весь набор хватит одного`,
+      inLastRound: (name) =>
+        `${name}: в последнем раунде может решить всю игру`,
+    },
     longQuestion: (length) =>
       `Длинный вопрос, символов: ${length}. На экране его будет трудно читать`,
     supergameLater: 'Суперигра сохранена, но сыграть её пока нельзя',
@@ -851,6 +900,26 @@ export const problemText = (
 ): string => {
   return svoyakText[language].packs.problems[code](detail, limit);
 };
+
+/**
+ * What is different about the current round, in the order it is shown; `short`
+ * is for a heading that needs its place for more.
+ */
+export const roundRules = (
+  { noMinus, surprises }: Pick<PublicView, 'noMinus' | 'surprises'>,
+  text: SvoyakText
+): { name: string; short: string; rule: string }[] => [
+  ...(noMinus ? [{ ...text.noMinus, short: text.noMinus.name }] : []),
+  ...(surprises > 0
+    ? [
+        {
+          name: text.surprises.name,
+          short: text.surprises.short(surprises),
+          rule: text.surprises.rule(surprises),
+        },
+      ]
+    : []),
+];
 
 /** 'ru' when Russian is the browser's first choice, else 'en'. */
 export function languageOf(acceptLanguage: string | null): Language {

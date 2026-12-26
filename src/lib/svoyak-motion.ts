@@ -263,12 +263,12 @@ export const playMotion = (root: HTMLElement, moment: Moment): (() => void) => {
         ],
         { duration: 800, easing: OUT }
       );
-      countScore(seat, moment.from, moment.to);
-      if (moment.kind === 'right' && moment.robbed) {
-        const { seatId, from, to } = moment.robbed;
+      const { robbed = null, changed = null } =
+        moment.kind === 'right' ? moment : {};
+      const scores = changed ?? [moment, ...(robbed ? [robbed] : [])];
+      for (const { seatId, from, to } of scores)
         countScore(seatIn(root, seatId), from, to);
-      }
-      if (moment.to > moment.from) confetti(26);
+      if (changed || moment.to > moment.from) confetti(26);
       break;
     }
     case 'wrong':

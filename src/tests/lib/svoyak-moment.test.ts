@@ -330,6 +330,43 @@ describe('the moments of special cells', () => {
     });
   });
 
+  it('names a right answer by the scores it changed', () => {
+    const { go, shown } = special('swap');
+    const scored = go(shown, { type: 'setScore', seatId: 'anya', score: -100 });
+    const won = press(go(scored, { type: 'openBuzzer' }), 'lena');
+    const over = go(won, { type: 'changeScores', seatId: 'anya' });
+    const lost = { seatId: 'lena', from: 0, to: -100 };
+    expect(moment(won, over)).toEqual({
+      kind: 'right',
+      ...lost,
+      changed: [lost, { seatId: 'anya', from: -100, to: 0 }],
+    });
+    expect(moment(over, won)).toBeNull();
+    expect(moment(won, go(won, right))).toMatchObject({
+      kind: 'right',
+      to: 100,
+    });
+    expect(moment(won, go(won, wrong))).toMatchObject({
+      kind: 'wrong',
+      to: -100,
+    });
+  });
+
+  it('names who was right when another score was turned over', () => {
+    const { go, shown } = special('flip');
+    const scored = go(shown, { type: 'setScore', seatId: 'anya', score: 300 });
+    const won = press(go(scored, { type: 'openBuzzer' }), 'lena');
+    expect(
+      moment(won, go(won, { type: 'changeScores', seatId: 'anya' }))
+    ).toEqual({
+      kind: 'right',
+      seatId: 'lena',
+      from: 0,
+      to: 0,
+      changed: [{ seatId: 'anya', from: 300, to: -300 }],
+    });
+  });
+
   it.each([
     // The same as the price must not look like a right answer
     [100, { kind: 'gift', seatId: 'misha', from: 0, to: 100 }],

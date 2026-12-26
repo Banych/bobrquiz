@@ -5,7 +5,9 @@ import {
   MAX_PRICE,
   MELT_GRACE_MS,
   meltedPrice,
+  normalCells,
   packProblems,
+  RANDOM_TYPES,
   specialOf,
   type PackCell,
   type PackContent,
@@ -16,6 +18,8 @@ import {
 export type Language = 'en' | 'ru';
 
 export type CellRef = { theme: number; cell: number };
+
+export type ScoreChange = { seatId: string; from: number; to: number };
 
 /**
  * The clip on the TV: the question's, then the answer's once that is shown.
@@ -56,6 +60,8 @@ export type OpenQuestion = {
   melt?: { full: number; ms: number };
   /** How a `bonus` cell ended; 0 points when the host gave none. */
   gift?: { seatId: string; points: number };
+  /** What the right answer to a `swap` or `flip` cell did instead of its price. */
+  changed?: ScoreChange[];
 };
 
 export type GamePhase =
@@ -83,6 +89,11 @@ export type GameState = {
   slowLastWinner?: boolean;
   /** The seat of the last right answer. */
   lastCorrect?: string | null;
+  /**
+   * What the start has made of normal cells, by "round.theme.cell"; missing when
+   * no round has random surprises. No view may hold it.
+   */
+  surprises?: Record<string, SpecialType>;
 };
 
 export type HostAction =
@@ -95,6 +106,8 @@ export type HostAction =
   | { type: 'giveQuestion'; seatId: string; price: number }
   | { type: 'openBuzzer' }
   | { type: 'judge'; correct: boolean }
+  /** A right answer to a `swap` or `flip` cell, for this seat's score. */
+  | { type: 'changeScores'; seatId: string }
   | { type: 'giveGift'; give: boolean }
   | { type: 'nobodyKnows' }
   | { type: 'backToBoard' }
@@ -128,6 +141,8 @@ export type RuleContext = {
   /** The database's clock, epoch ms. */
   now: number;
   newId: () => string;
+  /** From 0 to below 1; `Math.random` when missing. */
+  random?: () => number;
 };
 
 /** Seats that may play at once. */
@@ -240,6 +255,27 @@ export const receiversOf = (state: GameState, seatIds: string[]): string[] => {
   return others.length > 0 ? others : active;
 };
 
+/**
+ * Whose score the winner may change instead of taking the price. Leaves out who
+ * would keep the score they have. `seatIds` may hold removed ones.
+ */
+export const targetsOf = (state: GameState, seatIds: string[]): string[] => {
+  const { question, removed } = state;
+  if (!question?.winner) return [];
+  const { seatId: winner } = question.winner;
+  const active = seatIds.filter((id) => !removed.includes(id));
+  switch (question.special) {
+    case 'flip':
+      return active.filter((id) => scoreOf(state, id) !== 0);
+    case 'swap':
+      return active.filter(
+        (id) => scoreOf(state, id) !== scoreOf(state, winner)
+      );
+    default:
+      return [];
+  }
+};
+
 /** The active seat with the lowest score; the first to join wins a tie. */
 const lowestSeat = (state: GameState, ctx: RuleContext): string | null =>
   activeSeats(state, ctx).reduce<string | null>(
@@ -339,6 +375,29 @@ const warmUp = (state: GameState): GameState => {
   };
 };
 
+const surpriseKey = (round: number, ref: CellRef): string =>
+  `${round}.${cellKey(ref)}`;
+
+/** For all rounds at once, so that undoing the start draws new ones. */
+const drawSurprises = (
+  { rounds }: PackContent,
+  random: () => number
+): Record<string, SpecialType> => {
+  const pick = <T>(list: readonly T[]): number =>
+    Math.floor(random() * list.length);
+  const drawn = rounds.flatMap((round, index) => {
+    const left = normalCells(round);
+    return Array.from({ length: round.surprises ?? 0 }, () => {
+      const [ref] = left.splice(pick(left), 1);
+      return [
+        surpriseKey(index, ref),
+        RANDOM_TYPES[pick(RANDOM_TYPES)],
+      ] as const;
+    });
+  });
+  return Object.fromEntries(drawn);
+};
+
 const start = (
   state: GameState,
   chooser: string,
@@ -352,11 +411,13 @@ const start = (
   // Written out, so that a seat which joined late before an undo to the lobby
   // starts with 0 too
   const zeros = Object.fromEntries(ctx.seatIds.map((id) => [id, 0]));
+  const surprises = drawSurprises(ctx.content, ctx.random ?? Math.random);
   return {
     ...state,
     phase: 'board',
     chooser,
     scores: { ...zeros, ...state.scores },
+    ...(Object.keys(surprises).length > 0 && { surprises }),
   };
 };
 
@@ -371,7 +432,8 @@ const openCell = (
   const key = cellKey(ref);
   if (state.used.includes(key))
     throw new SvoyakError('notNow', 'That cell was already played');
-  const special = specialOf(cell.type);
+  const special =
+    state.surprises?.[surpriseKey(state.round, ref)] ?? specialOf(cell.type);
   return {
     ...state,
     phase: 'question',
@@ -511,6 +573,38 @@ const judge = (
         question: reveal(state, { ...question, answered }, ctx),
       }
     : reopenOrReveal(scored, { ...question, answered }, ctx);
+};
+
+/** A right answer that swaps the winner's score or turns one over. */
+const changeScores = (
+  state: GameState,
+  target: string,
+  ctx: RuleContext
+): GameState => {
+  const question = requireQuestion(state);
+  requireActive(state, ctx, target);
+  if (!question.winner || !targetsOf(state, ctx.seatIds).includes(target))
+    throw new SvoyakError('notNow', 'That score cannot be changed now');
+  const { seatId: winner } = question.winner;
+  const theirs = scoreOf(state, target);
+  const own = scoreOf(state, winner);
+  const changed: ScoreChange[] =
+    question.special === 'swap'
+      ? [
+          { seatId: winner, from: own, to: theirs },
+          { seatId: target, from: theirs, to: own },
+        ]
+      : [{ seatId: target, from: theirs, to: -theirs }];
+  const scores = Object.fromEntries(
+    changed.map(({ seatId, to }) => [seatId, to])
+  );
+  return {
+    ...state,
+    scores: { ...state.scores, ...scores },
+    chooser: winner,
+    lastCorrect: winner,
+    question: { ...reveal(state, question, ctx), changed },
+  };
 };
 
 const nobodyKnows = (state: GameState, ctx: RuleContext): GameState => {
@@ -668,6 +762,8 @@ export const reduce = (
       return pressWon(state, action);
     case 'judge':
       return judge(state, action.correct, ctx);
+    case 'changeScores':
+      return changeScores(state, action.seatId, ctx);
     case 'giveGift':
       return giveGift(state, action.give, ctx);
     case 'nobodyKnows':

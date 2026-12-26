@@ -16,7 +16,12 @@ import { useWakeLock } from '@hooks/use-wake-lock';
 import { requestCode } from '@lib/svoyak-api';
 import type { Show } from '@lib/svoyak-show';
 import { startSound } from '@lib/svoyak-sound';
-import { errorText, svoyakText, type SvoyakText } from '@lib/svoyak-text';
+import {
+  errorText,
+  roundRules,
+  svoyakText,
+  type SvoyakText,
+} from '@lib/svoyak-text';
 import { TvBoard } from './tv-board';
 import { TvLobby } from './tv-lobby';
 import { TvQuestion } from './tv-question';
@@ -112,10 +117,12 @@ function RoundRules({ game, text }: { game: PublicView; text: SvoyakText }) {
       <p className="text-[15vmin] leading-none font-black tracking-tight">
         {text.tv.round(game.roundNumber, game.roundCount)}
       </p>
-      <p className="text-[5.4vmin] leading-tight text-balance">
-        <span className="font-black">{text.noMinus.name}. </span>
-        {text.noMinus.rule}
-      </p>
+      {roundRules(game, text).map(({ name, rule }) => (
+        <p key={name} className="text-[5.4vmin] leading-tight text-balance">
+          <span className="font-black">{name}. </span>
+          {rule}
+        </p>
+      ))}
     </div>
   );
 }
@@ -139,7 +146,8 @@ export function TvPhase({
       return (
         <>
           <TvBoard game={game} text={text} />
-          {show.moment?.kind === 'board' && game.noMinus ? (
+          {show.moment?.kind === 'board' &&
+          roundRules(game, text).length > 0 ? (
             <RoundRules game={game} text={text} />
           ) : null}
         </>

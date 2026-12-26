@@ -22,12 +22,14 @@ export {
   MAX_ROUNDS,
   MAX_THEMES,
   PACK_PROBLEM_CODES,
+  packWarnings,
   SPECIAL_TYPES,
   specialOf,
   type PackContent,
   type PackPlace,
   type PackProblem,
   type PackProblemCode,
+  type PackWarning,
 } from '@domain/svoyak/pack';
 
 export const PACK_JSON_MAX_LENGTH = 500_000;

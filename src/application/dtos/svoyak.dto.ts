@@ -23,6 +23,12 @@ export {
 
 export const LanguageSchema = z.enum(['en', 'ru']);
 
+const ScoreChangeSchema = z.object({
+  seatId: z.string(),
+  from: z.number(),
+  to: z.number(),
+});
+
 /** A player in the game. Its id is visible to everybody and grants nothing. */
 export const PublicSeatSchema = z.object({
   id: z.string(),
@@ -55,6 +61,8 @@ export const PublicViewSchema = z.object({
   roundCount: z.number(),
   /** Wrong answers cost nothing in this round; false before the start. */
   noMinus: z.boolean(),
+  /** How many normal cells of it are special ones; 0 before the start. */
+  surprises: z.number(),
   /** The current round's; empty before the start. */
   board: z.array(
     z.object({
@@ -99,6 +107,8 @@ export const PublicViewSchema = z.object({
       robbed: z.string().nullable(),
       /** What a gift brought, once the host has decided; may be 0. */
       gift: z.object({ seatId: z.string(), points: z.number() }).nullable(),
+      /** Scores that the right answer changed instead of bringing the price. */
+      changed: z.array(ScoreChangeSchema),
     })
     .nullable(),
 });
@@ -167,6 +177,8 @@ export const RemoteViewSchema = z.object({
   giftPoints: z.number().nullable(),
   /** Who may get the open question from the bag; empty when none is given now. */
   receivers: z.array(z.string()),
+  /** Whose score the winner may change instead of taking the price. */
+  targets: z.array(z.string()),
 });
 
 /**
@@ -210,6 +222,7 @@ export const HostActionSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('openBuzzer') }),
   z.object({ type: z.literal('judge'), correct: z.boolean() }),
+  z.object({ type: z.literal('changeScores'), seatId: IdSchema }),
   z.object({ type: z.literal('giveGift'), give: z.boolean() }),
   z.object({ type: z.literal('nobodyKnows') }),
   z.object({ type: z.literal('backToBoard') }),
@@ -279,6 +292,7 @@ export type PressResult = {
 };
 
 export type SeatChange = z.infer<typeof ChangeSeatRequestSchema>;
+export type ScoreChange = z.infer<typeof ScoreChangeSchema>;
 export type PublicSeat = z.infer<typeof PublicSeatSchema>;
 export type PublicView = z.infer<typeof PublicViewSchema>;
 export type OpenClip = z.infer<typeof OpenClipSchema>;

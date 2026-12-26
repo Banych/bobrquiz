@@ -39,6 +39,7 @@ const remote = (view = makeQuestionView(open)): RemoteView => ({
   hasAnswerLink: true,
   giftPoints: null,
   receivers: [],
+  targets: [],
 });
 
 describe('tvWithPublic', () => {
@@ -130,6 +131,21 @@ describe('remoteWithPublic', () => {
     expect(remoteWithPublic(shown, makeView()).receivers).toEqual([]);
   });
 
+  it('lists whose score may change only while its winner answers', () => {
+    const swap = { special: 'swap' as const, openingId: 'o1' };
+    const judged = makeQuestionView({ ...swap, winner });
+    const shown = { ...remote(judged), targets: ['misha'] };
+    expect(remoteWithPublic(shown, judged).targets).toEqual(['misha']);
+    const other = { seatId: 'misha', reactionMs: 300 };
+    for (const next of [
+      makeQuestionView(swap),
+      makeQuestionView({ ...swap, winner: other }),
+      makeQuestionView({ ...swap, openingId: null, revealed: true }),
+      makeView(),
+    ])
+      expect(remoteWithPublic(shown, next).targets).toEqual([]);
+  });
+
   it('keeps the presses of the same opening only', () => {
     const judged = makeQuestionView({ openingId: 'o1', winner });
     expect(remoteWithPublic(remote(), judged)).toEqual({
@@ -166,6 +182,7 @@ describe('remoteWithPublic', () => {
       hasAnswerLink: false,
       giftPoints: null,
       receivers: [],
+      targets: [],
     });
   });
 });
